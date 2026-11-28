@@ -23,6 +23,7 @@ export type CCPieceId =
   | "review-or-save"                                     // cricket
   // — v1.5 wave 2 —
   | "rpo-give-or-pull" | "motion-man-or-zone" | "read-the-coverage"   // NFL
+  | "play-action-freeze"                                              // NFL (RND-31)
   | "infield-in-or-back" | "tag-up"                                   // MLB
   | "switch-the-play"                                                 // soccer
   | "serve-target"                                                    // tennis
@@ -34,7 +35,8 @@ export type CCPieceId =
   | "pick-your-poison" | "two-for-one" | "foul-up-three"                       // NBA
   | "serve-plus-one" | "pass-or-lob"                                           // tennis
   | "escape-or-hero"                                                           // golf
-  | "pace-the-chase" | "bowl-or-change";                                       // cricket
+  | "pace-the-chase" | "bowl-or-change"                                        // cricket
+  | "attack-the-closeout";                                                     // NBA (RND-41)
 
 // Formations + read-the-play are soccer-only by construction.
 import { isSoccer, isRugby } from "./leagueGroups";
@@ -74,7 +76,7 @@ export function piecesForSport(sport: Sport, level: Level): CCPieceId[] {
   if (sport === "cricket") pieces.push("review-or-save");
 
   // wave 2 — same tier-independent rule
-  if (sport === "nfl") pieces.push("rpo-give-or-pull", "motion-man-or-zone", "read-the-coverage");
+  if (sport === "nfl") pieces.push("rpo-give-or-pull", "motion-man-or-zone", "read-the-coverage", "play-action-freeze");
   if (sport === "mlb") pieces.push("infield-in-or-back", "tag-up");
   if (isSoccer(sport)) pieces.push("switch-the-play");
   if (sport === "tennis") pieces.push("serve-target");
@@ -85,6 +87,9 @@ export function piecesForSport(sport: Sport, level: Level): CCPieceId[] {
   if (sport === "tennis") pieces.push("serve-plus-one", "pass-or-lob");
   if (sport === "golf") pieces.push("escape-or-hero");
   if (sport === "cricket") pieces.push("pace-the-chase", "bowl-or-change");
+  // RND-41: the first NBA offensive read. Shown at every level like the other NBA pieces
+  // (Rookie gets the labels, the closeout arrow and the shaded open lane).
+  if (sport === "nba") pieces.push("attack-the-closeout");
   return pieces;
 }
 

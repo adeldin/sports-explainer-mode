@@ -15,6 +15,7 @@
 
 import { highlightlyEnricher } from './highlightlyEnricher';
 import { gumboEnricher } from './gumboEnricher';
+import { getCoreRugbyMatch, findCoreRugbyMatch } from './espnCoreRugby';
 
 // --- Optional enrichment placeholders (PitchEvent for the GUMBO follow-on; MatchEvent populated
 //     by the soccer enricher below) ---
@@ -94,6 +95,30 @@ const ESPN_CONFIG: Record<string, EspnCfg> = {
   golf: { sport: 'golf', league: 'pga', learnMode: true },
 };
 
+// Soccer "THE PLAY" text from an ESPN soccer summary. keyEvents holds only the big moments (goals,
+// cards, subs, half-time), so always taking its last entry froze the card for long quiet stretches
+// (RND-12: a 28' goal still showing at 47'). commentary[] is the minute-by-minute feed (shots, fouls,
+// corners, chances) and already contains every key event, so its newest line is the real latest
+// play. One guard: if the newest key event is not in commentary yet (the feeds can lag each other
+// mid-match), use that key event so a fresh goal is never hidden behind an older commentary line.
+type SoccerKeyEvent = { id?: string | number; text?: string };
+type SoccerCommentary = { sequence?: number; text?: string; play?: { id?: string | number } };
+export function latestSoccerPlayText(
+  sum: { keyEvents?: SoccerKeyEvent[]; commentary?: SoccerCommentary[] } | null | undefined,
+): string | undefined {
+  const ke = (sum?.keyEvents || []).filter(e => e?.text);
+  const comm = (sum?.commentary || []).filter(c => c?.text);
+  const seq = (c: SoccerCommentary) => (typeof c.sequence === 'number' ? c.sequence : -1);
+  const newestComm = comm.length
+    ? comm.reduce((a, b) => (seq(b) >= seq(a) ? b : a))
+    : undefined;
+  const lastKe = ke[ke.length - 1];
+  if (lastKe && (!newestComm || (lastKe.id != null && !comm.some(c => String(c.play?.id) === String(lastKe.id))))) {
+    return lastKe.text;
+  }
+  return newestComm?.text || lastKe?.text;
+}
+
 // THE entry point. ESPN base (always) → optional enricher merge (best-effort) → normalized shape.
 export async function getGameData(sport: string, gameId?: string): Promise<NormalizedGameData | null> {
   const base = await fetchEspnBase(sport, gameId);
@@ -121,23 +146,17 @@ async function fetchEspnBase(sport: string, gameId?: string): Promise<Normalized
   const teamAbbr = (comp: any, id: string) => comp?.competitors?.find((c: any) => String(c.id) === String(id))?.team?.abbreviation || '';
   try {
     if (cfg.core) {
-      // Core-API sports (rugby/MLR): identity only — ESPN exposes no per-play situation.
-      const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-      const evRes = await fetch(`https://sports.core.api.espn.com/v2/sports/${cfg.sport}/leagues/${cfg.league}/events?dates=${today}`, { cache: 'no-store' });
-      const evData = await evRes.json();
-      const items: any[] = (evData.items || []).slice(0, 20);
-      const events = (await Promise.all(items.map(async (it: any) => {
-        try { return await (await fetch(it.$ref, { cache: 'no-store' })).json(); } catch { return null; }
-      }))).filter(Boolean);
-      const game = gameId ? events.find((e: any) => String(e.id) === String(gameId)) : events[0];
-      if (!game) return null;
-      const comp = game.competitions?.[0];
+      // Core-API sports (rugby): names, scores and status sit behind $refs, so reading them off the
+      // event gave blank names, an "[object Object]" score and no state. The shared resolver reads
+      // the refs and the real scoring log. No per-play SITUATION exists for rugby; that stays absent.
+      const m = gameId ? await getCoreRugbyMatch(cfg.league, String(gameId)) : await findCoreRugbyMatch(cfg.league);
+      if (!m) return null;
       return {
-        sport, gameId: String(game.id),
-        homeTeam: teamName(comp, 'home'), awayTeam: teamName(comp, 'away'),
-        homeScore: scoreOf(comp, 'home'), awayScore: scoreOf(comp, 'away'),
-        state: game.status?.type?.state || '', statusDetail: game.status?.type?.shortDetail || game.status?.type?.detail || '',
-        lastPlay: comp?.situation?.lastPlay?.text || undefined,
+        sport, gameId: m.id,
+        homeTeam: m.homeTeam, awayTeam: m.awayTeam,
+        homeScore: m.homeScore, awayScore: m.awayScore,
+        state: m.state, statusDetail: m.statusDetail,
+        lastPlay: m.state === 'pre' ? undefined : m.play,
       };
     }
 
@@ -209,9 +228,7 @@ async function fetchEspnBase(sport: string, gameId?: string): Promise<Normalized
     if (['soccer', 'worldcup', 'epl', 'laliga', 'seriea', 'bundesliga'].includes(sport)) {
       try {
         const sum = await (await fetch(`https://site.api.espn.com/apis/site/v2/sports/${cfg.sport}/${cfg.league}/summary?event=${game.id}`, { cache: 'no-store' })).json();
-        const ke: any[] = sum?.keyEvents || [];
-        const comm: any[] = sum?.commentary || [];
-        out.lastPlay = ke[ke.length - 1]?.text || comm[comm.length - 1]?.text || out.lastPlay;
+        out.lastPlay = latestSoccerPlayText(sum) || out.lastPlay;
         // Gate D-1: pull REAL team stats from the SAME summary (no extra fetch). Mirrors the recap's
         // parsing (route.ts buildSoccerRecapExtras): key by homeAway, possessionPct is already 0–100.
         // Only attach teamStats when BOTH sides expose a given stat (else leave it undefined → honest).
