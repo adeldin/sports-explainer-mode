@@ -46,7 +46,7 @@ import { faqsFor, seasonalAnswer } from '../lib/faqs';
 import { UI_STRINGS } from '../lib/strings';
 import { Game, SPORT_CONFIG, fetchScoreboard, fetchRugbyBoard, RUGBY_LEAGUES, fetchSoccerBoard, SOCCER_LEAGUES, discoverGameDays, toLocalDayString, fromLocalDayString } from '../lib/scoreboard';
 import { WatchCandidate, gatherWatchCandidates, selectWatchNext, parentSport } from '../lib/watchNext';
-import { SPORTS, isOffSeason, SPORT_FULL_NAME } from '../lib/sports';
+import { SPORTS, isOffSeason, SPORT_FULL_NAME, mergeVisibleOrder, orderSports } from '../lib/sports';
 import { useAppState } from '../lib/appState';
 import { trackFeature } from '../lib/usage';
 import { favKey, parseFavKey, isFavTeam, isFavGame, toggledFavorites } from '../lib/favorites';
@@ -78,7 +78,7 @@ const GOLF_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct'
 
 export default function LiveScreen({ initialSport, navigation }: LiveScreenProps) {
   // --- Shared state (owned by AppStateProvider) ---
-  const { language, level, autoRefresh, favorites, setFavorites, orderedSports, sportVisibility } = useAppState();
+  const { language, level, autoRefresh, favorites, setFavorites, orderedSports, sportVisibility, setOrderedSports } = useAppState();
 
   // --- State (Live-local) ---
   const [sport, setSport] = useState<Sport>(initialSport);
@@ -1106,6 +1106,13 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
           selectedKey={sport}
           onSelect={(key) => handleSportChange(key as Sport)}
           marginBottom={10}
+          // RND-66: hold a sport to drag it. Only visible sports are in the strip, so the new
+          // order is merged back with hidden sports kept in their slots. Same saved order as
+          // Settings > My Sports. Changing the order touches nothing else (no refetch).
+          onReorder={(keys) => {
+            setOrderedSports(orderSports(mergeVisibleOrder(orderedSports.map(s => s.key), keys, k => sportVisibility[k] !== false)));
+            trackFeature('sports.reorder.live');
+          }}
         />
 
         {/* Event-model date strip — the current sport's game-days (prev/today/next, gap-skipping).
