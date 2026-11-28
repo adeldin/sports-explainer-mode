@@ -53,6 +53,10 @@ export default function T({ variant = 'body', tone, tabular, weight, style, ...r
   const { theme } = useTheme();
   return (
     <Text
+      // Android's default line breaker can measure a custom face a hair too narrow, wrap the last
+      // word and then clip it (seen: "Yards per play" showing as "Yards per"). The simple
+      // strategy measures and wraps consistently.
+      textBreakStrategy="simple"
       {...rest}
       style={[
         VARIANT[variant],

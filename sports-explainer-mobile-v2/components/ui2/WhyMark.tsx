@@ -26,11 +26,22 @@ const GAP = 2.5;
 export default function WhyMark({ children, variant = 'small', tone = 'primary', onPress, accessibilityLabel, accessibilityHint, style }: WhyMarkProps) {
   const { theme } = useTheme();
   const [w, setW] = useState(0);
+  // Android can lay a label out one fraction of a pixel narrower than its text needs, then wrap
+  // the last word onto a second line that is clipped ("Yards per play" showed as "Yards per").
+  // So the text is measured once at its natural width and then pinned 2px wider than that.
+  const [textW, setTextW] = useState<{ for: string; w: number } | null>(null);
+  const pinned = textW && textW.for === children ? textW.w : undefined;
   const count = Math.max(0, Math.floor((w + GAP) / (DOT + GAP)));
 
   const body = (
     <View onLayout={e => setW(e.nativeEvent.layout.width)}>
-      <T variant={variant} tone={tone}>{children}</T>
+      <T
+        variant={variant}
+        tone={tone}
+        style={pinned ? { width: pinned } : undefined}
+        onLayout={e => { if (!pinned) setTextW({ for: children, w: Math.ceil(e.nativeEvent.layout.width) + 2 }); }}>
+        {children}
+      </T>
       <View
         style={{ flexDirection: 'row', gap: GAP, height: DOT, marginTop: 2, overflow: 'hidden' }}
         importantForAccessibility="no-hide-descendants"
