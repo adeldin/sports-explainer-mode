@@ -143,8 +143,8 @@ function SortableChip({
       .simultaneousWithExternalGesture(dragGesture)
       .runOnJS(true)
       // Same dim-on-press as the plain strip's TouchableOpacity (activeOpacity 0.2).
-      .onBegin(() => { pressed.value = 1; })
-      .onFinalize(() => { pressed.value = withTiming(0, { duration: 150 }); })
+      .onBegin(() => { pressed.set(1); })
+      .onFinalize(() => { pressed.set(withTiming(0, { duration: 150 })); })
       .onStart(() => { onSelect(item.key); }),
     [dragGesture, item.key, onSelect, pressed],
   );
