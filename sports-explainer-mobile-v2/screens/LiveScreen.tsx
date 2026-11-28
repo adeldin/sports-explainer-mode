@@ -104,7 +104,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
   // --- 2.0: which of the two views of this screen is showing (not a navigator) ---
   const [view, setView] = useState<LiveView>('today');
   const [gameSeg, setGameSeg] = useState<GameSeg>('story');
-  // The ESPN summary for the selected game (football only today, GAME_SUMMARY_SPORTS). Read once
+  // The ESPN summary for the selected game (football and basketball, GAME_SUMMARY_SPORTS). Read once
   // when a game is selected and again on the existing 60s refresh tick while it is live.
   const [summary, setSummary] = useState<GameSummary | null>(null);
   const summaryReqRef = useRef(0);
@@ -1090,7 +1090,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
   }, [autoRefresh, sport, level, selectedGameId, language, selectedDate]);
 
   // --- 2.0 Game view data: the ESPN summary for the selected game ---
-  // Read when a game is selected (football only, GAME_SUMMARY_SPORTS). A superseded read (the
+  // Read when a game is selected (football and basketball, GAME_SUMMARY_SPORTS). A superseded read (the
   // user picked another game) writes nothing. Every other sport builds its poster from the game
   // object above (headerFromGame), so nothing is fetched for them.
   const summarySupported = GAME_SUMMARY_SPORTS.has(selectedSport);
@@ -2025,7 +2025,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                 />
               )}
 
-              {/* 2.0: win chance through the game (football, only when the data exists). */}
+              {/* 2.0: win chance through the game (football and basketball, only when the data exists). */}
               {renderGameFlow()}
 
               {/* Story (scoring plays, play-by-play, soccer's match timeline), Numbers, Players. */}
