@@ -104,7 +104,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
   // --- 2.0: which of the two views of this screen is showing (not a navigator) ---
   const [view, setView] = useState<LiveView>('today');
   const [gameSeg, setGameSeg] = useState<GameSeg>('story');
-  // The ESPN summary for the selected game (football, basketball, hockey and baseball,
+  // The ESPN summary for the selected game (football, basketball, hockey, baseball and soccer,
   // GAME_SUMMARY_SPORTS). Read once
   // when a game is selected and again on the existing 60s refresh tick while it is live.
   const [summary, setSummary] = useState<GameSummary | null>(null);
@@ -1091,7 +1091,9 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
   }, [autoRefresh, sport, level, selectedGameId, language, selectedDate]);
 
   // --- 2.0 Game view data: the ESPN summary for the selected game ---
-  // Read when a game is selected (football, basketball, NHL and MLB: GAME_SUMMARY_SPORTS). A superseded read (the
+  // Read when a game is selected (football, basketball, NHL, MLB and the ESPN soccer leagues:
+  // GAME_SUMMARY_SPORTS; selectedSport is the game's own league key, so the merged Soccer tile
+  // reads each match from its league). A superseded read (the
   // user picked another game) writes nothing. Every other sport builds its poster from the game
   // object above (headerFromGame), so nothing is fetched for them.
   const summarySupported = GAME_SUMMARY_SPORTS.has(selectedSport);
@@ -1324,7 +1326,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
   const posterHeader = selectedGame ? (gs?.header ?? headerFromGame(selectedGame)) : null;
   // Period maths for the chart and clock labels: football, basketball, hockey, baseball (lib/gameSummary.ts).
   const flowCfg = flowConfig(selectedSport);
-  const flow = flowCfg ?? { regulationPeriods: 4, periodSeconds: 900, periodPrefix: 'Q', timedOvertime: true, cleanPlayText: false, innings: false };
+  const flow = flowCfg ?? { regulationPeriods: 4, periodSeconds: 900, periodPrefix: 'Q', timedOvertime: true, cleanPlayText: false, innings: false, soccer: false };
   // The poster's centre words. The scoreboard decides live or final; the summary header gives the
   // period, clock and ESPN's status (a break such as "Halftime" or "End of 2nd" shows those words,
   // not a stopped clock) when it is in the same state, else the scoreboard's own status line does.
@@ -1332,7 +1334,9 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
   const centerSrc = !selectedGame ? null
     : gs?.header && gs.header.state === boardState ? gs.header
     : { ...headerFromGame(selectedGame), state: boardState as 'pre' | 'in' | 'post', completed: isFinal };
-  const posterCenter = !selectedGame ? '' : posterCenterLabel(centerSrc, flowCfg, S.gvFinal, selectedGame.status);
+  // Soccer reads the way its fans expect: a running minute (67'), HT, FT, AET or FT (pens).
+  const soccerWords = { ft: S.scFullTime, ht: S.scHalfTime, aet: S.scAfterExtra, pens: S.scAfterPens };
+  const posterCenter = !selectedGame ? '' : posterCenterLabel(centerSrc, flowCfg, S.gvFinal, selectedGame.status, soccerWords);
   // Baseball moments read "Top 7th" (translated); every other sport uses period and clock.
   const momentLabel = flow.innings
     ? (period: number, _clock: string, half?: 'top' | 'bottom') => inningLabel(period, half, { top: S.inTop, bottom: S.inBot })
