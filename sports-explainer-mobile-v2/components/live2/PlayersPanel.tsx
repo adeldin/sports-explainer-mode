@@ -9,7 +9,9 @@ import { playerStatNote } from '../../lib/statNotes';
 import { Card, T, WhyMark, RADIUS, withAlpha } from '../ui2';
 import { teamColors } from './teamColor';
 
-// Players: one block per leader (name, team, role) with stat chips, value over label. Tapping a
+// Players: one block per leader (name, team, role) with stat chips, value over label. A label
+// can mean different things by role (baseball's H, R, BB and K are allowed by a pitcher), so the
+// decode is looked up with the leader's category. Tapping a
 // chip decodes it underneath (lib/statNotes.ts); one chip open at a time per player.
 // Reference: the approved demo's .player, .chips, .chipb and .decode (~/Desktop/sportswise-next).
 
@@ -29,6 +31,7 @@ export interface PlayersPanelProps {
 const ROLE: Record<LeaderCategory, keyof UIStrings> = {
   passing: 'ldPassing', rushing: 'ldRushing', receiving: 'ldReceiving',
   points: 'ldPoints', rebounds: 'ldRebounds', assists: 'ldAssists',
+  goals: 'ldGoals', goalie: 'ldGoalie', batting: 'ldBatting', starter: 'ldStarter', relief: 'ldRelief',
 };
 
 export default function PlayersPanel({ leaders, away, home, sport, language, note, onDecode, style }: PlayersPanelProps) {
@@ -47,7 +50,7 @@ export default function PlayersPanel({ leaders, away, home, sport, language, not
         const role = (S[ROLE[pl.category]] as string).toUpperCase();
         const chosen = open[key];
         const chosenStat = pl.stats.find(s => s.label === chosen);
-        const meaning = chosen ? playerStatNote(sport, chosen) : null;
+        const meaning = chosen ? playerStatNote(sport, chosen, pl.category) : null;
         return (
           <View key={key} style={{ paddingVertical: 14, paddingHorizontal: 2, borderTopWidth: i ? 1 : 0, borderTopColor: theme.border }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 }} accessible
@@ -61,7 +64,7 @@ export default function PlayersPanel({ leaders, away, home, sport, language, not
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 9 }}>
               {pl.stats.map(s => {
                 const on = chosen === s.label;
-                const can = !!playerStatNote(sport, s.label);
+                const can = !!playerStatNote(sport, s.label, pl.category);
                 return (
                   <TouchableOpacity
                     key={s.label}

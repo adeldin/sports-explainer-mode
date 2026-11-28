@@ -1,7 +1,7 @@
 // SportsWise 2.0 fixed stat definitions (docs/DESIGN-2.0.md, "2a. Data and parts").
 // Every sentence here is a CLAIM Anthony reviews before it ships: docs/CLAIMS-2.0.md lists each one
 // and says which came from the app's glossary (lib/glossary/football.ts, lib/glossary/basketball.ts)
-// and which are new.
+// and which are new. Hockey and baseball (phase 2d) reuse lib/glossary/hockey.ts and baseball.ts.
 // Rules: plain words, one or two sentences, true in every game (no game-specific numbers, no league
 // averages or outside facts), no em dashes or long dashes.
 // English only for now: these are the one exception to "every visible string in every language"
@@ -9,7 +9,7 @@
 // "Why it mattered here" is never written here. The note offers a button that sends a ready-made
 // question through the app's normal ask flow instead.
 import type { Sport } from './api';
-import type { TeamStatKey } from './gameSummary';
+import type { LeaderCategory, TeamStatKey } from './gameSummary';
 
 const FOOTBALL_TEAM: Partial<Record<TeamStatKey, string>> = {
   totalYards: 'How far a team moved the ball in total. Yards show who moved the ball. Points show who finished the job.',
@@ -70,6 +70,65 @@ const BASKETBALL_PLAYER: Record<string, string> = {
   '+/-': "Plus-minus: the team's points minus the other team's points while this player was on the court.",
 };
 
+// Hockey (NHL). Glossary wording from lib/glossary/hockey.ts where it defines the term. No "he"
+// or "his".
+const HOCKEY_TEAM: Partial<Record<TeamStatKey, string>> = {
+  shotsOnGoal: 'Shots that reached the net: each one was either stopped by the goalie or went in. Misses wide and shots blocked by a skater do not count.',
+  powerPlay: 'A power play is when one team has more skaters because the other has a player in the box. The two numbers are goals scored on the power play and the power plays a team had.',
+  faceoffPct: 'A faceoff is the restart where an official drops the puck between two players who battle for it. This is the share of faceoffs a team won.',
+  hockeyHits: 'A hit is a legal body check: using the body to separate an opponent from the puck. This counts the hits each team made.',
+  blockedShots: "Shots by the other team that a skater, not the goalie, got in front of before they reached the net.",
+  penaltyMinutes: 'The total minutes of penalties called on a team. A minor penalty is two minutes and a major penalty is five.',
+  giveaways: 'Times a team lost the puck to the other team through its own mistake, such as a bad pass.',
+  takeaways: 'Times a team won the puck back from the other team by its own effort, such as stealing it off a stick or cutting off a pass.',
+};
+
+const HOCKEY_PLAYER: Record<string, string> = {
+  G: 'Goals scored. A goal is made when the puck fully crosses the line into the net.',
+  A: 'Assists: credit for helping set up a goal with a pass. Up to two players get one on each goal.',
+  PTS: 'Points: goals plus assists.',
+  S: 'Shots on goal: shots that reached the net, either stopped by the goalie or scored.',
+  '+/-': "Plus-minus: the team's goals minus the other team's goals while this player was on the ice. Power-play goals are not counted.",
+  TOI: 'Time on ice: how long this player was on the ice, in minutes and seconds.',
+  SV: 'Saves: times the goalie stopped a shot from going in.',
+  SA: 'Shots against: the shots on goal this goalie faced.',
+  'SV%': 'Save percentage: saves divided by shots against. .900 means 9 of every 10 shots were stopped.',
+};
+
+// Baseball (MLB). Glossary wording from lib/glossary/baseball.ts where it defines the term, with
+// "he" and "his" taken out and long dashes replaced.
+const BASEBALL_TEAM: Partial<Record<TeamStatKey, string>> = {
+  baseHits: "A hit is when a batter puts the ball in play and reaches base safely without the help of an error or a fielder's choice.",
+  errors: 'An error is a defensive mistake that lets a batter or runner advance when a normal play would have gotten the out. This counts the errors a team made in the field.',
+  leftOnBase: "Runners still on base when their team's half-inning ended with the third out. They got on base but did not score.",
+  battingStrikeouts: "A strikeout is when the batter gets three strikes and is out. This counts how often a team's hitters struck out.",
+  walks: "A walk is when a batter takes four balls and gets to go to first base for free, no hit required. This counts the walks a team's hitters drew.",
+  homeRuns: 'A home run is a hit, usually over the outfield wall, that lets the batter circle all the bases and score, plus anyone already on.',
+  risp: 'A runner on second or third is in scoring position, close enough to score on a single. The two numbers are hits and at-bats with a runner there.',
+};
+
+/** Batting labels (the top hitter's line). */
+const BASEBALL_BATTING: Record<string, string> = {
+  'H-AB': "Hits out of at-bats. An at-bat is a batter's official turn, usually ending in a hit or an out; a walk does not count as one.",
+  R: 'Runs scored: times this player crossed home plate.',
+  RBI: "Runs batted in: credit a batter gets for each runner the batter's play brings home to score.",
+  HR: 'Home runs: hits, usually over the outfield wall, that let the batter circle all the bases and score, plus anyone already on.',
+  BB: 'Walks: times the batter took four balls and went to first base for free.',
+  K: 'Strikeouts: times the batter got three strikes and was out.',
+};
+
+/** Pitching labels (the starting and relief pitchers' lines). The same letters mean what the
+ *  pitcher allowed. */
+const BASEBALL_PITCHING: Record<string, string> = {
+  IP: 'Innings pitched. Each out is a third of an inning, so 5.2 means five innings and two outs.',
+  H: 'Hits allowed.',
+  R: 'Runs allowed, for any reason.',
+  ER: 'Earned runs: runs allowed, leaving out runs caused by errors.',
+  BB: 'Walks allowed: batters sent to first base on four balls.',
+  K: 'Strikeouts: batters this pitcher struck out.',
+  DEC: 'Decision: W means credited with the win, L with the loss, and S with the save, which a relief pitcher gets for finishing a win under pressure, usually protecting a small lead late.',
+};
+
 const FOOTBALL: ReadonlySet<Sport> = new Set<Sport>(['nfl', 'cfb']);
 const BASKETBALL: ReadonlySet<Sport> = new Set<Sport>(['nba', 'wnba', 'cbb']);
 
@@ -77,13 +136,19 @@ const BASKETBALL: ReadonlySet<Sport> = new Set<Sport>(['nba', 'wnba', 'cbb']);
 export function teamStatNote(sport: Sport, key: TeamStatKey): string | null {
   if (FOOTBALL.has(sport)) return FOOTBALL_TEAM[key] ?? null;
   if (BASKETBALL.has(sport)) return BASKETBALL_TEAM[key] ?? null;
+  if (sport === 'nhl') return HOCKEY_TEAM[key] ?? null;
+  if (sport === 'mlb') return BASEBALL_TEAM[key] ?? null;
   return null;
 }
 
-/** The decoded meaning of a player stat label ("CAR"), or null. */
-export function playerStatNote(sport: Sport, label: string): string | null {
-  if (FOOTBALL.has(sport)) return FOOTBALL_PLAYER[label.toUpperCase()] ?? null;
-  if (BASKETBALL.has(sport)) return BASKETBALL_PLAYER[label.toUpperCase()] ?? null;
+/** The decoded meaning of a player stat label ("CAR"), or null. `category` is the leader's role
+ *  (lib/gameSummary LeaderCategory): baseball reads pitchers' labels apart from hitters'. */
+export function playerStatNote(sport: Sport, label: string, category?: LeaderCategory): string | null {
+  const l = label.toUpperCase();
+  if (FOOTBALL.has(sport)) return FOOTBALL_PLAYER[l] ?? null;
+  if (BASKETBALL.has(sport)) return BASKETBALL_PLAYER[l] ?? null;
+  if (sport === 'nhl') return HOCKEY_PLAYER[l] ?? null;
+  if (sport === 'mlb') return (category === 'starter' || category === 'relief' ? BASEBALL_PITCHING : BASEBALL_BATTING)[l] ?? null;
   return null;
 }
 
@@ -91,4 +156,6 @@ export function playerStatNote(sport: Sport, label: string): string | null {
 export const STAT_NOTES_FOR_REVIEW = {
   footballTeam: FOOTBALL_TEAM, footballPlayer: FOOTBALL_PLAYER,
   basketballTeam: BASKETBALL_TEAM, basketballPlayer: BASKETBALL_PLAYER,
+  hockeyTeam: HOCKEY_TEAM, hockeyPlayer: HOCKEY_PLAYER,
+  baseballTeam: BASEBALL_TEAM, baseballBatting: BASEBALL_BATTING, baseballPitching: BASEBALL_PITCHING,
 };

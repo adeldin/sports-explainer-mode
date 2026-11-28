@@ -34,6 +34,36 @@
 //  - NBA quarters are 12 minutes, WNBA 10; college plays two 20-minute halves. Overtime is 5
 //    minutes in all three.
 //
+// What it carries for hockey (checked 2026-11-28 on NHL 401892806 Rangers at Blackhawks, 401892755
+// Blackhawks at Flames won in overtime, 401892797 Utah at Predators won in a shootout):
+//  - the same header and gameInfo. Linescores per period; overtime is period 4 and the shootout
+//    period 5, where the shootout winner gets 1 (so the columns still add up to the final).
+//    status.type.shortDetail reads "Final/OT" or "Final/SO".
+//  - boxscore.teams[].statistics[] names shotsTotal (shots on goal), powerPlayGoals and
+//    powerPlayOpportunities, faceoffPercent ('51.9'), hits, blockedShots, penaltyMinutes,
+//    giveaways, takeaways (plus powerPlayPct, faceoffsWon, shootoutGoals, ...; not used).
+//  - boxscore.players[].statistics[] categories forwards, defenses, skaters (empty) with labels
+//    G A S +/- TOI ... (no points column: PTS is G + A), and goalies with SA SV SV% TOI.
+//  - leaders[] per team: goals, assists, points.
+//  - NO winprobability and NO scoringPlays. Plays are a flat plays[] whose clock counts UP
+//    (time played in the period, "4:23"); shootout attempts all read 0:00.
+//  - Regular season: three 20-minute periods, a 5-minute overtime, then a shootout.
+//
+// What it carries for baseball (checked 2026-11-28 on the 2026 World Series: MLB 401908046 Game 5,
+// Brewers 4 at Rays 1, and 401908045 Game 4, Rays 4 Brewers 3 in 12 innings):
+//  - the same header; competitors also carry hits and errors (the R H E line). One linescore
+//    per inning played, extras included; a home team that did not bat in the 9th has 8.
+//  - boxscore.teams[].statistics[] is GROUPED: batting / pitching / fielding, each with stats[]
+//    { name, displayValue }. Team left on base and hitting with runners in scoring position are
+//    in boxscore.teams[].details[] (battingDetails: teamLOB '5', teamRISP '3-8 (names...)').
+//  - boxscore.players[].statistics[] categories have no name, only type: batting (H-AB AB R H RBI
+//    HR BB K ...) and pitching (IP H R ER BB K HR ...), with starter true/false and, for a
+//    pitcher with a decision, notes [{ type 'pitchingDecision', text 'W, 2-0' | 'S, 5' }].
+//  - no leaders[]. winprobability[] has one entry per completed at-bat; its playId is the plate
+//    appearance's result play in plays[] (period { type 'Top' | 'Bottom', number }, no clock).
+//    No scoringPlays[]: scoring plays are the plays with scoringPlay true, and they are in the
+//    win-chance list, so each score has a win-chance change.
+//
 // Every part returns null when its data is missing, and the screen leaves that part out.
 
 // ESPN's summary JSON has no published types, so it is read as `any` and every field is checked.
@@ -66,6 +96,9 @@ export interface SummaryTeam {
   /** Overall record, "9-2". */
   record: string | null;
   winner: boolean;
+  /** Baseball only: the H and E of the R H E line. Unset for every other sport. */
+  hits?: number | null;
+  errors?: number | null;
 }
 
 export interface ScoreHeader {
@@ -73,6 +106,9 @@ export interface ScoreHeader {
   completed: boolean;
   /** ESPN's own status line ("Final", "Final/OT", "6:41 - 4th Quarter"). English. */
   statusDetail: string;
+  /** ESPN's status name ("STATUS_IN_PROGRESS", "STATUS_HALFTIME", "STATUS_END_PERIOD", ...). '' when
+   *  unknown (a poster built from the scoreboard). */
+  statusName: string;
   period: number | null;
   clock: string | null;
   /** One label per period column: '1' '2' '3' '4' then 'OT', '2OT', ... */
@@ -89,7 +125,12 @@ export type TeamStatKey =
   | 'totalPenaltiesYards' | 'sacksYardsLost' | 'turnovers' | 'possessionTime'
   // basketball ('turnovers' is shared)
   | 'fieldGoalPct' | 'threePointFieldGoalPct' | 'freeThrowPct' | 'totalRebounds' | 'assists'
-  | 'pointsInPaint' | 'fastBreakPoints' | 'largestLead';
+  | 'pointsInPaint' | 'fastBreakPoints' | 'largestLead'
+  // hockey
+  | 'shotsOnGoal' | 'powerPlay' | 'faceoffPct' | 'hockeyHits' | 'blockedShots' | 'penaltyMinutes'
+  | 'giveaways' | 'takeaways'
+  // baseball
+  | 'baseHits' | 'errors' | 'leftOnBase' | 'battingStrikeouts' | 'walks' | 'homeRuns' | 'risp';
 
 export interface TeamStatRow {
   key: TeamStatKey;
@@ -105,7 +146,11 @@ export interface TeamStatRow {
   lowerIsBetter: boolean;
 }
 
-export type LeaderCategory = 'passing' | 'rushing' | 'receiving' | 'points' | 'rebounds' | 'assists';
+export type LeaderCategory = 'passing' | 'rushing' | 'receiving' | 'points' | 'rebounds' | 'assists'
+  // hockey ('points' is shared with basketball)
+  | 'goals' | 'goalie'
+  // baseball
+  | 'batting' | 'starter' | 'relief';
 
 export interface PlayerStat {
   /** ESPN's column label: 'C/ATT', 'YDS', 'TD', 'INT', 'CAR', 'TGTS', ... */
@@ -133,8 +178,10 @@ export interface WinChancePoint {
   awayScore: number;
   homeScore: number;
   period: number;
-  /** "8:20" as ESPN shows it. */
+  /** "8:20" as ESPN shows it. '' in baseball. */
   clock: string;
+  /** Baseball only: the half of the inning. */
+  half?: 'top' | 'bottom';
   /** ESPN's scoringPlay flag (every made basket in basketball). */
   scoring: boolean;
   /** ESPN's play type ("Rushing Touchdown") and play text. English data, may be empty. */
@@ -149,6 +196,7 @@ export interface WinChanceSwing {
   seconds: number;
   period: number;
   clock: string;
+  half?: 'top' | 'bottom';
   /** Home percent before and after the play. */
   before: number;
   after: number;
@@ -181,6 +229,7 @@ export interface ScoringChance {
   seconds: number;
   period: number;
   clock: string;
+  half?: 'top' | 'bottom';
   side: Side | null;
   teamAbbr: string;
   text: string;
@@ -211,10 +260,40 @@ type ValueKind = 'number' | 'made' | 'ratio' | 'second' | 'clock';
 // second: '4-25'  -> 25  (the second number: penalty yards)
 // clock:  '29:27' -> 1767 seconds
 
-interface StatSpec { key: TeamStatKey; kind: ValueKind; lowerIsBetter?: boolean }
-/** `box` is the boxscore.players category the stat line is read from ('' for basketball's one
- *  unnamed category). */
-interface LeaderSpec { category: LeaderCategory; leaderName: string; box: string; labels: string[] }
+/** One team stat row. `name` is ESPN's stat name when it differs from the key. Where it is read:
+ *  by default boxscore.teams[].statistics[] (football, basketball, hockey); `group` reads the
+ *  stats[] of that statistics group (baseball's 'batting', 'fielding'); `details` reads
+ *  boxscore.teams[].details[].stats[] (baseball's teamLOB, teamRISP). `pair` builds the value
+ *  from two stats as "a/b" (hockey's power play: goals out of chances). */
+interface StatSpec {
+  key: TeamStatKey;
+  kind: ValueKind;
+  lowerIsBetter?: boolean;
+  name?: string;
+  group?: string;
+  details?: boolean;
+  pair?: [string, string];
+}
+
+/** How a leader is chosen:
+ *  - 'leaders' (default): ESPN's leaders[] category `leaderName`, top entry, line from `box`.
+ *  - 'mostToi': the athlete in `box` with the most time on ice (hockey's goalie).
+ *  - 'topHitter': the batter with the most hits, then RBI, HR and runs (baseball, no leaders[]).
+ *  - 'starter': the starting pitcher.
+ *  - 'relief': a pitcher who did not start but was credited with the win or the save.
+ *  `box` lists the boxscore.players categories the line can be read from, by name, or by type
+ *  where a category has no name ('' for basketball's one unnamed category). */
+type LeaderPick = 'leaders' | 'mostToi' | 'topHitter' | 'starter' | 'relief';
+interface LeaderSpec {
+  category: LeaderCategory;
+  leaderName?: string;
+  box: string[];
+  labels: string[];
+  pick?: LeaderPick;
+  /** Skip this leader when the same athlete is already shown for that team (hockey: the goals
+   *  leader is usually also the points leader, with the same line). */
+  dedupe?: boolean;
+}
 
 interface SportConfig {
   path: string;
@@ -224,6 +303,12 @@ interface SportConfig {
   periodPrefix: string;
   /** Overtime has a running clock (NFL) or none (college, every play reads 0:00). */
   timedOvertime: boolean;
+  /** The play clock counts up from 0:00 (hockey) instead of down. */
+  clockUp?: boolean;
+  /** Baseball: no clock. The chart is laid out by half-inning, each half equal width. */
+  innings?: boolean;
+  /** No scoringPlays[] list: the scoring plays are the plays flagged scoringPlay (baseball). */
+  scoringFromPlays?: boolean;
   /** Fixed length of a timed overtime period. Unset: football's rule (10:00 unless a clock shows
    *  a full 15:00 period). */
   overtimeSeconds?: number;
@@ -251,9 +336,9 @@ const FOOTBALL_STATS: StatSpec[] = [
 ];
 
 const FOOTBALL_LEADERS: LeaderSpec[] = [
-  { category: 'passing', leaderName: 'passingYards', box: 'passing', labels: ['C/ATT', 'YDS', 'TD', 'INT', 'SACKS', 'RTG'] },
-  { category: 'rushing', leaderName: 'rushingYards', box: 'rushing', labels: ['CAR', 'YDS', 'AVG', 'TD', 'LONG'] },
-  { category: 'receiving', leaderName: 'receivingYards', box: 'receiving', labels: ['REC', 'YDS', 'TD', 'TGTS', 'LONG'] },
+  { category: 'passing', leaderName: 'passingYards', box: ['passing'], labels: ['C/ATT', 'YDS', 'TD', 'INT', 'SACKS', 'RTG'] },
+  { category: 'rushing', leaderName: 'rushingYards', box: ['rushing'], labels: ['CAR', 'YDS', 'AVG', 'TD', 'LONG'] },
+  { category: 'receiving', leaderName: 'receivingYards', box: ['receiving'], labels: ['REC', 'YDS', 'TD', 'TGTS', 'LONG'] },
 ];
 
 // Basketball: the allowlist in the order Anthony set (2026-11-28). Each row only shows when the
@@ -272,9 +357,52 @@ const BASKETBALL_STATS: StatSpec[] = [
 
 // A label the payload lacks (college has no +/-) is simply left out of the line.
 const BASKETBALL_LEADERS: LeaderSpec[] = [
-  { category: 'points', leaderName: 'points', box: '', labels: ['PTS', 'FG', '3PT', 'FT', 'MIN'] },
-  { category: 'rebounds', leaderName: 'rebounds', box: '', labels: ['REB', 'OREB', 'DREB', 'BLK', '+/-'] },
-  { category: 'assists', leaderName: 'assists', box: '', labels: ['AST', 'TO', 'STL', 'PTS', '+/-'] },
+  { category: 'points', leaderName: 'points', box: [''], labels: ['PTS', 'FG', '3PT', 'FT', 'MIN'] },
+  { category: 'rebounds', leaderName: 'rebounds', box: [''], labels: ['REB', 'OREB', 'DREB', 'BLK', '+/-'] },
+  { category: 'assists', leaderName: 'assists', box: [''], labels: ['AST', 'TO', 'STL', 'PTS', '+/-'] },
+];
+
+// Hockey: the allowlist in the order Anthony set (2026-11-28).
+const HOCKEY_STATS: StatSpec[] = [
+  { key: 'shotsOnGoal', name: 'shotsTotal', kind: 'number' },
+  { key: 'powerPlay', pair: ['powerPlayGoals', 'powerPlayOpportunities'], kind: 'made' },
+  { key: 'faceoffPct', name: 'faceoffPercent', kind: 'number' },
+  { key: 'hockeyHits', name: 'hits', kind: 'number' },
+  { key: 'blockedShots', kind: 'number' },
+  { key: 'penaltyMinutes', kind: 'number', lowerIsBetter: true },
+  { key: 'giveaways', kind: 'number', lowerIsBetter: true },
+  { key: 'takeaways', kind: 'number' },
+];
+
+// Each team's points leader (and its goals leader when that is someone else): goals, assists,
+// points (G + A, worked out here: ESPN's box has no points column), shots, plus-minus, time on
+// ice. Then the goalie who played the most.
+const SKATER_BOX = ['forwards', 'defenses', 'skaters'];
+const SKATER_LABELS = ['G', 'A', 'PTS', 'S', '+/-', 'TOI'];
+const HOCKEY_LEADERS: LeaderSpec[] = [
+  { category: 'points', leaderName: 'points', box: SKATER_BOX, labels: SKATER_LABELS },
+  { category: 'goals', leaderName: 'goals', box: SKATER_BOX, labels: SKATER_LABELS, dedupe: true },
+  { category: 'goalie', pick: 'mostToi', box: ['goalies'], labels: ['SV', 'SA', 'SV%'] },
+];
+
+// Baseball: batting stats come from the team's batting group, errors from fielding, left on base
+// and runners in scoring position from the batting details.
+const BASEBALL_STATS: StatSpec[] = [
+  { key: 'baseHits', name: 'hits', group: 'batting', kind: 'number' },
+  { key: 'errors', group: 'fielding', kind: 'number', lowerIsBetter: true },
+  { key: 'leftOnBase', name: 'teamLOB', details: true, kind: 'number' },
+  { key: 'battingStrikeouts', name: 'strikeouts', group: 'batting', kind: 'number', lowerIsBetter: true },
+  { key: 'walks', group: 'batting', kind: 'number' },
+  { key: 'homeRuns', group: 'batting', kind: 'number' },
+  { key: 'risp', name: 'teamRISP', details: true, kind: 'ratio' },
+];
+
+// DEC is the pitching decision (W, L or S) from the pitcher's notes, where ESPN gives one.
+const PITCH_LABELS = ['IP', 'H', 'R', 'ER', 'BB', 'K', 'DEC'];
+const BASEBALL_LEADERS: LeaderSpec[] = [
+  { category: 'batting', pick: 'topHitter', box: ['batting'], labels: ['H-AB', 'R', 'RBI', 'HR', 'BB', 'K'] },
+  { category: 'starter', pick: 'starter', box: ['pitching'], labels: PITCH_LABELS },
+  { category: 'relief', pick: 'relief', box: ['pitching'], labels: PITCH_LABELS },
 ];
 
 const FOOTBALL_BASE = {
@@ -286,6 +414,10 @@ const BASKETBALL_BASE = {
   teamStats: BASKETBALL_STATS, leaders: BASKETBALL_LEADERS,
 } as const;
 
+/** Baseball has no clock: on the win-chance chart every half-inning gets this many "seconds" of
+ *  width, and the at-bats inside it are spread evenly. */
+export const HALF_INNING_SECONDS = 300;
+
 const CONFIG: Partial<Record<Sport, SportConfig>> = {
   nfl: { ...FOOTBALL_BASE, path: 'football/nfl', timedOvertime: true, untimedOvertimeSeconds: 0 },
   cfb: { ...FOOTBALL_BASE, path: 'football/college-football', timedOvertime: false, untimedOvertimeSeconds: 240 },
@@ -295,6 +427,20 @@ const CONFIG: Partial<Record<Sport, SportConfig>> = {
   wnba: { ...BASKETBALL_BASE, path: 'basketball/wnba', regulationPeriods: 4, periodSeconds: 600, periodPrefix: 'Q' },
   // Men's college: two 20-minute halves, 5-minute overtimes. Same payload shape, no +/- column.
   cbb: { ...BASKETBALL_BASE, path: 'basketball/mens-college-basketball', regulationPeriods: 2, periodSeconds: 1200, periodPrefix: 'H' },
+  // Three 20-minute periods, a 5-minute overtime in the regular season (playoff overtimes are 20),
+  // then a shootout. ESPN sends no win-chance series for hockey (checked 2026-11-28), so the
+  // chart settings only matter if it ever does.
+  nhl: {
+    path: 'hockey/nhl', regulationPeriods: 3, periodSeconds: 1200, periodPrefix: 'P', timedOvertime: true,
+    overtimeSeconds: 300, untimedOvertimeSeconds: 0, clockUp: true, scoreDots: true, cleanPlayText: true,
+    teamStats: HOCKEY_STATS, leaders: HOCKEY_LEADERS,
+  },
+  // Nine innings, no clock. On the chart each inning is INNING_SECONDS wide (two halves).
+  mlb: {
+    path: 'baseball/mlb', regulationPeriods: 9, periodSeconds: 2 * HALF_INNING_SECONDS, periodPrefix: '',
+    timedOvertime: false, untimedOvertimeSeconds: 2 * HALF_INNING_SECONDS, innings: true, scoringFromPlays: true,
+    scoreDots: true, cleanPlayText: true, teamStats: BASEBALL_STATS, leaders: BASEBALL_LEADERS,
+  },
 };
 
 /** What the Game flow chart and clock labels need to know about a sport. null when unsupported. */
@@ -304,12 +450,14 @@ export interface FlowConfig {
   periodPrefix: string;
   timedOvertime: boolean;
   cleanPlayText: boolean;
+  /** Baseball: moments are half-innings ("Top 7th"), not a period and a clock. */
+  innings: boolean;
 }
 export function flowConfig(sport: Sport): FlowConfig | null {
   const c = CONFIG[sport];
   return c ? {
     regulationPeriods: c.regulationPeriods, periodSeconds: c.periodSeconds, periodPrefix: c.periodPrefix,
-    timedOvertime: c.timedOvertime, cleanPlayText: c.cleanPlayText,
+    timedOvertime: c.timedOvertime, cleanPlayText: c.cleanPlayText, innings: !!c.innings,
   } : null;
 }
 
@@ -428,6 +576,13 @@ function team(c: any, side: Side): SummaryTeam {
   };
 }
 
+/** The period column labels for a summary header: '1' '2' '3' 'OT' (and hockey's 'SO'), or plain
+ *  inning numbers in baseball. */
+function headerPeriodLabels(sport: Sport, cfg: SportConfig, count: number, status: string): string[] {
+  if (BOARD_PERIODS[sport]) return boardPeriodLabels(sport, count, status);
+  return Array.from({ length: count }, (_, i) => (cfg.innings ? String(i + 1) : periodLabel(i + 1, cfg.regulationPeriods)));
+}
+
 export function parseHeader(sport: Sport, data: any): ScoreHeader | null {
   const cfg = CONFIG[sport];
   const s = sides(data);
@@ -438,18 +593,27 @@ export function parseHeader(sport: Sport, data: any): ScoreHeader | null {
   const state: GameState = type.state === 'in' || type.state === 'post' ? type.state : 'pre';
   const away = team(s.away, 'away');
   const home = team(s.home, 'home');
+  if (cfg.innings) {
+    // The R H E line. A scheduled game has none.
+    for (const [t, c] of [[away, s.away], [home, s.home]] as const) {
+      t.hits = state === 'pre' ? null : num(c?.hits);
+      t.errors = state === 'pre' ? null : num(c?.errors);
+    }
+  }
   const cols = Math.max(away.periods.length, home.periods.length, state === 'pre' ? 0 : cfg.regulationPeriods);
   const pad = (p: (number | null)[]) => Array.from({ length: cols }, (_, i) => p[i] ?? null);
   away.periods = pad(away.periods);
   home.periods = pad(home.periods);
   const gi = data?.gameInfo || {};
+  const statusDetail: string = type.shortDetail || type.detail || type.description || '';
   return {
     state,
     completed: type.completed === true || state === 'post',
-    statusDetail: type.shortDetail || type.detail || type.description || '',
+    statusDetail,
+    statusName: typeof type.name === 'string' ? type.name : '',
     period: num(st.period),
     clock: typeof st.displayClock === 'string' ? st.displayClock : null,
-    periodLabels: Array.from({ length: cols }, (_, i) => periodLabel(i + 1, cfg.regulationPeriods)),
+    periodLabels: headerPeriodLabels(sport, cfg, cols, statusDetail),
     away,
     home,
     venue: typeof gi?.venue?.fullName === 'string' ? gi.venue.fullName : null,
@@ -480,19 +644,34 @@ export function parseTeamStats(sport: Sport, data: any): TeamStatRow[] | null {
     ?? (s ? teams.find(t => String(t?.team?.id ?? '') === String(s[side]?.team?.id ?? '')) : undefined);
   const home = pickSide('home'), away = pickSide('away');
   if (!home || !away) return null;
-  const find = (t: any, key: string) => (Array.isArray(t?.statistics) ? t.statistics : []).find((x: any) => x?.name === key);
+  const arr = (v: any): any[] => (Array.isArray(v) ? v : []);
+  const find = (t: any, spec: StatSpec, name: string): any => {
+    if (spec.details) return arr(t?.details).flatMap((g: any) => arr(g?.stats)).find((x: any) => x?.name === name);
+    if (spec.group) return arr(arr(t?.statistics).find((g: any) => g?.name === spec.group)?.stats).find((x: any) => x?.name === name);
+    return arr(t?.statistics).find((x: any) => x?.name === name);
+  };
+  const display = (t: any, spec: StatSpec): { text: string; label: string } | null => {
+    if (spec.pair) {
+      const a = find(t, spec, spec.pair[0]), b = find(t, spec, spec.pair[1]);
+      const av = num(a?.displayValue), bv = num(b?.displayValue);
+      return av === null || bv === null ? null : { text: `${av}/${bv}`, label: '' };
+    }
+    const x = find(t, spec, spec.name ?? spec.key);
+    if (typeof x?.displayValue !== 'string') return null;
+    // Baseball's teamRISP reads "3-8 (Bauers 0-1, Turang 1-1, ...)": keep the team's numbers only.
+    const text = x.displayValue.replace(/\s*\(.*$/s, '').trim();
+    return text ? { text, label: typeof x.label === 'string' ? x.label : typeof x.displayName === 'string' ? x.displayName : '' } : null;
+  };
   const rows: TeamStatRow[] = [];
   for (const spec of cfg.teamStats) {
-    const a = find(away, spec.key), h = find(home, spec.key);
-    const ad = typeof a?.displayValue === 'string' ? a.displayValue : null;
-    const hd = typeof h?.displayValue === 'string' ? h.displayValue : null;
-    if (ad === null || hd === null) continue;
-    const av = statValue(ad, spec.kind), hv = statValue(hd, spec.kind);
+    const a = display(away, spec), h = display(home, spec);
+    if (!a || !h) continue;
+    const av = statValue(a.text, spec.kind), hv = statValue(h.text, spec.kind);
     if (av === null || hv === null) continue;
     rows.push({
       key: spec.key,
-      label: (typeof h?.label === 'string' && h.label) || (typeof a?.label === 'string' && a.label) || spec.key,
-      away: ad, home: hd, awayValue: av, homeValue: hv,
+      label: h.label || a.label || spec.key,
+      away: a.text, home: h.text, awayValue: av, homeValue: hv,
       lowerIsBetter: !!spec.lowerIsBetter,
     });
   }
@@ -501,10 +680,46 @@ export function parseTeamStats(sport: Sport, data: any): TeamStatRow[] | null {
 
 // ---------- player leaders ----------
 
+/** One athlete's line in a boxscore.players category. */
+interface BoxLine {
+  id: string;
+  athlete: any;
+  labels: string[];
+  stats: string[];
+  starter: boolean;
+  notes: any[];
+}
+
+/** A pitcher's decision from ESPN's notes ("W, 2-0", "L, 0-1, B, 1", "S, 5"): 'W', 'L' or 'S'.
+ *  Holds and blown saves are not decisions here. null when there is none. Pure. */
+export function pitchingDecision(notes: any): 'W' | 'L' | 'S' | null {
+  for (const n of Array.isArray(notes) ? notes : []) {
+    if (n?.type !== 'pitchingDecision' || typeof n?.text !== 'string') continue;
+    const d = n.text.trim().split(/[\s,]/)[0].toUpperCase();
+    if (d === 'W' || d === 'L') return d;
+    if (d === 'S' || d === 'SV') return 'S';
+  }
+  return null;
+}
+
+function lineValue(line: BoxLine, label: string): string | undefined {
+  const i = line.labels.indexOf(label);
+  if (i >= 0) return line.stats[i];
+  if (label === 'PTS') {
+    // Hockey's box has no points column: points are goals plus assists.
+    const g = num(lineValue(line, 'G')), a = num(lineValue(line, 'A'));
+    return g === null || a === null ? undefined : String(g + a);
+  }
+  if (label === 'DEC') return pitchingDecision(line.notes) ?? undefined;
+  return undefined;
+}
+
 export function parseLeaders(sport: Sport, data: any): PlayerLeader[] | null {
   const cfg = CONFIG[sport];
   const s = sides(data);
-  if (!cfg || !s || !Array.isArray(data?.leaders)) return null;
+  if (!cfg || !s) return null;
+  const leadersList: any[] = Array.isArray(data?.leaders) ? data.leaders : [];
+  if (!leadersList.length && !cfg.leaders.some(l => l.pick && l.pick !== 'leaders')) return null;
   const sideOf = (teamId: string, abbr: string): Side | null => {
     for (const side of ['away', 'home'] as Side[]) {
       const t = s[side]?.team || {};
@@ -512,48 +727,93 @@ export function parseLeaders(sport: Sport, data: any): PlayerLeader[] | null {
     }
     return null;
   };
-  // Box score lines by team side and category, keyed by athlete id.
-  const lines = new Map<string, { labels: string[]; stats: string[] }>();
+  // Box score lines by team side and category (by name, and by type where it has one).
+  const lines = new Map<string, BoxLine>();
+  const byCat = new Map<string, BoxLine[]>();
   for (const t of Array.isArray(data?.boxscore?.players) ? data.boxscore.players : []) {
     const side = sideOf(String(t?.team?.id ?? ''), t?.team?.abbreviation ?? '');
     if (!side) continue;
     for (const cat of Array.isArray(t?.statistics) ? t.statistics : []) {
       const labels: string[] = Array.isArray(cat?.labels) ? cat.labels : [];
+      const keys = [...new Set([cat?.name ?? '', ...(typeof cat?.type === 'string' && cat.type ? [cat.type] : [])])];
       for (const a of Array.isArray(cat?.athletes) ? cat.athletes : []) {
         const id = String(a?.athlete?.id ?? '');
-        if (id && Array.isArray(a?.stats)) lines.set(`${side}|${cat?.name ?? ''}|${id}`, { labels, stats: a.stats });
+        if (!id || !Array.isArray(a?.stats)) continue;
+        const line: BoxLine = { id, athlete: a.athlete, labels, stats: a.stats, starter: a?.starter === true, notes: Array.isArray(a?.notes) ? a.notes : [] };
+        for (const k of keys) {
+          lines.set(`${side}|${k}|${id}`, line);
+          const list = byCat.get(`${side}|${k}`) ?? [];
+          list.push(line);
+          byCat.set(`${side}|${k}`, list);
+        }
       }
     }
   }
+  const candidates = (side: Side, box: string[]): BoxLine[] => box.flatMap(b => byCat.get(`${side}|${b}`) ?? []);
+  const n0 = (line: BoxLine, label: string) => num(lineValue(line, label)) ?? 0;
+
+  const choose = (spec: LeaderSpec, side: Side): BoxLine[] => {
+    const pick = spec.pick ?? 'leaders';
+    if (pick === 'leaders') {
+      const t = leadersList.find((x: any) => sideOf(String(x?.team?.id ?? ''), x?.team?.abbreviation ?? '') === side);
+      const cat = (Array.isArray(t?.leaders) ? t.leaders : []).find((c: any) => c?.name === spec.leaderName);
+      const top = Array.isArray(cat?.leaders) ? cat.leaders[0] : null;
+      const id = String(top?.athlete?.id ?? '');
+      if (!id) return [];
+      for (const b of spec.box) {
+        const line = lines.get(`${side}|${b}|${id}`);
+        if (line) return [{ ...line, athlete: top.athlete }];
+      }
+      return [];
+    }
+    const list = candidates(side, spec.box);
+    if (pick === 'mostToi') {
+      const best = list.reduce<BoxLine | null>((m, l) => {
+        const t = clockSeconds(lineValue(l, 'TOI')) ?? 0;
+        return !m || t > (clockSeconds(lineValue(m, 'TOI')) ?? 0) ? l : m;
+      }, null);
+      return best && (clockSeconds(lineValue(best, 'TOI')) ?? 0) > 0 ? [best] : [];
+    }
+    if (pick === 'topHitter') {
+      // Most hits, then RBI, then home runs, then runs; on a full tie the earlier batter.
+      const best = list.reduce<BoxLine | null>((m, l) => {
+        if (!m) return l;
+        for (const k of ['H', 'RBI', 'HR', 'R']) {
+          const d = n0(l, k) - n0(m, k);
+          if (d) return d > 0 ? l : m;
+        }
+        return m;
+      }, null);
+      return best ? [best] : [];
+    }
+    if (pick === 'starter') return list.filter(l => l.starter).slice(0, 1);
+    // relief: a pitcher who came on later and got the win or the save.
+    return list.filter(l => !l.starter && (pitchingDecision(l.notes) === 'W' || pitchingDecision(l.notes) === 'S'));
+  };
+
   const out: PlayerLeader[] = [];
   for (const spec of cfg.leaders) {
     for (const side of ['away', 'home'] as Side[]) {
-      const t = data.leaders.find((x: any) => sideOf(String(x?.team?.id ?? ''), x?.team?.abbreviation ?? '') === side);
-      const cat = (Array.isArray(t?.leaders) ? t.leaders : []).find((c: any) => c?.name === spec.leaderName);
-      const top = Array.isArray(cat?.leaders) ? cat.leaders[0] : null;
-      const ath = top?.athlete;
-      const id = String(ath?.id ?? '');
-      if (!id) continue;
-      const line = lines.get(`${side}|${spec.box}|${id}`);
-      const stats: PlayerStat[] = [];
-      if (line) {
+      for (const line of choose(spec, side)) {
+        if (spec.dedupe && out.some(o => o.side === side && o.athleteId === line.id)) continue;
+        const stats: PlayerStat[] = [];
         for (const label of spec.labels) {
-          const i = line.labels.indexOf(label);
-          const v = i >= 0 ? line.stats[i] : undefined;
+          const v = lineValue(line, label);
           if (typeof v === 'string' && v !== '' && v !== '--') stats.push({ label, value: v });
         }
+        if (!stats.length) continue;
+        const ath = line.athlete || {};
+        out.push({
+          athleteId: line.id,
+          name: ath.displayName || ath.shortName || '',
+          shortName: ath.shortName || ath.displayName || '',
+          position: ath.position?.abbreviation || null,
+          side,
+          teamAbbr: s[side]?.team?.abbreviation || '',
+          category: spec.category,
+          stats,
+        });
       }
-      if (!stats.length) continue;
-      out.push({
-        athleteId: id,
-        name: ath.displayName || ath.shortName || '',
-        shortName: ath.shortName || ath.displayName || '',
-        position: ath.position?.abbreviation || null,
-        side,
-        teamAbbr: s[side]?.team?.abbreviation || '',
-        category: spec.category,
-        stats,
-      });
     }
   }
   return out.length ? out : null;
@@ -574,7 +834,7 @@ export function biggestSwings(points: WinChancePoint[], count = 3, minGap = 30, 
     const delta = Math.round((p.homePct - b.homePct) * 10) / 10;
     if (delta === 0 || Math.abs(delta) < minDelta) continue;
     all.push({
-      playId: p.playId, index: i, seconds: p.seconds, period: p.period, clock: p.clock,
+      playId: p.playId, index: i, seconds: p.seconds, period: p.period, clock: p.clock, half: p.half,
       before: b.homePct, after: p.homePct, delta, scoring: !!p.scoring, type: p.type, text: p.text,
     });
   }
@@ -595,6 +855,7 @@ export function parseWinChance(sport: Sport, data: any, header?: ScoreHeader | n
   const plays = flattenSummaryPlays(data);
   const byId = new Map<string, any>();
   plays.forEach(p => { if (p?.id != null) byId.set(String(p.id), p); });
+  if (cfg.innings) return parseInningsWinChance(cfg, wp, byId, header);
 
   const R = cfg.regulationPeriods, P = cfg.periodSeconds;
   const regulationEnd = R * P;
@@ -634,13 +895,18 @@ export function parseWinChance(sport: Sport, data: any, header?: ScoreHeader | n
   const secondsOf = (p: any): number | null => {
     const per = num(p?.period?.number);
     if (per === null || per < 1) return null;
-    if (per <= R) return regulationSeconds(per, p?.clock?.displayValue, P);
+    if (per <= R) {
+      if (!cfg.clockUp) return regulationSeconds(per, p?.clock?.displayValue, P);
+      const c = clockSeconds(p?.clock?.displayValue);
+      return c === null ? null : (per - 1) * P + Math.min(P, c);
+    }
     const ot = otPeriods.get(per);
     const start = otStart.get(per);
     if (!ot || start === undefined) return null;
     if (cfg.timedOvertime) {
       const c = clockSeconds(p?.clock?.displayValue);
-      return c === null ? null : start + Math.max(0, ot.length - c);
+      if (c === null) return null;
+      return start + (cfg.clockUp ? Math.min(ot.length, c) : Math.max(0, ot.length - c));
     }
     // Untimed overtime: spread the period's plays evenly across its width, in order.
     const i = ot.ids.indexOf(String(p.id));
@@ -684,12 +950,73 @@ export function parseWinChance(sport: Sport, data: any, header?: ScoreHeader | n
   };
 }
 
+/** Baseball: the chart by half-inning. Half-inning k (0 = top of the 1st) spans
+ *  [k, k + 1) x HALF_INNING_SECONDS; its at-bats are spread evenly inside it, the last one at its
+ *  end. While a game is live the half in progress leaves room after its latest at-bat. */
+function parseInningsWinChance(cfg: SportConfig, wp: any[], byId: Map<string, any>, header?: ScoreHeader | null): WinChanceSeries | null {
+  const H = HALF_INNING_SECONDS;
+  const raw: { w: any; p: any; inning: number; half: 'top' | 'bottom'; k: number }[] = [];
+  for (const w of wp) {
+    const p = byId.get(String(w?.playId ?? ''));
+    const inning = num(p?.period?.number);
+    if (!p || inning === null || inning < 1 || num(w?.homeWinPercentage) === null) continue;
+    const half = /^bot/i.test(String(p?.period?.type ?? '')) ? 'bottom' : 'top';
+    raw.push({ w, p, inning, half, k: (inning - 1) * 2 + (half === 'bottom' ? 1 : 0) });
+  }
+  if (raw.length < 2) return null;
+  const live = header ? header.state === 'in' : false;
+  const lastK = raw[raw.length - 1].k;
+  const counts = new Map<number, number>();
+  raw.forEach(r => counts.set(r.k, (counts.get(r.k) ?? 0) + 1));
+  const seen = new Map<number, number>();
+  const points: WinChancePoint[] = [];
+  for (const r of raw) {
+    const n = counts.get(r.k)!;
+    const i = seen.get(r.k) ?? 0;
+    seen.set(r.k, i + 1);
+    const frac = live && r.k === lastK ? (i + 1) / (n + 1) : (i + 1) / n;
+    const prev = points[points.length - 1];
+    const seconds = Math.round((r.k + frac) * H * 10) / 10;
+    points.push({
+      playId: String(r.p.id),
+      seconds: prev ? Math.max(prev.seconds, seconds) : seconds,
+      homePct: Math.round(Math.max(0, Math.min(1, num(r.w.homeWinPercentage)!)) * 1000) / 10,
+      awayScore: num(r.p.awayScore) ?? prev?.awayScore ?? 0,
+      homeScore: num(r.p.homeScore) ?? prev?.homeScore ?? 0,
+      period: r.inning,
+      clock: '',
+      half: r.half,
+      scoring: r.p.scoringPlay === true,
+      type: typeof r.p.type?.text === 'string' ? r.p.type.text : '',
+      text: typeof r.p.text === 'string' ? r.p.text : '',
+    });
+  }
+  const R = cfg.regulationPeriods;
+  const innings = Math.max(R, header ? header.periodLabels.length : 0, ...raw.map(r => r.inning));
+  const overtime: WinChanceSeries['overtime'] = [];
+  for (let n = R + 1; n <= innings; n++) overtime.push({ period: n, startSeconds: (n - 1) * 2 * H, label: String(n) });
+  const last = points[points.length - 1];
+  return {
+    points,
+    swings: biggestSwings(points),
+    scoreDots: cfg.scoreDots,
+    endSeconds: innings * 2 * H,
+    lastSeconds: last.seconds,
+    complete: header ? header.state === 'post' : false,
+    overtime,
+  };
+}
+
 // ---------- scoring plays with their win-chance change ----------
 
 export function parseScoringChances(sport: Sport, data: any, series: WinChanceSeries | null, header?: ScoreHeader | null): ScoringChance[] | null {
   const cfg = CONFIG[sport];
-  const list: any[] = data?.scoringPlays;
-  if (!cfg || !series || !Array.isArray(list) || !list.length) return null;
+  // Baseball has no scoringPlays[]: its scores are the plays flagged scoringPlay (lib/scoringPlays.ts
+  // reads the same plays, so the ids match the Scoring plays list).
+  const list: any[] = Array.isArray(data?.scoringPlays) && data.scoringPlays.length
+    ? data.scoringPlays
+    : cfg?.scoringFromPlays ? flattenSummaryPlays(data).filter((p: any) => p?.scoringPlay === true) : [];
+  if (!cfg || !series || !list.length) return null;
   const idx = new Map<string, number>();
   series.points.forEach((p, i) => idx.set(p.playId, i));
   const s = sides(data);
@@ -705,17 +1032,20 @@ export function parseScoringChances(sport: Sport, data: any, series: WinChanceSe
     const before = series.points[i - 1].homePct, after = p.homePct;
     // Who scored: the play's team, else the side whose score went up.
     const abbr = sp?.team?.abbreviation || '';
+    const tid = sp?.team?.id != null ? String(sp.team.id) : '';
     let side: Side | null = null;
     if (s) {
       if (abbr && s.home?.team?.abbreviation === abbr) side = 'home';
       else if (abbr && s.away?.team?.abbreviation === abbr) side = 'away';
+      else if (tid && String(s.home?.team?.id ?? '') === tid) side = 'home';
+      else if (tid && String(s.away?.team?.id ?? '') === tid) side = 'away';
     }
     if (!side) side = homeScore > prevHome ? 'home' : awayScore > prevAway ? 'away' : null;
     const homeGain = Math.round((after - before) * 10) / 10;
     out.push({
-      playId: id, seconds: p.seconds, period: p.period, clock: p.clock,
+      playId: id, seconds: p.seconds, period: p.period, clock: p.clock, half: p.half,
       side,
-      teamAbbr: abbr || (side ? (header?.[side].abbr ?? '') : ''),
+      teamAbbr: abbr || (side ? (header?.[side].abbr ?? s?.[side]?.team?.abbreviation ?? '') : ''),
       text: typeof sp?.text === 'string' ? sp.text : '',
       awayScore, homeScore, before, after,
       gain: side === 'away' ? -homeGain : homeGain,
@@ -778,7 +1108,7 @@ export function boardPeriodLabels(sport: string | undefined, count: number, stat
   return Array.from({ length: count }, (_, i) => {
     const per = i + 1;
     if (!cfg.ot) return String(per);
-    if (sport === 'nhl' && per === 5 && /\bSO\b/.test(status)) return 'SO';
+    if (sport === 'nhl' && per === 5 && /\bSO\b|shootout/i.test(status)) return 'SO';
     return periodLabel(per, cfg.regulation);
   });
 }
@@ -818,7 +1148,7 @@ export function headerFromGame(g: BoardGameLike): ScoreHeader {
     };
   };
   return {
-    state, completed, statusDetail: g.status || '', period: null, clock: null,
+    state, completed, statusDetail: g.status || '', statusName: '', period: null, clock: null,
     periodLabels, away: team('away'), home: team('home'), venue: g.venue || null, attendance: null,
   };
 }
@@ -846,6 +1176,54 @@ export function swingLabel(s: Pick<WinChanceSwing, 'scoring' | 'type' | 'text'>,
     const l = src ? shortPlayLabel(src) : null;
     if (l) return l;
   }
+  // Baseball's plays all have the type "Play Result", which says nothing: use the play's words.
   const t = (s.type || '').replace(/\s+/g, ' ').trim();
+  if (/^play result$/i.test(t)) return cleanPlayText ? shortPlayLabel(s.text) : null;
   return t || null;
+}
+
+// ---------- poster centre label and moment labels (phase 2d) ----------
+
+/** A live game that is in a named break or stop (halftime, end of a period, intermission, a
+ *  delay), not running with a clock. ESPN names the state in status.type.name; a header without a
+ *  name (built from the scoreboard) is judged by its words. Pure. */
+export function isNamedBreak(h: Pick<ScoreHeader, 'statusName' | 'statusDetail'>): boolean {
+  if (h.statusName) return h.statusName !== 'STATUS_IN_PROGRESS';
+  return /halftime|\bend of\b|^end\b|^mid\b|intermission|delay|suspend|postpone|shootout/i.test(h.statusDetail || '');
+}
+
+/** The words in the middle of the poster. Final: the translated "Final", keeping ESPN's marker
+ *  for extra time ("Final/OT", "Final/SO", "Final/12"). Live and running: period and clock
+ *  ("Q4 7:20"). Live in a named break, or baseball (no clock): ESPN's own status text ("Halftime",
+ *  "End of 2nd", "Top 7th"). Otherwise `fallback` (the scoreboard's status line). Pure. */
+export function posterCenterLabel(
+  h: Pick<ScoreHeader, 'state' | 'completed' | 'statusName' | 'statusDetail' | 'period' | 'clock'> | null,
+  flow: FlowConfig | null,
+  finalWord: string,
+  fallback: string,
+): string {
+  if (!h) return fallback;
+  if (h.state === 'post' || h.completed) {
+    const m = /^final\s*\/\s*(\S.*)$/i.exec((h.statusDetail || '').trim());
+    return m ? `${finalWord}/${m[1]}` : finalWord;
+  }
+  if (h.state === 'in') {
+    if (!h.period || !flow || flow.innings || isNamedBreak(h)) return h.statusDetail || fallback;
+    return clockLabel(h.period, h.clock, flow.regulationPeriods, flow.timedOvertime, flow.periodPrefix);
+  }
+  return fallback;
+}
+
+/** "1st", "2nd", "3rd", "11th", "12th", "21st". Pure. */
+export function englishOrdinal(n: number): string {
+  const t = n % 100;
+  if (t >= 11 && t <= 13) return `${n}th`;
+  return `${n}${({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th'}`;
+}
+
+/** A baseball moment: "Top 7th", "Bot 9th" from the translated templates (lib/strings.ts inTop
+ *  and inBot; {nth} is an English ordinal, {n} the plain number). Pure. */
+export function inningLabel(inning: number, half: 'top' | 'bottom' | undefined, tpl: { top: string; bottom: string }): string {
+  const t = half === 'bottom' ? tpl.bottom : tpl.top;
+  return t.replace('{nth}', englishOrdinal(inning)).replace('{n}', String(inning));
 }

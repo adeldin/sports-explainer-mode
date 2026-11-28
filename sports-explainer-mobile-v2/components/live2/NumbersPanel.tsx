@@ -48,6 +48,21 @@ const LABEL: Record<TeamStatKey, keyof UIStrings> = {
   pointsInPaint: 'stPaint',
   fastBreakPoints: 'stFastBreak',
   largestLead: 'stLargestLead',
+  shotsOnGoal: 'stShotsOnGoal',
+  powerPlay: 'stPowerPlay',
+  faceoffPct: 'stFaceoffPct',
+  hockeyHits: 'stHockeyHits',
+  blockedShots: 'stBlockedShots',
+  penaltyMinutes: 'stPenaltyMinutes',
+  giveaways: 'stGiveaways',
+  takeaways: 'stTakeaways',
+  baseHits: 'stBaseHits',
+  errors: 'stErrors',
+  leftOnBase: 'stLeftOnBase',
+  battingStrikeouts: 'stStrikeouts',
+  walks: 'stWalks',
+  homeRuns: 'stHomeRuns',
+  risp: 'stRisp',
 };
 
 export function statLabel(S: UIStrings, row: TeamStatRow): string {

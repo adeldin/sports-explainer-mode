@@ -7,6 +7,15 @@
 //   summary-cfb-401858528-3ot.json     College UCLA at Michigan, 2026-11-21, three overtimes
 //   summary-nba-401909318.json         NBA Bulls at Hornets, 2026-11-25, 107-105 (phase 2c)
 //   summary-cbb-401920544-ot.json      Men's college Creighton at Gonzaga, 2026-11-27, 97-89 in OT
+// Phase 2d, fetched on 2026-11-28 (scripts trimmed the same way; baseball keeps only the plays the
+// win-chance list and the scoring plays point at):
+//   summary-nhl-401892806.json         NHL Rangers at Blackhawks, 2026-11-27, 1-2
+//   summary-nhl-401892755-ot.json      NHL Blackhawks at Flames, 2026-11-21, 4-3 in overtime
+//   summary-nhl-401892797-so.json      NHL Utah at Predators, 2026-11-27, 6-5 in a shootout
+//   summary-mlb-401908046.json         2026 World Series Game 5, Brewers 4 at Rays 1 (the clincher)
+//   summary-mlb-401908045-12inn.json   2026 World Series Game 4, Rays 4 Brewers 3 in 12 innings
+//   summary-mlb-401908042.json         2026 World Series Game 1, Rays 2 at Brewers 3 (a save; the
+//                                      home team did not bat in the 9th)
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +23,9 @@ import {
   parseGameSummary, parseWinChance, parseHeader, regulationSeconds, clockLabel, periodLabel,
   biggestSwings, GAME_SUMMARY_SPORTS, headerFromGame, shortPlayLabel,
   swingLabel, clockSeconds, flowConfig, boardPeriodLabels, SWING_MIN_POINTS,
+  posterCenterLabel, isNamedBreak, inningLabel, englishOrdinal, pitchingDecision, HALF_INNING_SECONDS,
 } from '../lib/gameSummary.ts';
+import { UI_STRINGS } from '../lib/strings.ts';
 import { teamStatNote, playerStatNote, STAT_NOTES_FOR_REVIEW } from '../lib/statNotes.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -147,7 +158,7 @@ console.log('=== 6. A game in progress (cut at Q4 7:20) ===');
 
 console.log('=== 7. Missing pieces ===');
 {
-  check('unsupported sport returns null', parseGameSummary('mlb', raw) === null && !GAME_SUMMARY_SPORTS.has('mlb'));
+  check('unsupported sport returns null', parseGameSummary('epl', raw) === null && !GAME_SUMMARY_SPORTS.has('epl') && !GAME_SUMMARY_SPORTS.has('tennis'));
   check('not an object returns null', parseGameSummary('nfl', null) === null);
   const bare = parseGameSummary('nfl', { header: raw.header });
   check('header only: other parts null', !!bare?.header && bare.teamStats === null && bare.leaders === null && bare.winChance === null && bare.scoringChances === null);
@@ -332,7 +343,8 @@ console.log('\n=== 14. Basketball definitions (lib/statNotes.ts) ===');
   check('no em dash or long dash in any definition', all.every(t => !/[\u2012-\u2015]/.test(t)));
   const bb = [...Object.values(STAT_NOTES_FOR_REVIEW.basketballTeam), ...Object.values(STAT_NOTES_FOR_REVIEW.basketballPlayer)];
   check('basketball wording has no "he" or "his" (WNBA too)', bb.every(t => !/\b(he|his|him)\b/i.test(t)));
-  check('no stat note for a sport without one', teamStatNote('mlb', 'assists') === null && playerStatNote('nhl', 'PTS') === null);
+  check('no stat note for a sport without one', teamStatNote('epl', 'assists') === null && playerStatNote('tennis', 'PTS') === null);
+  check('no basketball note leaks into hockey or baseball', teamStatNote('nhl', 'assists') === null && teamStatNote('mlb', 'fieldGoalPct') === null);
 }
 
 console.log('\n=== 15. Poster from the scoreboard game (every ESPN sport) ===');
@@ -352,6 +364,244 @@ console.log('\n=== 15. Poster from the scoreboard game (every ESPN sport) ===');
   const noLines = headerFromGame({ sport: 'nhl', homeTeam: 'A', awayTeam: 'B', homeScore: '1', awayScore: '0', status: 'Final', state: 'post' });
   check('no linescores, no table', noLines.periodLabels.length === 0 && noLines.home.periods.length === 0);
   check('bad colour ignored', headerFromGame({ sport: 'nba', homeTeam: 'A', awayTeam: 'B', homeScore: '1', awayScore: '0', status: '', state: 'post', homeColor: 'red' }).home.color === null);
+}
+
+const sum = t => t.periods.reduce((a, b) => a + (b ?? 0), 0);
+const notesClean = map => Object.values(map).every(t => !/[‒-―]/.test(t) && !/\b(he|his|him)\b/i.test(t));
+
+console.log('\n=== 16. Poster centre label in a break (every sport) ===');
+{
+  const base = { state: 'in', completed: false, statusName: 'STATUS_IN_PROGRESS', statusDetail: '6:41 - 4th Quarter', period: 4, clock: '6:41' };
+  const nbaF = flowConfig('nba'), nflF = flowConfig('nfl'), nhlF = flowConfig('nhl'), cbbF = flowConfig('cbb'), mlbF = flowConfig('mlb');
+  check('running clock: period and clock', posterCenterLabel(base, nbaF, 'Final', 'x') === 'Q4 6:41');
+  const half = { ...base, statusName: 'STATUS_HALFTIME', statusDetail: 'Halftime', period: 2, clock: '0.1' };
+  check('NBA halftime reads "Halftime", not "Q2 0.1"', posterCenterLabel(half, nbaF, 'Final', 'x') === 'Halftime');
+  check('NFL halftime', posterCenterLabel({ ...half, clock: '0:00' }, nflF, 'Final', 'x') === 'Halftime');
+  check('college basketball halftime', posterCenterLabel(half, cbbF, 'Final', 'x') === 'Halftime');
+  const endQ = { ...base, statusName: 'STATUS_END_PERIOD', statusDetail: 'End of 1st Quarter', period: 1, clock: '0.0' };
+  check('end of a quarter', posterCenterLabel(endQ, nbaF, 'Final', 'x') === 'End of 1st Quarter');
+  const inter = { ...base, statusName: 'STATUS_END_PERIOD', statusDetail: 'End of 2nd', period: 2, clock: '0:00' };
+  check('NHL intermission', posterCenterLabel(inter, nhlF, 'Final', 'x') === 'End of 2nd');
+  check('NHL running: P2 12:31', posterCenterLabel({ ...base, statusDetail: '12:31 - 2nd', period: 2, clock: '12:31' }, nhlF, 'Final', 'x') === 'P2 12:31');
+  check('a delay', posterCenterLabel({ ...base, statusName: 'STATUS_DELAYED', statusDetail: 'Delayed' }, nflF, 'Final', 'x') === 'Delayed');
+  check('baseball always shows its status ("Top 7th")', posterCenterLabel({ ...base, statusDetail: 'Top 7th', period: 7, clock: '0:00' }, mlbF, 'Final', 'x') === 'Top 7th');
+  check('baseball rain delay', posterCenterLabel({ ...base, statusName: 'STATUS_RAIN_DELAY', statusDetail: 'Rain Delay', period: 5 }, mlbF, 'Final', 'x') === 'Rain Delay');
+  const fin = { ...base, state: 'post', completed: true, statusName: 'STATUS_FINAL' };
+  check('final: the translated word', posterCenterLabel({ ...fin, statusDetail: 'Final' }, nflF, 'Final', 'x') === 'Final'
+    && posterCenterLabel({ ...fin, statusDetail: 'Final' }, nflF, 'Final', 'x').length === 5
+    && posterCenterLabel({ ...fin, statusDetail: 'Final' }, nflF, 'Endstand', 'x') === 'Endstand');
+  check('final in overtime keeps the marker', posterCenterLabel({ ...fin, statusDetail: 'Final/OT' }, nhlF, 'Final', 'x') === 'Final/OT'
+    && posterCenterLabel({ ...fin, statusDetail: 'Final/OT' }, nhlF, 'Final', 'x') !== 'Final');
+  check('shootout and extra innings', posterCenterLabel({ ...fin, statusDetail: 'Final/SO' }, nhlF, 'Fin', 'x') === 'Fin/SO'
+    && posterCenterLabel({ ...fin, statusDetail: 'Final/12' }, mlbF, 'Final', 'x') === 'Final/12');
+  check('scheduled: the fallback', posterCenterLabel({ ...base, state: 'pre' }, nflF, 'Final', '7:05 PM') === '7:05 PM');
+  check('no header: the fallback', posterCenterLabel(null, nflF, 'Final', 'Live') === 'Live');
+  // A poster built from the scoreboard has no status name: its words decide.
+  const board = headerFromGame({ sport: 'nba', homeTeam: 'A', awayTeam: 'B', homeScore: '50', awayScore: '48', status: 'Halftime', state: 'in' });
+  check('scoreboard poster at halftime', board.statusName === '' && isNamedBreak(board) && posterCenterLabel(board, nbaF, 'Final', 'x') === 'Halftime');
+  const boardFin = headerFromGame({ sport: 'nhl', homeTeam: 'A', awayTeam: 'B', homeScore: '3', awayScore: '2', status: 'Final/OT', state: 'post' });
+  check('scoreboard poster final in overtime', posterCenterLabel(boardFin, null, 'Final', 'x') === 'Final/OT');
+  const soccer = headerFromGame({ homeTeam: 'A', awayTeam: 'B', homeScore: '1', awayScore: '0', status: 'FT', state: 'post' });
+  check('soccer full time still reads the translated Final', posterCenterLabel(soccer, null, 'Final', 'x') === 'Final');
+  check('a running board game is not a break', !isNamedBreak({ statusName: '', statusDetail: '6:41 - 4th' }));
+}
+
+console.log('\n=== 17. NHL: Rangers 1 at Blackhawks 2 (event 401892806) ===');
+const nhlRaw = load('summary-nhl-401892806.json');
+const nhl = parseGameSummary('nhl', nhlRaw, '401892806');
+{
+  const h = nhl?.header;
+  check('nhl is supported', GAME_SUMMARY_SPORTS.has('nhl') && !!nhl);
+  check('final, NYR away, CHI home', h?.state === 'post' && h?.away.abbr === 'NYR' && h?.home.abbr === 'CHI' && h?.statusName === 'STATUS_FINAL');
+  check('three period columns', h?.periodLabels.join(' ') === '1 2 3');
+  check('NYR 1 0 0 = 1, CHI 2 0 0 = 2 (line score sums to the final)', JSON.stringify(h?.away.periods) === '[1,0,0]' && sum(h.away) === h.away.score && h.away.score === 1
+    && JSON.stringify(h?.home.periods) === '[2,0,0]' && sum(h.home) === h.home.score && h.home.score === 2);
+  check('records, CHI won', h?.away.record === '13-11-1' && h?.home.record === '10-14-2' && h?.home.winner && !h?.away.winner);
+  check('venue and attendance', h?.venue === 'United Center' && h?.attendance === 20302);
+  check('short names and colours', h?.away.shortName === 'Rangers' && h?.home.shortName === 'Blackhawks' && h?.home.color === '#e31937');
+  check('no R H E outside baseball', h?.home.hits === undefined);
+
+  const keys = (nhl?.teamStats ?? []).map(r => r.key).join(' ');
+  check('eight hockey stats in the set order', keys === 'shotsOnGoal powerPlay faceoffPct hockeyHits blockedShots penaltyMinutes giveaways takeaways');
+  const t = Object.fromEntries((nhl?.teamStats ?? []).map(r => [r.key, r]));
+  check('shots on goal 31 and 10', t.shotsOnGoal?.away === '31' && t.shotsOnGoal?.homeValue === 10);
+  check('power play 1/3 and 2/2 (goals out of chances), bars use goals', t.powerPlay?.away === '1/3' && t.powerPlay?.home === '2/2' && t.powerPlay.awayValue === 1 && t.powerPlay.homeValue === 2);
+  check('faceoff % 48.1 and 51.9', t.faceoffPct?.awayValue === 48.1 && t.faceoffPct?.homeValue === 51.9);
+  check('hits 41 and 26, blocked 5 and 22', t.hockeyHits?.awayValue === 41 && t.hockeyHits?.homeValue === 26 && t.blockedShots?.awayValue === 5 && t.blockedShots?.homeValue === 22);
+  check('PIM 9 and 11, giveaways 10 and 17, fewer is better', t.penaltyMinutes?.awayValue === 9 && t.penaltyMinutes.lowerIsBetter
+    && t.giveaways?.homeValue === 17 && t.giveaways.lowerIsBetter && !t.takeaways.lowerIsBetter);
+  check('shots on goal match the goalies\' shots against', t.shotsOnGoal.awayValue === 31 && nhl.leaders.find(l => l.category === 'goalie' && l.side === 'home')?.stats.find(s => s.label === 'SA')?.value === '31');
+
+  const L = nhl?.leaders ?? [];
+  const find = (cat, side) => L.find(l => l.category === cat && l.side === side);
+  check('points leader and goalie per team; the goals leader is the same player, so not repeated', L.length === 4 && !L.some(l => l.category === 'goals'));
+  check('Mangiapane 2 G, 0 A, 2 PTS, 2 S, 0 +/-, 13:57 TOI', find('points', 'home')?.name === 'Andrew Mangiapane'
+    && find('points', 'home')?.stats.map(s => `${s.value} ${s.label}`).join(', ') === '2 G, 0 A, 2 PTS, 2 S, 0 +/-, 13:57 TOI');
+  check('PTS is G + A', L.filter(l => l.category === 'points').every(l => {
+    const v = k => Number(l.stats.find(s => s.label === k)?.value);
+    return v('PTS') === v('G') + v('A');
+  }));
+  check('Knight 30 SV, 31 SA, .968 SV%', find('goalie', 'home')?.name === 'Spencer Knight' && find('goalie', 'home')?.stats.map(s => s.value).join(' ') === '30 31 .968');
+  check('Garand 8 SV of 10', find('goalie', 'away')?.stats.map(s => s.value).join(' ') === '8 10 .800');
+
+  check('ESPN sends no win-chance series for hockey: no Game flow', nhl?.winChance === null && nhl?.scoringChances === null && !('winprobability' in nhlRaw));
+  check('hockey chart maths: 3 x 20 minutes, clock counts up', flowConfig('nhl')?.regulationPeriods === 3 && flowConfig('nhl')?.periodSeconds === 1200 && flowConfig('nhl')?.periodPrefix === 'P');
+  // If ESPN ever sends a series, the clock counts up: 1st 4:23 is 263 s, OT 2:00 is 3600 + 120.
+  const mk = plays => parseWinChance('nhl', {
+    plays: plays.map((p, i) => ({ id: String(i), period: { number: p[0] }, clock: { displayValue: p[1] }, homeScore: 0, awayScore: 0, type: { text: '' }, text: '' })),
+    winprobability: plays.map((_, i) => ({ playId: String(i), homeWinPercentage: 0.5 })),
+  }, null);
+  const syn = mk([[1, '0:00'], [1, '4:23'], [3, '20:00'], [4, '2:00']]);
+  check('count-up clock: 4:23 into the 1st is 263 s', syn?.points[1].seconds === 263);
+  check('count-up overtime: 3600 + 120, a 5-minute OT', syn?.points[3].seconds === 3720 && syn?.endSeconds === 3900);
+}
+
+console.log('\n=== 18. NHL overtime and shootout ===');
+{
+  const ot = parseGameSummary('nhl', load('summary-nhl-401892755-ot.json'));
+  const h = ot?.header;
+  check('overtime: columns 1 2 3 OT', h?.periodLabels.join(' ') === '1 2 3 OT' && h?.statusDetail === 'Final/OT');
+  check('CHI 0 3 0 1 = 4, CGY 1 1 1 0 = 3', sum(h.away) === 4 && h.away.score === 4 && sum(h.home) === 3 && h.home.score === 3);
+  check('Kane leads CHI: 1 G, 2 A, 3 PTS', ot?.leaders?.find(l => l.category === 'points' && l.side === 'away')?.stats.slice(0, 3).map(s => s.value).join(' ') === '1 2 3');
+  const so = parseGameSummary('nhl', load('summary-nhl-401892797-so.json'));
+  const sh = so?.header;
+  check('shootout: columns 1 2 3 OT SO', sh?.periodLabels.join(' ') === '1 2 3 OT SO');
+  check('the shootout winner gets 1 in the SO column, so the line still sums: UTA 2 1 2 0 1 = 6, NSH 2 0 3 0 0 = 5',
+    JSON.stringify(sh?.away.periods) === '[2,1,2,0,1]' && sum(sh.away) === 6 && sh.away.score === 6 && sum(sh.home) === 5 && sh.home.score === 5);
+  const L = so?.leaders ?? [];
+  check('a different goals leader is shown too (Anders Lee, 2 G)', L.find(l => l.category === 'goals' && l.side === 'away')?.name === 'Anders Lee');
+  check('a goals leader who is also the points leader is not repeated', !L.some((l, i) => L.findIndex(m => m.side === l.side && m.athleteId === l.athleteId) !== i));
+  check('final label keeps SO', posterCenterLabel(sh, flowConfig('nhl'), 'Final', 'x') === 'Final/SO');
+  check('playoff double overtime has no SO column', boardPeriodLabels('nhl', 5, 'Final/2OT').join(' ') === '1 2 3 OT 2OT');
+}
+
+console.log('\n=== 19. MLB: World Series Game 5, Brewers 4 at Rays 1 (event 401908046) ===');
+const mlbRaw = load('summary-mlb-401908046.json');
+const mlb = parseGameSummary('mlb', mlbRaw, '401908046');
+{
+  const h = mlb?.header;
+  check('mlb is supported', GAME_SUMMARY_SPORTS.has('mlb') && !!mlb);
+  check('final, MIL away, TB home', h?.state === 'post' && h?.away.abbr === 'MIL' && h?.home.abbr === 'TB');
+  check('nine inning columns, numbered', h?.periodLabels.join(' ') === '1 2 3 4 5 6 7 8 9');
+  check('MIL 0 1 0 0 1 2 0 0 0 = 4 runs', JSON.stringify(h?.away.periods) === '[0,1,0,0,1,2,0,0,0]' && sum(h.away) === 4 && h.away.score === 4);
+  check('TB 0 0 0 0 0 0 0 0 1 = 1 run', sum(h.home) === 1 && h.home.score === 1);
+  check('R H E: MIL 4 8 2, TB 1 4 0', h?.away.hits === 8 && h?.away.errors === 2 && h?.home.hits === 4 && h?.home.errors === 0);
+  check('records and venue', h?.away.record === '103-59' && h?.home.record === '98-64' && h?.venue === 'Tropicana Field');
+
+  const keys = (mlb?.teamStats ?? []).map(r => r.key).join(' ');
+  check('seven baseball stats in the set order', keys === 'baseHits errors leftOnBase battingStrikeouts walks homeRuns risp');
+  const t = Object.fromEntries((mlb?.teamStats ?? []).map(r => [r.key, r]));
+  check('hits match the R H E line', t.baseHits?.awayValue === h.away.hits && t.baseHits?.homeValue === h.home.hits);
+  check('errors match the R H E line, fewer is better', t.errors?.awayValue === 2 && t.errors?.homeValue === 0 && t.errors.lowerIsBetter);
+  check('team left on base 5 and 6 (not the players\' sum of 10)', t.leftOnBase?.away === '5' && t.leftOnBase?.home === '6');
+  check('strikeouts 10 and 6, walks 1 and 1, home runs 0 and 0', t.battingStrikeouts?.awayValue === 10 && t.battingStrikeouts.lowerIsBetter
+    && t.walks?.awayValue === 1 && t.homeRuns?.homeValue === 0);
+  check('runners in scoring position 3-8 and 1-6, names cut off', t.risp?.away === '3-8' && t.risp?.home === '1-6' && near(t.risp.awayValue, 0.375, 0.001));
+
+  const L = mlb?.leaders ?? [];
+  const find = (cat, side) => L.filter(l => l.category === cat && l.side === side);
+  check('one top hitter per team', find('batting', 'away').length === 1 && find('batting', 'home').length === 1);
+  check('Cooper Pratt 2-3, 1 R, 2 RBI', find('batting', 'away')[0]?.name === 'Cooper Pratt'
+    && find('batting', 'away')[0]?.stats.map(s => `${s.value} ${s.label}`).join(', ') === '2-3 H-AB, 1 R, 2 RBI, 0 HR, 0 BB, 0 K');
+  check('starters: Misiorowski 5.2 IP 2 H 0 R 0 ER 1 BB 2 K, the win', find('starter', 'away')[0]?.name === 'Jacob Misiorowski'
+    && find('starter', 'away')[0]?.stats.map(s => s.value).join(' ') === '5.2 2 0 0 1 2 W');
+  check('Rasmussen took the loss', find('starter', 'home')[0]?.stats.at(-1)?.value === 'L' && find('starter', 'home')[0]?.stats.at(-1)?.label === 'DEC');
+  check('no relief block when no reliever won or saved it', L.every(l => l.category !== 'relief'));
+
+  const w = mlb?.winChance;
+  check('win-chance series parsed (one point per at-bat)', !!w && w.points.length === 70);
+  check('axis: nine innings, two equal halves each', w?.endSeconds === 9 * 2 * HALF_INNING_SECONDS && w?.overtime.length === 0);
+  check('every point sits inside its own half-inning', w?.points.every(p => {
+    const k = (p.period - 1) * 2 + (p.half === 'bottom' ? 1 : 0);
+    return p.seconds > k * HALF_INNING_SECONDS && p.seconds <= (k + 1) * HALF_INNING_SECONDS;
+  }));
+  check('seconds never go backwards', w?.points.every((p, i, a) => i === 0 || p.seconds >= a[i - 1].seconds));
+  const top1 = w?.points.filter(p => p.period === 1 && p.half === 'top') ?? [];
+  check('at-bats spread evenly inside a half, the last at its end', top1.length >= 3 && top1.at(-1).seconds === HALF_INNING_SECONDS
+    && near(top1[1].seconds - top1[0].seconds, top1[2].seconds - top1[1].seconds, 0.2));
+  check('complete, ends at the bottom of the 9th', w?.complete && w?.lastSeconds === 5400 && w?.points.at(-1)?.homePct === 0);
+  check('score dots for baseball', w?.scoreDots === true);
+
+  const sc = mlb?.scoringChances ?? [];
+  check('five scoring plays, each with a win-chance change (no scoringPlays list: the flagged plays)', sc.length === 5 && !('scoringPlays' in mlbRaw));
+  check('scoring plays are attributed by team id', sc.slice(0, 4).every(s => s.side === 'away' && s.teamAbbr === 'MIL') && sc[4].side === 'home' && sc[4].teamAbbr === 'TB');
+  check('Pratt\'s single in the 2nd: MIL +8.1', near(sc[0].gain, 8.1, 0.05) && sc[0].half === 'top' && sc[0].period === 2);
+  check('the scoring-play ids are the Scoring plays list ids', sc.every(s => mlbRaw.plays.some(p => p.id === s.playId && p.scoringPlay)));
+  const sw = w?.swings ?? [];
+  check('turning points are 8 points or more and carry the half', sw.every(s => Math.abs(s.delta) >= 8 && (s.half === 'top' || s.half === 'bottom')));
+  check('a scoring turning point is named from the play text', swingLabel(sw[0], null, true) === 'Pratt singled to center');
+  check('a non-scoring "Play Result" is named from its text, not "Play Result"', swingLabel({ scoring: false, type: 'Play Result', text: 'DeLuca struck out swinging.' }, null, true) === 'DeLuca struck out swinging.');
+}
+
+console.log('\n=== 20. MLB extra innings: Game 4, Rays 4 Brewers 3 in 12 (event 401908045) ===');
+{
+  const g4 = parseGameSummary('mlb', load('summary-mlb-401908045-12inn.json'));
+  const h = g4?.header;
+  check('twelve inning columns', h?.periodLabels.join(' ') === '1 2 3 4 5 6 7 8 9 10 11 12' && h?.statusDetail === 'Final/12');
+  check('MIL 3 runs, TB 4 runs (line score sums)', sum(h.away) === 3 && h.away.score === 3 && sum(h.home) === 4 && h.home.score === 4);
+  check('R H E: MIL 3 8 2, TB 4 9 1', h?.away.hits === 8 && h?.away.errors === 2 && h?.home.hits === 9 && h?.home.errors === 1);
+  const w = g4?.winChance;
+  check('extra innings 10, 11 and 12 laid out after the 9th', w?.overtime.map(o => `${o.label}@${o.startSeconds}`).join(' ') === '10@5400 11@6000 12@6600' && w?.endSeconds === 7200);
+  check('walk-off: the last at-bat ends the bottom of the 12th at 100 for TB', w?.lastSeconds === 7200 && w?.points.at(-1)?.homePct === 100);
+  const relief = g4?.leaders?.filter(l => l.category === 'relief') ?? [];
+  check('winning reliever shown: Ian Seymour, W', relief.length === 1 && relief[0].name === 'Ian Seymour' && relief[0].side === 'home' && relief[0].stats.at(-1)?.value === 'W');
+  check('starters without a decision have no DEC', g4?.leaders?.filter(l => l.category === 'starter').every(l => l.stats.every(s => s.label !== 'DEC')));
+  check('the home run in the 12th is the biggest turning point', w?.swings[0]?.period === 12 && w?.swings[0]?.half === 'top' && /homered/.test(w?.swings[0]?.text));
+  check('seven scoring plays, the last moves TB to 100', g4?.scoringChances?.length === 7 && g4.scoringChances.at(-1).after === 100);
+
+  const g1 = parseGameSummary('mlb', load('summary-mlb-401908042.json'));
+  const h1 = g1?.header;
+  check('Game 1: the home team did not bat in the 9th (empty cell)', h1?.periodLabels.length === 9 && h1?.home.periods[8] === null && sum(h1.home) === 3 && h1.home.score === 3);
+  check('Game 1: the series ends after the top of the 9th', g1?.winChance?.lastSeconds === 17 * HALF_INNING_SECONDS && g1?.winChance?.endSeconds === 5400);
+  const save = g1?.leaders?.find(l => l.category === 'relief');
+  check('Game 1: the save is shown (Trevor Megill, S)', save?.name === 'Trevor Megill' && save?.stats.at(-1)?.value === 'S');
+  check('pitching decisions: W, L, S; holds and blown saves are not', pitchingDecision([{ type: 'pitchingDecision', text: 'W, 2-0' }]) === 'W'
+    && pitchingDecision([{ type: 'pitchingDecision', text: 'L, 0-1, B, 1' }]) === 'L' && pitchingDecision([{ type: 'pitchingDecision', text: 'S, 5' }]) === 'S'
+    && pitchingDecision([{ type: 'pitchingDecision', text: 'H, 4' }]) === null && pitchingDecision(undefined) === null);
+}
+
+console.log('\n=== 21. MLB in progress and the moment labels ===');
+{
+  // Cut Game 5 after the 2nd at-bat of the top of the 7th.
+  const cut = structuredClone(mlbRaw);
+  const all = parseGameSummary('mlb', mlbRaw).winChance.points;
+  const t7 = all.filter(p => p.period === 7 && p.half === 'top');
+  const lastId = t7[1].playId;
+  cut.winprobability = cut.winprobability.slice(0, cut.winprobability.findIndex(w => w.playId === lastId) + 1);
+  const st = cut.header.competitions[0].status;
+  st.type = { name: 'STATUS_IN_PROGRESS', state: 'in', completed: false, shortDetail: 'Top 7th' };
+  st.period = 7;
+  const live = parseGameSummary('mlb', cut);
+  const w = live?.winChance;
+  check('live: not complete, axis still nine innings', w?.complete === false && w?.endSeconds === 5400);
+  check('live: the half in progress leaves room after its latest at-bat', w?.lastSeconds > 12 * HALF_INNING_SECONDS && w?.lastSeconds < 13 * HALF_INNING_SECONDS
+    && near(w.lastSeconds, 12 * HALF_INNING_SECONDS + (2 / 3) * HALF_INNING_SECONDS, 0.2));
+  check('live: earlier halves are unchanged', w?.points.filter(p => p.period < 7).every(p => p.seconds === all.find(q => q.playId === p.playId).seconds));
+  check('live: scoring plays so far only', live?.scoringChances?.length === 4);
+  check('live poster reads ESPN\'s "Top 7th"', posterCenterLabel(live.header, flowConfig('mlb'), 'Final', 'x') === 'Top 7th');
+  const en = { top: UI_STRINGS.en.inTop, bottom: UI_STRINGS.en.inBot };
+  check('moment chip "Top 7th", "Bot 9th", "Top 1st", "Bot 12th"', inningLabel(7, 'top', en) === 'Top 7th' && inningLabel(9, 'bottom', en) === 'Bot 9th'
+    && inningLabel(1, 'top', en) === 'Top 1st' && inningLabel(12, 'bottom', en) === 'Bot 12th');
+  check('ordinals 2nd 3rd 11th 21st 22nd', ['2nd', '3rd', '11th', '21st', '22nd'].join() === [2, 3, 11, 21, 22].map(englishOrdinal).join());
+  check('every language has both inning labels with the number in them', Object.values(UI_STRINGS).every(S =>
+    /\{n(th)?\}/.test(S.inTop) && /\{n(th)?\}/.test(S.inBot) && S.inTop !== S.inBot && !inningLabel(7, 'top', { top: S.inTop, bottom: S.inBot }).includes('{')));
+  check('Japanese reads 7回表', inningLabel(7, 'top', { top: UI_STRINGS.ja.inTop, bottom: UI_STRINGS.ja.inBot }) === '7回表');
+  check('baseball flow config: innings, unprefixed axis', flowConfig('mlb')?.innings === true && flowConfig('mlb')?.periodPrefix === '' && flowConfig('nfl')?.innings === false);
+}
+
+console.log('\n=== 22. Hockey and baseball definitions and labels ===');
+{
+  const sports = [['nhl', nhl], ['mlb', mlb], ['mlb', parseGameSummary('mlb', load('summary-mlb-401908045-12inn.json'))],
+    ['mlb', parseGameSummary('mlb', load('summary-mlb-401908042.json'))], ['nhl', parseGameSummary('nhl', load('summary-nhl-401892797-so.json'))]];
+  check('every hockey and baseball team stat shown has a definition', sports.every(([sp, g]) => g.teamStats.every(r => !!teamStatNote(sp, r.key))));
+  check('every player label shown has a definition for its role', sports.every(([sp, g]) => g.leaders.every(l => l.stats.every(s => !!playerStatNote(sp, s.label, l.category)))));
+  check('a pitcher\'s K is not a hitter\'s K', playerStatNote('mlb', 'K', 'starter') !== playerStatNote('mlb', 'K', 'batting') && /struck out/.test(playerStatNote('mlb', 'K', 'relief')));
+  check('hockey and baseball wording: no long dashes, no "he" or "his"', notesClean(STAT_NOTES_FOR_REVIEW.hockeyTeam) && notesClean(STAT_NOTES_FOR_REVIEW.hockeyPlayer)
+    && notesClean(STAT_NOTES_FOR_REVIEW.baseballTeam) && notesClean(STAT_NOTES_FOR_REVIEW.baseballBatting) && notesClean(STAT_NOTES_FOR_REVIEW.baseballPitching));
+  const newKeys = ['ldGoals', 'ldGoalie', 'ldBatting', 'ldStarter', 'ldRelief', 'stShotsOnGoal', 'stPowerPlay', 'stFaceoffPct', 'stHockeyHits', 'stBlockedShots',
+    'stPenaltyMinutes', 'stGiveaways', 'stTakeaways', 'stBaseHits', 'stErrors', 'stLeftOnBase', 'stStrikeouts', 'stWalks', 'stHomeRuns', 'stRisp', 'psRuns', 'psHits', 'psErrors', 'inTop', 'inBot'];
+  check('every new label is in all ten languages', Object.keys(UI_STRINGS).length === 10 && Object.values(UI_STRINGS).every(S => newKeys.every(k => typeof S[k] === 'string' && S[k].trim())));
+  check('no long dashes in the new labels', Object.values(UI_STRINGS).every(S => newKeys.every(k => !/[‒-―]/.test(S[k]))));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
