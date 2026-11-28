@@ -16,8 +16,10 @@ import { teamColors } from './teamColor';
 
 // Game flow: each team's chance to win, play by play, as a line you drag across. Home team's
 // chance goes up, away team's goes down; the area is split at 50 percent in the two team colours.
-// A dot marks every score. The three biggest swings are chips that jump the cursor there and draw
-// the marker circle round the moment. Nothing renders with fewer than 2 points.
+// A dot marks every score (not in basketball, where every basket scores: series.scoreDots). Up to
+// three turning points (swings of at least 8 points) are chips that jump the cursor there and draw
+// the marker circle round the moment; with none, there is no chip row. Nothing renders with fewer
+// than 2 points.
 // Reference: the approved demo's #chart, .moment and .turns (~/Desktop/sportswise-next).
 
 export interface GameFlowProps {
@@ -35,8 +37,11 @@ export interface GameFlowProps {
   momentText?: (p: WinChancePoint) => { title?: string; text?: string } | null | undefined;
   /** Optional short name for a turning point chip ("The interception"). Default: its clock. */
   turnLabel?: (s: WinChanceSwing) => string | null | undefined;
-  /** Regulation periods and whether overtime has a clock (NFL yes, college no). */
+  /** Regulation periods, their length in seconds, their label prefix ("Q", or "H" for halves)
+   *  and whether overtime has a clock (NFL yes, college football no). lib/gameSummary flowConfig. */
   regulationPeriods?: number;
+  periodSeconds?: number;
+  periodPrefix?: string;
   timedOvertime?: boolean;
   /** Called whenever the user moves the cursor (drag, tap, turning point chip, screen reader step). */
   onScrub?: () => void;
@@ -51,7 +56,7 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 export default function GameFlow({
   series, away, home, language, maxSeconds, initialSeconds, momentText, turnLabel,
-  regulationPeriods = 4, timedOvertime = true, onScrub, style,
+  regulationPeriods = 4, periodSeconds = 900, periodPrefix = 'Q', timedOvertime = true, onScrub, style,
 }: GameFlowProps) {
   const { theme } = useTheme();
   const S = UI_STRINGS[language];
@@ -67,7 +72,7 @@ export default function GameFlow({
     () => (maxSeconds === undefined ? series.swings : biggestSwings(points)),
     [series.swings, points, maxSeconds],
   );
-  const end = series.endSeconds || 3600;
+  const end = series.endSeconds || regulationPeriods * periodSeconds;
   const xs = (t: number) => X0 + (t / end) * (X1 - X0);
   const ys = (p: number) => Y1 - (p / 100) * (Y1 - Y0);
 
@@ -123,7 +128,7 @@ export default function GameFlow({
   const area = `${line} L${xs(points[points.length - 1].seconds).toFixed(1)} ${MID} L${xs(points[0].seconds).toFixed(1)} ${MID} Z`;
   const dots = points
     .map((q, i) => ({ q, i }))
-    .filter(({ q }) => q.scoring)
+    .filter(({ q }) => series.scoreDots !== false && q.scoring)
     .map(({ q, i }) => {
       const b = points[i - 1];
       const side = b && q.homeScore > b.homeScore ? 'home' : b && q.awayScore > b.awayScore ? 'away' : q.homePct >= 50 ? 'home' : 'away';
@@ -131,14 +136,14 @@ export default function GameFlow({
     });
 
   // Grid: a line at each period break, and a label in the middle of each period.
-  const P = 900;
+  const P = periodSeconds;
   const breaks = [
     ...Array.from({ length: regulationPeriods - 1 }, (_, i) => (i + 1) * P),
     ...series.overtime.map(o => o.startSeconds),
   ].filter(t => t > 0 && t < end);
   const otEnds = series.overtime.map((o, i) => series.overtime[i + 1]?.startSeconds ?? end);
   const labels = [
-    ...Array.from({ length: regulationPeriods }, (_, i) => ({ t: i * P + P / 2, label: `Q${i + 1}` })),
+    ...Array.from({ length: regulationPeriods }, (_, i) => ({ t: i * P + P / 2, label: `${periodPrefix}${i + 1}` })),
     ...series.overtime.map((o, i) => ({ t: (o.startSeconds + otEnds[i]) / 2, label: o.label })),
   ].filter(l => l.t < end);
 
@@ -147,7 +152,7 @@ export default function GameFlow({
   const pct = Math.round(homeLeads ? p.homePct : 100 - p.homePct);
   const leader = homeLeads ? home : away;
   const leaderColor = homeLeads ? colors.home : colors.away;
-  const momentClock = clockLabel(p.period, p.clock, regulationPeriods, timedOvertime);
+  const momentClock = clockLabel(p.period, p.clock, regulationPeriods, timedOvertime, periodPrefix);
   const toWin = S.gfToWin.replace('{team}', leader.shortName || leader.abbr);
   const cursorA11y = S.gfCursorA11y.replace('{clock}', momentClock).replace('{team}', leader.shortName || leader.abbr).replace('{pct}', String(pct));
 
@@ -236,7 +241,7 @@ export default function GameFlow({
         <View style={{ flex: 1 }}>
           {extra?.title ? <T variant="small" weight="bold" tone="primary">{extra.title}</T> : null}
           {extra?.text ? <T variant="small" tone="primary">{extra.text}</T> : null}
-          {!extra?.title && !extra?.text ? <T variant="small" tone="primary">{S.gfHint}</T> : null}
+          {!extra?.title && !extra?.text ? <T variant="small" tone="primary">{series.scoreDots !== false ? S.gfHint : S.gfHintPlain}</T> : null}
           <T variant="small" tabular style={{ fontSize: 12, lineHeight: 16, marginTop: 2 }}>{scoreThen}</T>
         </View>
       </View>
@@ -246,7 +251,7 @@ export default function GameFlow({
           style={{ marginTop: 12, marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
           {swings.map(s => {
             const on = s.playId === turn;
-            const sClock = clockLabel(s.period, s.clock, regulationPeriods, timedOvertime);
+            const sClock = clockLabel(s.period, s.clock, regulationPeriods, timedOvertime, periodPrefix);
             const name = turnLabel?.(s) || sClock;
             const from = Math.round(s.before), to = Math.round(s.after);
             return (
@@ -268,7 +273,7 @@ export default function GameFlow({
                   borderRadius: 14, paddingHorizontal: on ? 11 : 12, paddingVertical: on ? 7 : 8,
                   backgroundColor: on ? withAlpha(theme.marker, 0.1) : theme.background,
                 }}>
-                <T variant="head" tabular style={{ fontSize: 19, lineHeight: 21 }}>{`${home.abbr} ${from} → ${to}`}</T>
+                <T variant="head" tabular style={{ fontSize: 19, lineHeight: 21 }}>{`${home.abbr} ${from}% → ${to}%`}</T>
                 <T variant="small" weight="semi" tone="secondary" numberOfLines={1} style={{ fontSize: 12.5, lineHeight: 16 }}>{name}</T>
               </TouchableOpacity>
             );

@@ -28,6 +28,7 @@ export interface PlayersPanelProps {
 
 const ROLE: Record<LeaderCategory, keyof UIStrings> = {
   passing: 'ldPassing', rushing: 'ldRushing', receiving: 'ldReceiving',
+  points: 'ldPoints', rebounds: 'ldRebounds', assists: 'ldAssists',
 };
 
 export default function PlayersPanel({ leaders, away, home, sport, language, note, onDecode, style }: PlayersPanelProps) {

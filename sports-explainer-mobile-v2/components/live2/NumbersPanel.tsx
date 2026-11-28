@@ -40,6 +40,14 @@ const LABEL: Record<TeamStatKey, keyof UIStrings> = {
   sacksYardsLost: 'stTimesSacked',
   turnovers: 'stTurnovers',
   possessionTime: 'stPossession',
+  fieldGoalPct: 'stFgPct',
+  threePointFieldGoalPct: 'st3pPct',
+  freeThrowPct: 'stFtPct',
+  totalRebounds: 'stRebounds',
+  assists: 'stAssists',
+  pointsInPaint: 'stPaint',
+  fastBreakPoints: 'stFastBreak',
+  largestLead: 'stLargestLead',
 };
 
 export function statLabel(S: UIStrings, row: TeamStatRow): string {

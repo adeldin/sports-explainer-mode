@@ -20,6 +20,20 @@
 //  - College football (cfb) has the same shape. It has no yardsPerPlay, sacksYardsLost, TGTS or
 //    RTG, and its overtime periods have no running clock (every play reads 0:00).
 //
+// What it carries for basketball (checked 2026-11-28 on NBA 401909318 Bulls at Hornets, WNBA
+// 401918311 Dream at Valkyries and men's college 401920544 Creighton at Gonzaga, won in overtime):
+//  - the same header and gameInfo. Team objects have no shortDisplayName (team.name is "Bulls").
+//  - boxscore.teams[].statistics[] names fieldGoalPct, threePointFieldGoalPct, freeThrowPct
+//    ('50', a whole percent), totalRebounds, assists, turnovers, pointsInPaint, fastBreakPoints,
+//    largestLead (plus totalTurnovers, which also counts team turnovers; not used).
+//  - boxscore.players[].statistics[] is ONE category with no name: labels MIN PTS FG 3PT FT REB
+//    AST TO STL BLK OREB DREB PF and, NBA and WNBA only, +/-.
+//  - leaders[] per team: categories points, assists, rebounds.
+//  - winprobability[] as football, but the plays are a flat plays[] (no drives), every made basket
+//    has scoringPlay true, and there is no scoringPlays[]. Under a minute the clock reads '45.7'.
+//  - NBA quarters are 12 minutes, WNBA 10; college plays two 20-minute halves. Overtime is 5
+//    minutes in all three.
+//
 // Every part returns null when its data is missing, and the screen leaves that part out.
 
 // ESPN's summary JSON has no published types, so it is read as `any` and every field is checked.
@@ -70,8 +84,12 @@ export interface ScoreHeader {
 }
 
 export type TeamStatKey =
+  // football
   | 'totalYards' | 'yardsPerPlay' | 'thirdDownEff' | 'rushingYards' | 'netPassingYards'
-  | 'totalPenaltiesYards' | 'sacksYardsLost' | 'turnovers' | 'possessionTime';
+  | 'totalPenaltiesYards' | 'sacksYardsLost' | 'turnovers' | 'possessionTime'
+  // basketball ('turnovers' is shared)
+  | 'fieldGoalPct' | 'threePointFieldGoalPct' | 'freeThrowPct' | 'totalRebounds' | 'assists'
+  | 'pointsInPaint' | 'fastBreakPoints' | 'largestLead';
 
 export interface TeamStatRow {
   key: TeamStatKey;
@@ -87,7 +105,7 @@ export interface TeamStatRow {
   lowerIsBetter: boolean;
 }
 
-export type LeaderCategory = 'passing' | 'rushing' | 'receiving';
+export type LeaderCategory = 'passing' | 'rushing' | 'receiving' | 'points' | 'rebounds' | 'assists';
 
 export interface PlayerStat {
   /** ESPN's column label: 'C/ATT', 'YDS', 'TD', 'INT', 'CAR', 'TGTS', ... */
@@ -117,6 +135,7 @@ export interface WinChancePoint {
   period: number;
   /** "8:20" as ESPN shows it. */
   clock: string;
+  /** ESPN's scoringPlay flag (every made basket in basketball). */
   scoring: boolean;
   /** ESPN's play type ("Rushing Touchdown") and play text. English data, may be empty. */
   type: string;
@@ -135,15 +154,19 @@ export interface WinChanceSwing {
   after: number;
   /** after - before, in home percentage points. */
   delta: number;
+  /** The play scored (ESPN's scoringPlay flag). */
+  scoring: boolean;
   type: string;
   text: string;
 }
 
 export interface WinChanceSeries {
   points: WinChancePoint[];
-  /** The three biggest single-play swings, biggest first. */
+  /** Up to three biggest single-play swings of at least SWING_MIN_POINTS, biggest first. */
   swings: WinChanceSwing[];
-  /** Full length of the game on the x axis: 3600 plus each overtime period. */
+  /** Draw a dot for every score. False for basketball, where every basket scores. */
+  scoreDots: boolean;
+  /** Full length of the game on the x axis: regulation plus each overtime period. */
   endSeconds: number;
   /** Seconds of the last point (the latest play while a game is live). */
   lastSeconds: number;
@@ -189,16 +212,28 @@ type ValueKind = 'number' | 'made' | 'ratio' | 'second' | 'clock';
 // clock:  '29:27' -> 1767 seconds
 
 interface StatSpec { key: TeamStatKey; kind: ValueKind; lowerIsBetter?: boolean }
-interface LeaderSpec { category: LeaderCategory; leaderName: string; labels: string[] }
+/** `box` is the boxscore.players category the stat line is read from ('' for basketball's one
+ *  unnamed category). */
+interface LeaderSpec { category: LeaderCategory; leaderName: string; box: string; labels: string[] }
 
 interface SportConfig {
   path: string;
   regulationPeriods: number;
   periodSeconds: number;
+  /** "Q" for quarters, "H" for college basketball's halves (clock labels and the chart axis). */
+  periodPrefix: string;
   /** Overtime has a running clock (NFL) or none (college, every play reads 0:00). */
   timedOvertime: boolean;
+  /** Fixed length of a timed overtime period. Unset: football's rule (10:00 unless a clock shows
+   *  a full 15:00 period). */
+  overtimeSeconds?: number;
   /** x-axis width given to an untimed overtime period. */
   untimedOvertimeSeconds: number;
+  /** Dots for scores on the chart (football yes, basketball no: every basket scores). */
+  scoreDots: boolean;
+  /** The play text of a score reads as plain words ("Coby White makes 26-foot three point
+   *  jumper"), not a clock and formation line, so it can name a turning point. */
+  cleanPlayText: boolean;
   teamStats: StatSpec[];
   leaders: LeaderSpec[];
 }
@@ -216,23 +251,67 @@ const FOOTBALL_STATS: StatSpec[] = [
 ];
 
 const FOOTBALL_LEADERS: LeaderSpec[] = [
-  { category: 'passing', leaderName: 'passingYards', labels: ['C/ATT', 'YDS', 'TD', 'INT', 'SACKS', 'RTG'] },
-  { category: 'rushing', leaderName: 'rushingYards', labels: ['CAR', 'YDS', 'AVG', 'TD', 'LONG'] },
-  { category: 'receiving', leaderName: 'receivingYards', labels: ['REC', 'YDS', 'TD', 'TGTS', 'LONG'] },
+  { category: 'passing', leaderName: 'passingYards', box: 'passing', labels: ['C/ATT', 'YDS', 'TD', 'INT', 'SACKS', 'RTG'] },
+  { category: 'rushing', leaderName: 'rushingYards', box: 'rushing', labels: ['CAR', 'YDS', 'AVG', 'TD', 'LONG'] },
+  { category: 'receiving', leaderName: 'receivingYards', box: 'receiving', labels: ['REC', 'YDS', 'TD', 'TGTS', 'LONG'] },
 ];
 
+// Basketball: the allowlist in the order Anthony set (2026-11-28). Each row only shows when the
+// payload has it for both teams.
+const BASKETBALL_STATS: StatSpec[] = [
+  { key: 'fieldGoalPct', kind: 'number' },
+  { key: 'threePointFieldGoalPct', kind: 'number' },
+  { key: 'freeThrowPct', kind: 'number' },
+  { key: 'totalRebounds', kind: 'number' },
+  { key: 'assists', kind: 'number' },
+  { key: 'turnovers', kind: 'number', lowerIsBetter: true },
+  { key: 'pointsInPaint', kind: 'number' },
+  { key: 'fastBreakPoints', kind: 'number' },
+  { key: 'largestLead', kind: 'number' },
+];
+
+// A label the payload lacks (college has no +/-) is simply left out of the line.
+const BASKETBALL_LEADERS: LeaderSpec[] = [
+  { category: 'points', leaderName: 'points', box: '', labels: ['PTS', 'FG', '3PT', 'FT', 'MIN'] },
+  { category: 'rebounds', leaderName: 'rebounds', box: '', labels: ['REB', 'OREB', 'DREB', 'BLK', '+/-'] },
+  { category: 'assists', leaderName: 'assists', box: '', labels: ['AST', 'TO', 'STL', 'PTS', '+/-'] },
+];
+
+const FOOTBALL_BASE = {
+  regulationPeriods: 4, periodSeconds: 900, periodPrefix: 'Q', scoreDots: true, cleanPlayText: false,
+  teamStats: FOOTBALL_STATS, leaders: FOOTBALL_LEADERS,
+} as const;
+const BASKETBALL_BASE = {
+  timedOvertime: true, overtimeSeconds: 300, untimedOvertimeSeconds: 0, scoreDots: false, cleanPlayText: true,
+  teamStats: BASKETBALL_STATS, leaders: BASKETBALL_LEADERS,
+} as const;
+
 const CONFIG: Partial<Record<Sport, SportConfig>> = {
-  nfl: {
-    path: 'football/nfl', regulationPeriods: 4, periodSeconds: 900,
-    timedOvertime: true, untimedOvertimeSeconds: 0,
-    teamStats: FOOTBALL_STATS, leaders: FOOTBALL_LEADERS,
-  },
-  cfb: {
-    path: 'football/college-football', regulationPeriods: 4, periodSeconds: 900,
-    timedOvertime: false, untimedOvertimeSeconds: 240,
-    teamStats: FOOTBALL_STATS, leaders: FOOTBALL_LEADERS,
-  },
+  nfl: { ...FOOTBALL_BASE, path: 'football/nfl', timedOvertime: true, untimedOvertimeSeconds: 0 },
+  cfb: { ...FOOTBALL_BASE, path: 'football/college-football', timedOvertime: false, untimedOvertimeSeconds: 240 },
+  // Four 12-minute quarters, 5-minute overtimes.
+  nba: { ...BASKETBALL_BASE, path: 'basketball/nba', regulationPeriods: 4, periodSeconds: 720, periodPrefix: 'Q' },
+  // Four 10-minute quarters, 5-minute overtimes.
+  wnba: { ...BASKETBALL_BASE, path: 'basketball/wnba', regulationPeriods: 4, periodSeconds: 600, periodPrefix: 'Q' },
+  // Men's college: two 20-minute halves, 5-minute overtimes. Same payload shape, no +/- column.
+  cbb: { ...BASKETBALL_BASE, path: 'basketball/mens-college-basketball', regulationPeriods: 2, periodSeconds: 1200, periodPrefix: 'H' },
 };
+
+/** What the Game flow chart and clock labels need to know about a sport. null when unsupported. */
+export interface FlowConfig {
+  regulationPeriods: number;
+  periodSeconds: number;
+  periodPrefix: string;
+  timedOvertime: boolean;
+  cleanPlayText: boolean;
+}
+export function flowConfig(sport: Sport): FlowConfig | null {
+  const c = CONFIG[sport];
+  return c ? {
+    regulationPeriods: c.regulationPeriods, periodSeconds: c.periodSeconds, periodPrefix: c.periodPrefix,
+    timedOvertime: c.timedOvertime, cleanPlayText: c.cleanPlayText,
+  } : null;
+}
 
 /** Sports with a game summary. Everything else gets null. */
 export const GAME_SUMMARY_SPORTS: ReadonlySet<Sport> = new Set(Object.keys(CONFIG) as Sport[]);
@@ -287,12 +366,15 @@ function hex(v: any): string | null {
   return /^[0-9a-f]{6}$/i.test(s) ? `#${s.toLowerCase()}` : null;
 }
 
-/** "8:20" -> 500. null when it does not read as m:ss. */
+/** "8:20" -> 500. Basketball's last minute reads in seconds: "45.7" -> 45.7. null when it reads
+ *  as neither. */
 export function clockSeconds(clock: any): number | null {
   if (typeof clock !== 'string') return null;
-  const m = /^(\d{1,2}):(\d{2})(?:\.\d+)?$/.exec(clock.trim());
-  if (!m) return null;
-  return Number(m[1]) * 60 + Number(m[2]);
+  const t = clock.trim();
+  const m = /^(\d{1,2}):(\d{2})(?:\.\d+)?$/.exec(t);
+  if (m) return Number(m[1]) * 60 + Number(m[2]);
+  const s = /^(\d{1,2}(?:\.\d+)?)$/.exec(t);
+  return s ? Number(s[1]) : null;
 }
 
 /** Column label for a period: '1'..'4', then 'OT', '2OT', ... */
@@ -302,9 +384,10 @@ export function periodLabel(period: number, regulationPeriods = 4): string {
   return ot === 1 ? 'OT' : `${ot}OT`;
 }
 
-/** "Q4 8:20", "OT 3:12", "2OT" (no clock in untimed overtime). */
-export function clockLabel(period: number, clock: string | null, regulationPeriods = 4, timed = true): string {
-  if (period <= regulationPeriods) return clock ? `Q${period} ${clock}` : `Q${period}`;
+/** "Q4 8:20", "OT 3:12", "2OT" (no clock in untimed overtime). College basketball's halves use
+ *  the prefix "H": "H2 4:11". */
+export function clockLabel(period: number, clock: string | null, regulationPeriods = 4, timed = true, prefix = 'Q'): string {
+  if (period <= regulationPeriods) return clock ? `${prefix}${period} ${clock}` : `${prefix}${period}`;
   const p = periodLabel(period, regulationPeriods);
   return timed && clock ? `${p} ${clock}` : p;
 }
@@ -438,7 +521,7 @@ export function parseLeaders(sport: Sport, data: any): PlayerLeader[] | null {
       const labels: string[] = Array.isArray(cat?.labels) ? cat.labels : [];
       for (const a of Array.isArray(cat?.athletes) ? cat.athletes : []) {
         const id = String(a?.athlete?.id ?? '');
-        if (id && Array.isArray(a?.stats)) lines.set(`${side}|${cat?.name}|${id}`, { labels, stats: a.stats });
+        if (id && Array.isArray(a?.stats)) lines.set(`${side}|${cat?.name ?? ''}|${id}`, { labels, stats: a.stats });
       }
     }
   }
@@ -451,7 +534,7 @@ export function parseLeaders(sport: Sport, data: any): PlayerLeader[] | null {
       const ath = top?.athlete;
       const id = String(ath?.id ?? '');
       if (!id) continue;
-      const line = lines.get(`${side}|${spec.category}|${id}`);
+      const line = lines.get(`${side}|${spec.box}|${id}`);
       const stats: PlayerStat[] = [];
       if (line) {
         for (const label of spec.labels) {
@@ -478,17 +561,21 @@ export function parseLeaders(sport: Sport, data: any): PlayerLeader[] | null {
 
 // ---------- win chance ----------
 
-/** The biggest single-play swings, biggest first, at least `minGap` game seconds apart so two
- *  chips never point at the same moment. */
-export function biggestSwings(points: WinChancePoint[], count = 3, minGap = 30): WinChanceSwing[] {
+/** A play must move the win chance by at least this many percentage points to be a turning
+ *  point (Anthony, 2026-11-28: a blowout's "98 to 99" is noise). So a game has 0 to 3. */
+export const SWING_MIN_POINTS = 8;
+
+/** The biggest single-play swings of at least `minDelta` points, biggest first, at least `minGap`
+ *  game seconds apart so two chips never point at the same moment. */
+export function biggestSwings(points: WinChancePoint[], count = 3, minGap = 30, minDelta = SWING_MIN_POINTS): WinChanceSwing[] {
   const all: WinChanceSwing[] = [];
   for (let i = 1; i < points.length; i++) {
     const p = points[i], b = points[i - 1];
     const delta = Math.round((p.homePct - b.homePct) * 10) / 10;
-    if (delta === 0) continue;
+    if (delta === 0 || Math.abs(delta) < minDelta) continue;
     all.push({
       playId: p.playId, index: i, seconds: p.seconds, period: p.period, clock: p.clock,
-      before: b.homePct, after: p.homePct, delta, type: p.type, text: p.text,
+      before: b.homePct, after: p.homePct, delta, scoring: !!p.scoring, type: p.type, text: p.text,
     });
   }
   all.sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta) || x.index - y.index);
@@ -519,7 +606,9 @@ export function parseWinChance(sport: Sport, data: any, header?: ScoreHeader | n
     const per = num(p?.period?.number);
     if (per === null || per <= R) continue;
     const e = otPeriods.get(per) ?? { length: 0, ids: [] };
-    if (cfg.timedOvertime) {
+    if (cfg.timedOvertime && cfg.overtimeSeconds) {
+      e.length = cfg.overtimeSeconds;
+    } else if (cfg.timedOvertime) {
       const c = clockSeconds(p?.clock?.displayValue) ?? 0;
       e.length = Math.max(e.length, c > 600 ? P : 600);
     } else {
@@ -530,7 +619,7 @@ export function parseWinChance(sport: Sport, data: any, header?: ScoreHeader | n
   }
   const headerPeriods = header ? header.periodLabels.length : 0;
   for (let per = R + 1; per <= headerPeriods; per++) {
-    if (!otPeriods.has(per)) otPeriods.set(per, { length: cfg.timedOvertime ? 600 : cfg.untimedOvertimeSeconds, ids: [] });
+    if (!otPeriods.has(per)) otPeriods.set(per, { length: cfg.timedOvertime ? (cfg.overtimeSeconds ?? 600) : cfg.untimedOvertimeSeconds, ids: [] });
   }
   const otStart = new Map<number, number>();
   let cursor = regulationEnd;
@@ -583,10 +672,11 @@ export function parseWinChance(sport: Sport, data: any, header?: ScoreHeader | n
   if (points.length < 2) return null;
 
   const last = points[points.length - 1];
-  const complete = header ? header.state === 'post' : /end of game/i.test(last.type);
+  const complete = header ? header.state === 'post' : /end (of )?game/i.test(last.type);
   return {
     points,
     swings: biggestSwings(points),
+    scoreDots: cfg.scoreDots,
     endSeconds: Math.max(endSeconds, last.seconds),
     lastSeconds: last.seconds,
     complete,
@@ -651,6 +741,18 @@ export interface BoardGameLike {
   status: string;
   state?: string;
   venue?: string;
+  /** The app's sport key ('nhl', 'mlb', ...). Picks the period column labels. */
+  sport?: string;
+  /** ESPN team colours as '#rrggbb', short names ("Golden Knights") and points per period, where
+   *  the scoreboard carries them (see lib/scoreboard.ts). */
+  homeColor?: string;
+  awayColor?: string;
+  homeAltColor?: string;
+  awayAltColor?: string;
+  homeShort?: string;
+  awayShort?: string;
+  homeLinescores?: (number | null)[];
+  awayLinescores?: (number | null)[];
 }
 
 function boardScore(v: string): number | null {
@@ -659,35 +761,65 @@ function boardScore(v: string): number | null {
   return Number(s);
 }
 
+/** How the scoreboard's period columns are named, per sport. `ot` false: the columns are just
+ *  numbered (baseball's extra innings are innings 10, 11, ...). Sports not listed get no table. */
+const BOARD_PERIODS: Record<string, { regulation: number; ot: boolean }> = {
+  nfl: { regulation: 4, ot: true }, cfb: { regulation: 4, ot: true },
+  nba: { regulation: 4, ot: true }, wnba: { regulation: 4, ot: true }, cbb: { regulation: 2, ot: true },
+  nhl: { regulation: 3, ot: true },
+  mlb: { regulation: 9, ot: false },
+};
+
+/** Column labels for a scoreboard game's periods. NHL: period 5 of a game ESPN marks "/SO" is the
+ *  shootout ("SO"), checked on 2026-11-21 finals such as 401892764. Pure. */
+export function boardPeriodLabels(sport: string | undefined, count: number, status = ''): string[] {
+  const cfg = sport ? BOARD_PERIODS[sport] : undefined;
+  if (!cfg || count <= 0) return [];
+  return Array.from({ length: count }, (_, i) => {
+    const per = i + 1;
+    if (!cfg.ot) return String(per);
+    if (sport === 'nhl' && per === 5 && /\bSO\b/.test(status)) return 'SO';
+    return periodLabel(per, cfg.regulation);
+  });
+}
+
 /** A poster header built from the game the Live screen already has, for a sport with no summary
- *  data (or before the summary has loaded). No score by period: `periodLabels` is empty, so the
- *  poster leaves its table out. Pure. */
+ *  data (or before the summary has loaded). Team colours, short names and the score by period come
+ *  from the scoreboard where it carries them; without them the poster leaves those parts out. Pure. */
 export function headerFromGame(g: BoardGameLike): ScoreHeader {
   const state: GameState = g.state === 'in' || g.state === 'post' ? g.state : 'pre';
   const completed = state === 'post';
   const away = boardScore(g.awayScore), home = boardScore(g.homeScore);
+  // Score by period: only once the game has started, for a sport with named columns, and only
+  // when the scoreboard gave numbers. Padded to regulation like the summary header.
+  const lines = { home: Array.isArray(g.homeLinescores) ? g.homeLinescores : [], away: Array.isArray(g.awayLinescores) ? g.awayLinescores : [] };
+  const reg = g.sport ? BOARD_PERIODS[g.sport]?.regulation ?? 0 : 0;
+  const played = Math.max(lines.home.length, lines.away.length);
+  const cols = state === 'pre' || !reg || played === 0 ? 0 : Math.max(played, reg);
+  const periodLabels = boardPeriodLabels(g.sport, cols, g.status);
   const team = (side: Side): SummaryTeam => {
     const isHome = side === 'home';
     const score = isHome ? home : away;
     const other = isHome ? away : home;
+    const line = isHome ? lines.home : lines.away;
     return {
       side,
       id: '',
       abbr: isHome ? g.homeTeam : g.awayTeam,
       name: (isHome ? g.homeTeamFull : g.awayTeamFull) || (isHome ? g.homeTeam : g.awayTeam),
-      shortName: '',
-      color: null,
-      altColor: null,
+      shortName: (isHome ? g.homeShort : g.awayShort) || '',
+      color: hex(isHome ? g.homeColor : g.awayColor),
+      altColor: hex(isHome ? g.homeAltColor : g.awayAltColor),
       score: state === 'pre' ? null : score,
       scoreText: state !== 'pre' && score === null && (isHome ? g.homeScore : g.awayScore)?.trim() ? (isHome ? g.homeScore : g.awayScore).trim() : undefined,
-      periods: [],
+      periods: periodLabels.length ? Array.from({ length: periodLabels.length }, (_, i) => num(line[i]) ?? null) : [],
       record: (isHome ? g.homeRecord : g.awayRecord) || null,
       winner: completed && score !== null && other !== null && score > other,
     };
   };
   return {
     state, completed, statusDetail: g.status || '', period: null, clock: null,
-    periodLabels: [], away: team('away'), home: team('home'), venue: g.venue || null, attendance: null,
+    periodLabels, away: team('away'), home: team('home'), venue: g.venue || null, attendance: null,
   };
 }
 
@@ -702,4 +834,18 @@ export function shortPlayLabel(text: string, max = 28): string | null {
   const cut = head.slice(0, max + 1);
   const sp = cut.lastIndexOf(' ');
   return `${(sp > 8 ? cut.slice(0, sp) : head.slice(0, max)).trim()}…`;
+}
+
+/** The words under a turning point chip. A scoring play: a short form of its scoring text (the
+ *  caller's scoring-plays text, or for basketball the play's own text). Anything else: ESPN's play
+ *  type ("Pass Interception Return"). Never the raw play-by-play line with its clock and formation.
+ *  null when there is nothing to say (the chip then shows its clock). Pure. */
+export function swingLabel(s: Pick<WinChanceSwing, 'scoring' | 'type' | 'text'>, scoringText?: string | null, cleanPlayText = false): string | null {
+  if (s.scoring) {
+    const src = scoringText || (cleanPlayText ? s.text : '');
+    const l = src ? shortPlayLabel(src) : null;
+    if (l) return l;
+  }
+  const t = (s.type || '').replace(/\s+/g, ' ').trim();
+  return t || null;
 }

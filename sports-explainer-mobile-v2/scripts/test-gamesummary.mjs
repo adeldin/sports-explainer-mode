@@ -5,13 +5,17 @@
 //   summary-nfl-401873081.json         NFL Bears at Lions, 2026-11-26 (the design demo game)
 //   summary-nfl-401872923-ot.json      NFL Saints at Lions, week 1, won in overtime
 //   summary-cfb-401858528-3ot.json     College UCLA at Michigan, 2026-11-21, three overtimes
+//   summary-nba-401909318.json         NBA Bulls at Hornets, 2026-11-25, 107-105 (phase 2c)
+//   summary-cbb-401920544-ot.json      Men's college Creighton at Gonzaga, 2026-11-27, 97-89 in OT
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   parseGameSummary, parseWinChance, parseHeader, regulationSeconds, clockLabel, periodLabel,
   biggestSwings, GAME_SUMMARY_SPORTS, headerFromGame, shortPlayLabel,
+  swingLabel, clockSeconds, flowConfig, boardPeriodLabels, SWING_MIN_POINTS,
 } from '../lib/gameSummary.ts';
+import { teamStatNote, playerStatNote, STAT_NOTES_FOR_REVIEW } from '../lib/statNotes.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const load = name => JSON.parse(readFileSync(join(here, 'fixtures', name), 'utf8'));
@@ -143,7 +147,7 @@ console.log('=== 6. A game in progress (cut at Q4 7:20) ===');
 
 console.log('=== 7. Missing pieces ===');
 {
-  check('unsupported sport returns null', parseGameSummary('nba', raw) === null && !GAME_SUMMARY_SPORTS.has('nba'));
+  check('unsupported sport returns null', parseGameSummary('mlb', raw) === null && !GAME_SUMMARY_SPORTS.has('mlb'));
   check('not an object returns null', parseGameSummary('nfl', null) === null);
   const bare = parseGameSummary('nfl', { header: raw.header });
   check('header only: other parts null', !!bare?.header && bare.teamStats === null && bare.leaders === null && bare.winChance === null && bare.scoringChances === null);
@@ -208,6 +212,146 @@ console.log('\n=== 2.0 Game view helpers: headerFromGame, shortPlayLabel ===');
   check('short label stops at the first bracket', shortPlayLabel('D.Swift 2 Yd Run (J.Bates Kick)') === 'D.Swift 2 Yd Run');
   check('short label of a plain sentence', shortPlayLabel('Caleb Williams Pass to DJ Moore for 22 yds') === 'Caleb Williams Pass to DJ…');
   check('short label of nothing is null', shortPlayLabel('') === null);
+}
+
+console.log('\n=== 10. Turning points: only swings of 8 points or more, with plain labels ===');
+{
+  check('threshold is 8', SWING_MIN_POINTS === 8);
+  const pts = (pcts) => pcts.map((homePct, i) => ({ playId: `p${i}`, seconds: i * 60, homePct, period: 1, clock: '', scoring: false, type: '', text: '' }));
+  check('a blowout creeping 96 97 98 99 has no turning points', biggestSwings(pts([96, 97, 98, 99])).length === 0);
+  check('a 7.9-point swing is not one', biggestSwings(pts([50, 57.9])).length === 0);
+  check('an 8-point swing is one', biggestSwings(pts([50, 58])).length === 1);
+  check('every NFL swing is at least 8', wc.swings.every(s => Math.abs(s.delta) >= 8));
+  const sw = wc.swings;
+  const td = sw.find(s => s.clock === '0:03');
+  const int = sw.find(s => s.clock === '5:34');
+  check('swings carry the scoring flag', td?.scoring === true && int?.scoring === false);
+  const scoreText = new Map((g?.scoringChances ?? []).map(s => [s.playId, s.text]));
+  check('scoring swing: short scoring text', swingLabel(td, scoreText.get(td.playId)) === 'Rome Odunze 6 Yd pass from…');
+  check('other swing: ESPN play type', swingLabel(int, scoreText.get(int.playId)) === 'Pass Interception Return');
+  const raw1 = { scoring: false, type: 'Rush', text: '(07:41) No Huddle-Shotgun G.Smith up the middle' };
+  check('never the raw play-by-play line', swingLabel(raw1) === 'Rush');
+  check('football scoring play without scoring text falls back to its type', swingLabel({ scoring: true, type: 'Passing Touchdown', text: '(0:03) (Shotgun) C.Williams pass' }) === 'Passing Touchdown');
+  check('nothing to say is null', swingLabel({ scoring: false, type: '', text: 'x' }) === null);
+}
+
+console.log('\n=== 11. NBA: Bulls 107 at Hornets 105 (event 401909318) ===');
+const nbaRaw = load('summary-nba-401909318.json');
+const nba = parseGameSummary('nba', nbaRaw, '401909318');
+{
+  const h = nba?.header;
+  check('nba and wnba are supported', GAME_SUMMARY_SPORTS.has('nba') && GAME_SUMMARY_SPORTS.has('wnba'));
+  check('final, CHI away, CHA home', h?.state === 'post' && h?.away.abbr === 'CHI' && h?.home.abbr === 'CHA');
+  check('four quarter columns', h?.periodLabels.join(' ') === '1 2 3 4');
+  const sum = t => t.periods.reduce((a, b) => a + (b ?? 0), 0);
+  check('CHI 21 25 27 34 sums to 107', JSON.stringify(h?.away.periods) === '[21,25,27,34]' && sum(h.away) === 107 && h.away.score === 107);
+  check('CHA 23 25 23 34 sums to 105', JSON.stringify(h?.home.periods) === '[23,25,23,34]' && sum(h.home) === 105 && h.home.score === 105);
+  check('records 6-12 and 4-13, CHI won', h?.away.record === '6-12' && h?.home.record === '4-13' && h?.away.winner && !h?.home.winner);
+  check('venue Spectrum Center', h?.venue === 'Spectrum Center' && typeof h?.attendance === 'number');
+  check('short names from team.name', h?.away.shortName === 'Bulls' && h?.home.shortName === 'Hornets');
+  check('team colours', h?.away.color === '#ce1141' && h?.home.color === '#008ca8');
+
+  const keys = (nba?.teamStats ?? []).map(r => r.key).join(' ');
+  check('nine basketball stats in the set order', keys === 'fieldGoalPct threePointFieldGoalPct freeThrowPct totalRebounds assists turnovers pointsInPaint fastBreakPoints largestLead');
+  const t = Object.fromEntries((nba?.teamStats ?? []).map(r => [r.key, r]));
+  check('field goal % 50 and 41', t.fieldGoalPct?.away === '50' && t.fieldGoalPct?.homeValue === 41);
+  check('3-point % 42 and 32', t.threePointFieldGoalPct?.awayValue === 42 && t.threePointFieldGoalPct?.homeValue === 32);
+  check('free throw % 80 and 85', t.freeThrowPct?.awayValue === 80 && t.freeThrowPct?.homeValue === 85);
+  check('rebounds 36 and 47', t.totalRebounds?.awayValue === 36 && t.totalRebounds?.homeValue === 47);
+  check('assists 25 and 20', t.assists?.awayValue === 25 && t.assists?.homeValue === 20);
+  check('turnovers 11 and 11, fewer is better', t.turnovers?.awayValue === 11 && t.turnovers?.homeValue === 11 && t.turnovers.lowerIsBetter);
+  check('paint 48 and 46, fast break 9 and 14, largest lead 8 and 8', t.pointsInPaint?.awayValue === 48 && t.pointsInPaint?.homeValue === 46
+    && t.fastBreakPoints?.awayValue === 9 && t.fastBreakPoints?.homeValue === 14 && t.largestLead?.awayValue === 8 && t.largestLead?.homeValue === 8);
+  check('every stat parses to a number', (nba?.teamStats ?? []).every(r => Number.isFinite(r.awayValue) && Number.isFinite(r.homeValue)));
+
+  const L = nba?.leaders ?? [];
+  const find = (cat, side) => L.find(l => l.category === cat && l.side === side);
+  check('six leaders (points, rebounds, assists x 2 teams)', L.length === 6);
+  check('Brandon Miller 35 PTS, 13-25 FG, 4-9 3PT, 5-5 FT, 34 MIN', find('points', 'home')?.name === 'Brandon Miller'
+    && find('points', 'home')?.stats.map(s => `${s.value} ${s.label}`).join(', ') === '35 PTS, 13-25 FG, 4-9 3PT, 5-5 FT, 34 MIN');
+  check('Matas Buzelis leads CHI with 24 PTS', find('points', 'away')?.name === 'Matas Buzelis' && find('points', 'away')?.stats[0].value === '24');
+  check('Moussa Diabate 14 REB, 8 OREB, 6 DREB', find('rebounds', 'home')?.stats.slice(0, 3).map(s => s.value).join(' ') === '14 8 6');
+  check('Josh Giddey 11 REB with +/-', find('rebounds', 'away')?.name === 'Josh Giddey' && find('rebounds', 'away')?.stats.some(s => s.label === '+/-'));
+  check('Tre Jones 8 AST, Coby White 6 AST', find('assists', 'away')?.stats[0].value === '8' && find('assists', 'home')?.name === 'Coby White');
+
+  const w = nba?.winChance;
+  check('win-chance series parsed', !!w && w.points.length > 400);
+  check('48 minutes: axis ends at 2880, no overtime', w?.endSeconds === 2880 && w?.overtime.length === 0 && w?.lastSeconds === 2880);
+  check('final: complete, ends at 0 for home (away CHI won)', w?.complete === true && w?.points.at(-1)?.homePct === 0);
+  check('no score dots for basketball', w?.scoreDots === false && nba?.scoringChances === null);
+  check('seconds never go backwards', w?.points.every((p, i, a) => i === 0 || p.seconds >= a[i - 1].seconds));
+  check('turning points are 8 points or more', (w?.swings ?? []).length > 0 && w.swings.every(s => Math.abs(s.delta) >= 8));
+  const hield = w?.swings.find(s => s.clock === '3:04');
+  check('scoring swing labelled from the play text', swingLabel(hield, null, true) === 'Buddy Hield makes 25-foot…');
+  const chal = w?.swings.find(s => s.clock === '1:15');
+  check('non-scoring swing labelled by type, not "(01:15) [Hornets]..."', swingLabel(chal, null, true) === "Coach's Challenge (Overturned)");
+  check('clock "45.7" reads as 45.7 seconds, "0.0" as 0', clockSeconds('45.7') === 45.7 && clockSeconds('0.0') === 0 && clockSeconds('8:20') === 500);
+  check('NBA period maths: 4 x 720', flowConfig('nba')?.periodSeconds === 720 && flowConfig('nba')?.regulationPeriods === 4);
+  check('WNBA period maths: 4 x 600', flowConfig('wnba')?.periodSeconds === 600 && flowConfig('wnba')?.regulationPeriods === 4);
+  check('no header: the End Game play marks the NBA final complete', parseWinChance('nba', nbaRaw, null)?.complete === true);
+}
+
+console.log('\n=== 12. NBA overtime and WNBA lengths (synthetic plays on the real shape) ===');
+{
+  const mk = (sport, plays) => parseWinChance(sport, {
+    plays: plays.map((p, i) => ({ id: String(i), period: { number: p[0] }, clock: { displayValue: p[1] }, homeScore: 0, awayScore: 0, type: { text: p[2] ?? '' }, text: '' })),
+    winprobability: plays.map((_, i) => ({ playId: String(i), homeWinPercentage: 0.5 })),
+  }, null);
+  const ot = mk('nba', [[1, '12:00'], [4, '0.0'], [5, '5:00'], [5, '2:30'], [6, '5:00'], [6, '0.0', 'End Game']]);
+  check('NBA: overtimes of 5 minutes after 2880', ot?.overtime.map(o => o.startSeconds).join(' ') === '2880 3180' && ot?.endSeconds === 3480);
+  check('NBA: OT 2:30 is 2880 + 150', ot?.points[3].seconds === 3030);
+  check('no header: "End Game" marks it complete', ot?.complete === true);
+  const wn = mk('wnba', [[1, '10:00'], [2, '5:00'], [4, '0.0']]);
+  check('WNBA: Q2 5:00 is 900 s, the game is 2400', wn?.points[1].seconds === 900 && wn?.endSeconds === 2400);
+}
+
+console.log('\n=== 13. Men\'s college: Creighton 97 at Gonzaga 89, overtime (event 401920544) ===');
+{
+  const c = parseGameSummary('cbb', load('summary-cbb-401920544-ot.json'), '401920544');
+  const h = c?.header;
+  check('cbb is supported', GAME_SUMMARY_SPORTS.has('cbb') && !!c);
+  check('two halves and an overtime', h?.periodLabels.join(' ') === '1 2 OT');
+  const sum = t => t.periods.reduce((a, b) => a + (b ?? 0), 0);
+  check('CREI 34 47 16 = 97, GONZ 39 42 8 = 89', sum(h.away) === 97 && h.away.score === 97 && sum(h.home) === 89 && h.home.score === 89);
+  check('nine stats', c?.teamStats?.length === 9);
+  check('no +/- column in college', (c?.leaders ?? []).every(l => l.stats.every(s => s.label !== '+/-')) && c?.leaders?.length === 6);
+  const w = c?.winChance;
+  check('two 20-minute halves then a 5-minute overtime', w?.overtime.length === 1 && w.overtime[0].startSeconds === 2400 && w.endSeconds === 2700);
+  check('ends at 0 for home (away CREI won)', w?.complete && w.points.at(-1)?.homePct === 0);
+  check('halves are H1 and H2', flowConfig('cbb')?.periodPrefix === 'H' && clockLabel(2, '4:11', 2, true, 'H') === 'H2 4:11' && clockLabel(3, '1:00', 2, true, 'H') === 'OT 1:00');
+}
+
+console.log('\n=== 14. Basketball definitions (lib/statNotes.ts) ===');
+{
+  const nbaKeys = (nba?.teamStats ?? []).map(r => r.key);
+  check('every basketball team stat has a definition', nbaKeys.every(k => !!teamStatNote('nba', k) && !!teamStatNote('wnba', k) && !!teamStatNote('cbb', k)));
+  const labels = new Set((nba?.leaders ?? []).flatMap(l => l.stats.map(s => s.label)));
+  check('every player label shown has a definition', [...labels].every(l => !!playerStatNote('nba', l)));
+  check('football turnovers note is not the basketball one', teamStatNote('nfl', 'turnovers') !== teamStatNote('nba', 'turnovers'));
+  const all = Object.values(STAT_NOTES_FOR_REVIEW).flatMap(m => Object.values(m));
+  check('no em dash or long dash in any definition', all.every(t => !/[\u2012-\u2015]/.test(t)));
+  const bb = [...Object.values(STAT_NOTES_FOR_REVIEW.basketballTeam), ...Object.values(STAT_NOTES_FOR_REVIEW.basketballPlayer)];
+  check('basketball wording has no "he" or "his" (WNBA too)', bb.every(t => !/\b(he|his|him)\b/i.test(t)));
+  check('no stat note for a sport without one', teamStatNote('mlb', 'assists') === null && playerStatNote('nhl', 'PTS') === null);
+}
+
+console.log('\n=== 15. Poster from the scoreboard game (every ESPN sport) ===');
+{
+  const nhl = headerFromGame({ sport: 'nhl', homeTeam: 'VGK', awayTeam: 'WPG', homeScore: '5', awayScore: '4', status: 'Final/SO', state: 'post',
+    homeColor: '#344043', awayColor: '#041e42', homeShort: 'Golden Knights', awayShort: 'Jets', homeRecord: '15-7-5',
+    homeLinescores: [2, 1, 1, 0, 1], awayLinescores: [2, 1, 1, 0, 0] });
+  check('NHL shootout columns 1 2 3 OT SO', nhl.periodLabels.join(' ') === '1 2 3 OT SO');
+  check('NHL periods carried', JSON.stringify(nhl.home.periods) === '[2,1,1,0,1]');
+  check('colours and short names carried', nhl.home.color === '#344043' && nhl.away.color === '#041e42' && nhl.home.shortName === 'Golden Knights');
+  const live = headerFromGame({ sport: 'nhl', homeTeam: 'A', awayTeam: 'B', homeScore: '1', awayScore: '2', status: '10:00 - 2nd', state: 'in',
+    homeLinescores: [1, 0], awayLinescores: [2, 0] });
+  check('live NHL padded to three periods', live.periodLabels.join(' ') === '1 2 3' && live.home.periods[2] === null);
+  check('NHL playoff double overtime', boardPeriodLabels('nhl', 5, 'Final/2OT').join(' ') === '1 2 3 OT 2OT');
+  check('MLB extra innings are numbered', boardPeriodLabels('mlb', 10, 'Final/10').at(-1) === '10');
+  check('soccer has no table', boardPeriodLabels('epl', 2).length === 0);
+  const noLines = headerFromGame({ sport: 'nhl', homeTeam: 'A', awayTeam: 'B', homeScore: '1', awayScore: '0', status: 'Final', state: 'post' });
+  check('no linescores, no table', noLines.periodLabels.length === 0 && noLines.home.periods.length === 0);
+  check('bad colour ignored', headerFromGame({ sport: 'nba', homeTeam: 'A', awayTeam: 'B', homeScore: '1', awayScore: '0', status: '', state: 'post', homeColor: 'red' }).home.color === null);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
