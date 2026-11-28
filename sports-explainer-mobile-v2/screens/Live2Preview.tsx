@@ -23,8 +23,14 @@ const GAMES = {
   nhl: { sport: 'nhl' as Sport, event: '401892797', title: 'Utah at Predators (shootout)', liveAt: 0, liveLabel: 'End of 2nd', breakAfter: 2 },
   // MLB World Series Game 4, 12 innings. Live: two at-bats into the bottom of the 7th.
   mlb: { sport: 'mlb' as Sport, event: '401908045', title: 'Brewers at Rays, WS Game 4 (12 innings)', liveAt: 13 * HALF_INNING_SECONDS + 100, liveLabel: 'Live in the Bot 7th' },
+  // Soccer (phase 2e): no win-chance series either, so the live mode is half-time. Three matches
+  // under the Soccer switch: regulation, extra time, penalties.
+  epl: { sport: 'epl' as Sport, event: '401879226', title: 'Man Utd 0 Brentford 4 (Premier League)', liveAt: 0, liveLabel: 'Half-time', halftime: true },
+  aet: { sport: 'worldcup' as Sport, event: '760517', title: 'World Cup final, Spain 1 Argentina 0 after extra time', liveAt: 0, liveLabel: 'Half-time', halftime: true },
+  pens: { sport: 'worldcup' as Sport, event: '760489', title: 'Germany 1 Paraguay 1, Paraguay on penalties', liveAt: 0, liveLabel: 'Half-time', halftime: true },
 } as const;
 type GameKey = keyof typeof GAMES;
+const SOCCER_GAMES: GameKey[] = ['epl', 'aet', 'pens'];
 
 // The score header as it stood at `seconds`, rebuilt from the win-chance points, which carry the
 // score after every play (preview only).
@@ -65,6 +71,16 @@ function headerInBreak(h: ScoreHeader | null, n: number): ScoreHeader | null {
   };
 }
 
+// Soccer at half-time: the first half's goals only, ESPN's half-time status (preview only).
+function headerAtHalfTime(h: ScoreHeader | null): ScoreHeader | null {
+  if (!h) return h;
+  const half = (t: ScoreHeader['away']) => ({ ...t, score: t.periods[0] ?? 0, periods: [t.periods[0] ?? null, null], winner: false, shootout: undefined });
+  return {
+    ...h, state: 'in', completed: false, statusName: 'STATUS_HALFTIME', statusDetail: 'HT', period: 1, clock: "45'",
+    periodLabels: h.periodLabels.slice(0, 2), away: half(h.away), home: half(h.home),
+  };
+}
+
 export default function Live2Preview() {
   const { theme } = useTheme();
   const { language } = useAppState();
@@ -87,9 +103,10 @@ export default function Live2Preview() {
 
   const live = mode === 'live';
   const breakAfter = 'breakAfter' in game ? game.breakAfter : undefined;
+  const halftime = 'halftime' in game;
   const header = useMemo(
-    () => (cur ? (live ? (breakAfter ? headerInBreak(cur.header, breakAfter) : headerAt(cur, LIVE_AT)) : cur.header) : null),
-    [cur, live, LIVE_AT, breakAfter],
+    () => (cur ? (live ? (halftime ? headerAtHalfTime(cur.header) : breakAfter ? headerInBreak(cur.header, breakAfter) : headerAt(cur, LIVE_AT)) : cur.header) : null),
+    [cur, live, LIVE_AT, breakAfter, halftime],
   );
   const scoreText = useMemo(() => new Map((cur?.scoringChances ?? []).map(s => [s.playId, s.text])), [cur]);
   const S = UI_STRINGS[language];
@@ -105,7 +122,7 @@ export default function Live2Preview() {
       const last = cur?.winChance?.points.filter(p => p.seconds <= LIVE_AT).at(-1);
       return last ? inningLabel(last.period, last.half, { top: S.inTop, bottom: S.inBot }) : '';
     }
-    return posterCenterLabel(header, flow, S.gvFinal, '');
+    return posterCenterLabel(header, flow, S.gvFinal, '', { ft: S.scFullTime, ht: S.scHalfTime, aet: S.scAfterExtra, pens: S.scAfterPens });
   })();
   const chipLabel = (period: number, clock: string, half?: 'top' | 'bottom') =>
     (momentLabel ? momentLabel(period, clock, half) : clockLabel(period, clock, flow.regulationPeriods, flow.timedOvertime, flow.periodPrefix));
@@ -123,10 +140,18 @@ export default function Live2Preview() {
         </View>
         <Segments
           accessibilityLabel="Preview game"
-          value={which}
-          onChange={k => { setWhich(k); setG(undefined); }}
-          options={[{ key: 'nfl', label: 'NFL' }, { key: 'nba', label: 'NBA' }, { key: 'nhl', label: 'NHL' }, { key: 'mlb', label: 'MLB' }]}
+          value={SOCCER_GAMES.includes(which) ? 'soc' : which}
+          onChange={k => { setWhich(k === 'soc' ? 'epl' : k); setG(undefined); }}
+          options={[{ key: 'nfl', label: 'NFL' }, { key: 'nba', label: 'NBA' }, { key: 'nhl', label: 'NHL' }, { key: 'mlb', label: 'MLB' }, { key: 'soc', label: 'Soccer' }]}
         />
+        {SOCCER_GAMES.includes(which) && (
+          <Segments
+            accessibilityLabel="Preview soccer match"
+            value={which}
+            onChange={k => { setWhich(k); setG(undefined); }}
+            options={[{ key: 'epl', label: 'EPL' }, { key: 'aet', label: 'Extra time' }, { key: 'pens', label: 'Penalties' }]}
+          />
+        )}
         <Segments
           accessibilityLabel="Preview mode"
           value={mode}
