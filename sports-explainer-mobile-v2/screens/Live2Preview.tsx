@@ -7,16 +7,22 @@ import { ScrollView, View, ActivityIndicator, Alert, RefreshControl } from 'reac
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../lib/theme';
 import { useAppState } from '../lib/appState';
-import { fetchGameSummary, clockLabel, flowConfig, swingLabel, type GameSummary, type ScoreHeader } from '../lib/gameSummary';
+import { fetchGameSummary, clockLabel, flowConfig, swingLabel, posterCenterLabel, inningLabel, HALF_INNING_SECONDS, type GameSummary, type ScoreHeader } from '../lib/gameSummary';
+import { UI_STRINGS } from '../lib/strings';
 import type { Sport } from '../lib/api';
 import { T, Card, Segments, TabBarSpacer, SPACE } from '../components/ui2';
 import { ScorePoster, GameFlow, NumbersPanel, PlayersPanel, WinChanceTag } from '../components/live2';
 
-// The two games the preview can show (the switch under the title).
+// The games the preview can show (the switch under the title). `breakAfter`: the live mode shows
+// the game stopped at the end of that period (hockey has no win-chance series to cut).
 const GAMES = {
   nfl: { sport: 'nfl' as Sport, event: '401873081', title: 'Bears at Lions', liveAt: 3160, liveLabel: 'Live at Q4 7:20' },
   // 3 x 720 + (720 - 184): Q4 3:04, just after Buddy Hield's three.
   nba: { sport: 'nba' as Sport, event: '401909318', title: 'Bulls at Hornets', liveAt: 2696, liveLabel: 'Live at Q4 3:04' },
+  // NHL: no win-chance series from ESPN, so the live mode is the second intermission.
+  nhl: { sport: 'nhl' as Sport, event: '401892797', title: 'Utah at Predators (shootout)', liveAt: 0, liveLabel: 'End of 2nd', breakAfter: 2 },
+  // MLB World Series Game 4, 12 innings. Live: two at-bats into the bottom of the 7th.
+  mlb: { sport: 'mlb' as Sport, event: '401908045', title: 'Brewers at Rays, WS Game 4 (12 innings)', liveAt: 13 * HALF_INNING_SECONDS + 100, liveLabel: 'Live in the Bot 7th' },
 } as const;
 type GameKey = keyof typeof GAMES;
 
@@ -38,9 +44,24 @@ function headerAt(g: GameSummary, seconds: number): ScoreHeader | null {
   // Periods not reached yet stay empty.
   for (let i = last.period; i < h.periodLabels.length; i++) { periods.away[i] = null; periods.home[i] = null; }
   return {
-    ...h, state: 'in', completed: false, period: last.period, clock: last.clock,
-    away: { ...h.away, score: last.awayScore, periods: periods.away, winner: false },
-    home: { ...h.home, score: last.homeScore, periods: periods.home, winner: false },
+    ...h, state: 'in', completed: false, statusName: 'STATUS_IN_PROGRESS', period: last.period, clock: last.clock,
+    statusDetail: last.half ? `${last.half === 'top' ? 'Top' : 'Bot'} ${last.period}` : h.statusDetail,
+    away: { ...h.away, score: last.awayScore, periods: periods.away, winner: false, ...(h.away.hits !== undefined ? { hits: null, errors: null } : {}) },
+    home: { ...h.home, score: last.homeScore, periods: periods.home, winner: false, ...(h.home.hits !== undefined ? { hits: null, errors: null } : {}) },
+  };
+}
+
+// The score header stopped at the end of period `n`, in the break ESPN calls "End of 2nd"
+// (preview only: shows the poster's break label).
+function headerInBreak(h: ScoreHeader | null, n: number): ScoreHeader | null {
+  if (!h) return h;
+  const cut = (p: (number | null)[]) => p.map((v, i) => (i < n ? v : null));
+  const total = (p: (number | null)[]) => p.slice(0, n).reduce<number>((a, b) => a + (b ?? 0), 0);
+  return {
+    ...h, state: 'in', completed: false, statusName: 'STATUS_END_PERIOD', statusDetail: `End of ${n === 2 ? '2nd' : n === 1 ? '1st' : `${n}th`}`,
+    period: n, clock: '0:00',
+    away: { ...h.away, score: total(h.away.periods), periods: cut(h.away.periods), winner: false },
+    home: { ...h.home, score: total(h.home.periods), periods: cut(h.home.periods), winner: false },
   };
 }
 
@@ -65,16 +86,29 @@ export default function Live2Preview() {
   const cur = g && g.eventId === EVENT ? g : g === null ? null : undefined;
 
   const live = mode === 'live';
-  const header = useMemo(() => (cur ? (live ? headerAt(cur, LIVE_AT) : cur.header) : null), [cur, live, LIVE_AT]);
+  const breakAfter = 'breakAfter' in game ? game.breakAfter : undefined;
+  const header = useMemo(
+    () => (cur ? (live ? (breakAfter ? headerInBreak(cur.header, breakAfter) : headerAt(cur, LIVE_AT)) : cur.header) : null),
+    [cur, live, LIVE_AT, breakAfter],
+  );
   const scoreText = useMemo(() => new Map((cur?.scoringChances ?? []).map(s => [s.playId, s.text])), [cur]);
+  const S = UI_STRINGS[language];
+  const momentLabel = flow.innings
+    ? (period: number, _clock: string, half?: 'top' | 'bottom') => inningLabel(period, half, { top: S.inTop, bottom: S.inBot })
+    : undefined;
 
+  // The same centre words as the Game view (lib/gameSummary posterCenterLabel). Baseball's live
+  // mode shows the half-inning label the chart uses.
   const center = (() => {
     if (!header) return '';
-    if (live) return clockLabel(header.period ?? 4, header.clock, flow.regulationPeriods, flow.timedOvertime, flow.periodPrefix);
-    const last = cur?.scoringChances?.at(-1);
-    const winner = header.away.winner ? 'away' : header.home.winner ? 'home' : null;
-    return last && winner && last.side === winner && last.period >= 4 ? `won at ${last.clock}` : 'Final';
+    if (live && flow.innings) {
+      const last = cur?.winChance?.points.filter(p => p.seconds <= LIVE_AT).at(-1);
+      return last ? inningLabel(last.period, last.half, { top: S.inTop, bottom: S.inBot }) : '';
+    }
+    return posterCenterLabel(header, flow, S.gvFinal, '');
   })();
+  const chipLabel = (period: number, clock: string, half?: 'top' | 'bottom') =>
+    (momentLabel ? momentLabel(period, clock, half) : clockLabel(period, clock, flow.regulationPeriods, flow.timedOvertime, flow.periodPrefix));
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: theme.background }}>
@@ -91,7 +125,7 @@ export default function Live2Preview() {
           accessibilityLabel="Preview game"
           value={which}
           onChange={k => { setWhich(k); setG(undefined); }}
-          options={[{ key: 'nfl', label: 'NFL' }, { key: 'nba', label: 'NBA' }]}
+          options={[{ key: 'nfl', label: 'NFL' }, { key: 'nba', label: 'NBA' }, { key: 'nhl', label: 'NHL' }, { key: 'mlb', label: 'MLB' }]}
         />
         <Segments
           accessibilityLabel="Preview mode"
@@ -121,7 +155,12 @@ export default function Live2Preview() {
             periodSeconds={flow.periodSeconds}
             periodPrefix={flow.periodPrefix}
             timedOvertime={flow.timedOvertime}
+            momentLabel={momentLabel}
           />
+        )}
+
+        {cur && !cur.winChance && (
+          <Card><T variant="small">No win-chance series in this game&apos;s ESPN summary, so there is no Game flow card (the Game view leaves it out too).</T></Card>
         )}
 
         {cur?.teamStats && cur.header && (
@@ -152,9 +191,8 @@ export default function Live2Preview() {
             <T variant="head" style={{ marginBottom: 8 }}>Scoring plays (tag check)</T>
             {cur.scoringChances.filter(s => !live || s.seconds <= LIVE_AT).map((s, i) => (
               <View key={s.playId} style={{ flexDirection: 'row', gap: 10, paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: theme.border, alignItems: 'flex-start' }}>
-                <View style={{ width: 54 }}>
-                  <T variant="head" style={{ fontSize: 18, lineHeight: 20 }}>{`Q${s.period}`}</T>
-                  <T variant="small" tabular style={{ fontSize: 11.5 }}>{s.clock}</T>
+                <View style={{ width: 64 }}>
+                  <T variant="head" style={{ fontSize: 18, lineHeight: 20 }}>{chipLabel(s.period, s.clock, s.half)}</T>
                 </View>
                 <View style={{ flex: 1 }}>
                   <T variant="small" weight="bold" tone="primary">{s.text}</T>
