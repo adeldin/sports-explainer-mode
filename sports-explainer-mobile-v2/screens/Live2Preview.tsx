@@ -7,14 +7,21 @@ import { ScrollView, View, ActivityIndicator, Alert, RefreshControl } from 'reac
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../lib/theme';
 import { useAppState } from '../lib/appState';
-import { fetchGameSummary, clockLabel, type GameSummary, type ScoreHeader } from '../lib/gameSummary';
+import { fetchGameSummary, clockLabel, flowConfig, swingLabel, type GameSummary, type ScoreHeader } from '../lib/gameSummary';
+import type { Sport } from '../lib/api';
 import { T, Card, Segments, TabBarSpacer, SPACE } from '../components/ui2';
 import { ScorePoster, GameFlow, NumbersPanel, PlayersPanel, WinChanceTag } from '../components/live2';
 
-const EVENT = '401873081'; // Bears at Lions, 2026-11-26
-const LIVE_AT = 3160;      // Q4 7:20, just after Chicago's 2-point try
+// The two games the preview can show (the switch under the title).
+const GAMES = {
+  nfl: { sport: 'nfl' as Sport, event: '401873081', title: 'Bears at Lions', liveAt: 3160, liveLabel: 'Live at Q4 7:20' },
+  // 3 x 720 + (720 - 184): Q4 3:04, just after Buddy Hield's three.
+  nba: { sport: 'nba' as Sport, event: '401909318', title: 'Bulls at Hornets', liveAt: 2696, liveLabel: 'Live at Q4 3:04' },
+} as const;
+type GameKey = keyof typeof GAMES;
 
-// The score header as it stood at `seconds`, rebuilt from the scoring plays (preview only).
+// The score header as it stood at `seconds`, rebuilt from the win-chance points, which carry the
+// score after every play (preview only).
 function headerAt(g: GameSummary, seconds: number): ScoreHeader | null {
   const h = g.header;
   const pts = g.winChance?.points.filter(p => p.seconds <= seconds);
@@ -22,8 +29,7 @@ function headerAt(g: GameSummary, seconds: number): ScoreHeader | null {
   const last = pts[pts.length - 1];
   const periods = { away: h.periodLabels.map(() => 0 as number | null), home: h.periodLabels.map(() => 0 as number | null) };
   let pa = 0, ph = 0;
-  for (const s of g.scoringChances ?? []) {
-    if (s.seconds > seconds) break;
+  for (const s of pts) {
     const i = s.period - 1;
     if (periods.away[i] !== undefined) periods.away[i] = (periods.away[i] ?? 0) + (s.awayScore - pa);
     if (periods.home[i] !== undefined) periods.home[i] = (periods.home[i] ?? 0) + (s.homeScore - ph);
@@ -43,19 +49,29 @@ export default function Live2Preview() {
   const { language } = useAppState();
   const [g, setG] = useState<GameSummary | null | undefined>(undefined);
   const [mode, setMode] = useState<'final' | 'live'>('final');
+  const [which, setWhich] = useState<GameKey>('nfl');
   const [refreshing, setRefreshing] = useState(false);
+  const game = GAMES[which];
+  const SPORT = game.sport, EVENT = game.event, LIVE_AT = game.liveAt;
+  const flow = flowConfig(SPORT)!;
 
-  const load = () => fetchGameSummary('nfl', EVENT).then(setG);
-  useEffect(() => { fetchGameSummary('nfl', EVENT).then(setG); }, []);
+  const load = () => fetchGameSummary(SPORT, EVENT).then(setG);
+  useEffect(() => {
+    let alive = true;
+    fetchGameSummary(SPORT, EVENT).then(r => { if (alive) setG(r); });
+    return () => { alive = false; };
+  }, [SPORT, EVENT]);
+  // Only ever draw the summary of the game the switch shows.
+  const cur = g && g.eventId === EVENT ? g : g === null ? null : undefined;
 
   const live = mode === 'live';
-  const header = useMemo(() => (g ? (live ? headerAt(g, LIVE_AT) : g.header) : null), [g, live]);
-  const scoreText = useMemo(() => new Map((g?.scoringChances ?? []).map(s => [s.playId, s.text])), [g]);
+  const header = useMemo(() => (cur ? (live ? headerAt(cur, LIVE_AT) : cur.header) : null), [cur, live, LIVE_AT]);
+  const scoreText = useMemo(() => new Map((cur?.scoringChances ?? []).map(s => [s.playId, s.text])), [cur]);
 
   const center = (() => {
     if (!header) return '';
-    if (live) return clockLabel(header.period ?? 4, header.clock);
-    const last = g?.scoringChances?.at(-1);
+    if (live) return clockLabel(header.period ?? 4, header.clock, flow.regulationPeriods, flow.timedOvertime, flow.periodPrefix);
+    const last = cur?.scoringChances?.at(-1);
     const winner = header.away.winner ? 'away' : header.home.winner ? 'home' : null;
     return last && winner && last.side === winner && last.period >= 4 ? `won at ${last.clock}` : 'Final';
   })();
@@ -69,62 +85,72 @@ export default function Live2Preview() {
         <View style={{ gap: 6 }}>
           <T variant="eyebrow">Dev preview · not in store builds</T>
           <T variant="display">2.0 Game parts</T>
-          <T variant="small">Bears at Lions, event {EVENT}. Pull to reload.</T>
+          <T variant="small">{game.title}, event {EVENT}. Pull to reload.</T>
         </View>
+        <Segments
+          accessibilityLabel="Preview game"
+          value={which}
+          onChange={k => { setWhich(k); setG(undefined); }}
+          options={[{ key: 'nfl', label: 'NFL' }, { key: 'nba', label: 'NBA' }]}
+        />
         <Segments
           accessibilityLabel="Preview mode"
           value={mode}
           onChange={setMode}
-          options={[{ key: 'final', label: 'Final' }, { key: 'live', label: 'Live at Q4 7:20' }]}
+          options={[{ key: 'final', label: 'Final' }, { key: 'live', label: game.liveLabel }]}
         />
 
-        {g === undefined && <ActivityIndicator color={theme.textSecondary} />}
-        {g === null && <Card><T variant="body">Could not load the game summary. Check the connection and pull to reload.</T></Card>}
+        {cur === undefined && <ActivityIndicator color={theme.textSecondary} />}
+        {cur === null && <Card><T variant="body">Could not load the game summary. Check the connection and pull to reload.</T></Card>}
 
-        {g && header && (
-          <ScorePoster key={mode} header={header} sport="nfl" centerLabel={center} language={language} />
+        {cur && header && (
+          <ScorePoster key={`${which}-${mode}`} header={header} sport={SPORT} centerLabel={center} language={language} />
         )}
 
-        {g?.winChance && g.header && (
+        {cur?.winChance && cur.header && (
           <GameFlow
-            key={`flow-${mode}`}
-            series={g.winChance}
-            away={g.header.away}
-            home={g.header.home}
+            key={`flow-${which}-${mode}`}
+            series={cur.winChance}
+            away={cur.header.away}
+            home={cur.header.home}
             language={language}
             maxSeconds={live ? LIVE_AT : undefined}
             momentText={p => (scoreText.has(p.playId) ? { title: scoreText.get(p.playId) } : null)}
-            turnLabel={s => s.type || null}
+            turnLabel={s => swingLabel(s, scoreText.get(s.playId), flow.cleanPlayText)}
+            regulationPeriods={flow.regulationPeriods}
+            periodSeconds={flow.periodSeconds}
+            periodPrefix={flow.periodPrefix}
+            timedOvertime={flow.timedOvertime}
           />
         )}
 
-        {g?.teamStats && g.header && (
+        {cur?.teamStats && cur.header && (
           <NumbersPanel
-            stats={g.teamStats}
-            away={g.header.away}
-            home={g.header.home}
-            sport="nfl"
+            stats={cur.teamStats}
+            away={cur.header.away}
+            home={cur.header.home}
+            sport={SPORT}
             language={language}
             note={live ? 'Preview: these are the final numbers. In the app they update live.' : undefined}
             onAsk={q => Alert.alert('Would ask the coach', q)}
           />
         )}
 
-        {g?.leaders && g.header && (
+        {cur?.leaders && cur.header && (
           <PlayersPanel
-            leaders={g.leaders}
-            away={g.header.away}
-            home={g.header.home}
-            sport="nfl"
+            leaders={cur.leaders}
+            away={cur.header.away}
+            home={cur.header.home}
+            sport={SPORT}
             language={language}
             note={live ? 'Preview: these are the final lines. In the app they update live.' : undefined}
           />
         )}
 
-        {g?.scoringChances && (
+        {cur?.scoringChances && (
           <Card>
             <T variant="head" style={{ marginBottom: 8 }}>Scoring plays (tag check)</T>
-            {g.scoringChances.filter(s => !live || s.seconds <= LIVE_AT).map((s, i) => (
+            {cur.scoringChances.filter(s => !live || s.seconds <= LIVE_AT).map((s, i) => (
               <View key={s.playId} style={{ flexDirection: 'row', gap: 10, paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: theme.border, alignItems: 'flex-start' }}>
                 <View style={{ width: 54 }}>
                   <T variant="head" style={{ fontSize: 18, lineHeight: 20 }}>{`Q${s.period}`}</T>
@@ -132,7 +158,7 @@ export default function Live2Preview() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <T variant="small" weight="bold" tone="primary">{s.text}</T>
-                  <T variant="small" tabular style={{ fontSize: 12.5 }}>{`${g.header?.away.shortName} ${s.awayScore}, ${g.header?.home.shortName} ${s.homeScore}`}</T>
+                  <T variant="small" tabular style={{ fontSize: 12.5 }}>{`${cur.header?.away.shortName} ${s.awayScore}, ${cur.header?.home.shortName} ${s.homeScore}`}</T>
                 </View>
                 <WinChanceTag teamAbbr={s.teamAbbr} change={s.gain} language={language} />
               </View>

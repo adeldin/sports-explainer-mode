@@ -55,7 +55,7 @@ import { favKey, parseFavKey, isFavTeam, isFavGame, toggledFavorites } from '../
 // 2.0 Today and Game views (docs/DESIGN-2.0.md, "2b. Regroup LiveScreen"). Presentational parts
 // only: every bit of state, fetching, refresh and free-limit logic stays in this screen.
 import { derivePlayHeadline } from '../lib/playHeadline';
-import { fetchGameSummary, GAME_SUMMARY_SPORTS, headerFromGame, shortPlayLabel, clockLabel, type GameSummary } from '../lib/gameSummary';
+import { fetchGameSummary, GAME_SUMMARY_SPORTS, headerFromGame, swingLabel, clockLabel, flowConfig, type GameSummary } from '../lib/gameSummary';
 import { T, Segments, LevelPills, Cta, SPACE } from '../components/ui2';
 import { ScorePoster, GameFlow, NumbersPanel, PlayersPanel } from '../components/live2';
 import TodayHero from '../components/live2/TodayHero';
@@ -1321,9 +1321,10 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
 
   // --- Game view pieces ---
   const posterHeader = selectedGame ? (gs?.header ?? headerFromGame(selectedGame)) : null;
-  const timedOT = selectedSport !== 'cfb';
+  // Period maths for the chart and clock labels: football and basketball (lib/gameSummary.ts).
+  const flow = flowConfig(selectedSport) ?? { regulationPeriods: 4, periodSeconds: 900, periodPrefix: 'Q', timedOvertime: true, cleanPlayText: false };
   const posterCenter = !selectedGame ? '' : isLive
-    ? (gs?.header?.period ? clockLabel(gs.header.period, gs.header.clock, 4, timedOT) : selectedGame.status)
+    ? (gs?.header?.period ? clockLabel(gs.header.period, gs.header.clock, flow.regulationPeriods, flow.timedOvertime, flow.periodPrefix) : selectedGame.status)
     : isFinal ? S.gvFinal : selectedGame.status;
   const scoreText = useMemo(() => new Map((gs?.scoringChances ?? []).map(s => [s.playId, s.text])), [gs]);
   const winChances = useMemo(
@@ -1353,8 +1354,11 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
       language={language}
       maxSeconds={isLive ? gs.winChance.lastSeconds : undefined}
       momentText={p => (scoreText.has(p.playId) ? { title: scoreText.get(p.playId) } : null)}
-      turnLabel={s => shortPlayLabel(s.text) ?? (s.type || null)}
-      timedOvertime={timedOT}
+      turnLabel={s => swingLabel(s, scoreText.get(s.playId), flow.cleanPlayText)}
+      regulationPeriods={flow.regulationPeriods}
+      periodSeconds={flow.periodSeconds}
+      periodPrefix={flow.periodPrefix}
+      timedOvertime={flow.timedOvertime}
       onScrub={handleFlowScrub}
       style={styles.gameBlock}
     />
@@ -1653,7 +1657,10 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
               the only place with room for a search field — which is what makes "when does Notre
               Dame play" answerable at all. Team search narrows to whoever is on THIS board; the
               cross-sport version lives in the Next Games finder. */}
+          {/* Both filter bars sit inside the 16 gutter like every other block (the bar itself has no
+              side margin, so on its own it ran edge to edge). */}
           {leagueFilter && (
+            <View style={styles.filterGutter}>
             <FilterBar
               title={sport === 'cfb' || sport === 'cbb' ? 'Conference' : 'League'}
               allLabel={S.tennisFilterAll}
@@ -1672,6 +1679,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                 ? { label: 'Only my teams', value: onlyMyTeams, onChange: setOnlyMyTeams }
                 : undefined}
             />
+            </View>
           )}
 
           {/* Golf tournament picker — the SAME bar every other sport uses, pointed at the season.
@@ -1680,6 +1688,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
               people remember, so the list is searchable: typing "masters" beats scrolling 49 rows.
               Dates ride in the hint column where team sports show a game count. */}
           {sport === 'golf' && golfSeason.length > 1 && (
+            <View style={styles.filterGutter}>
             <FilterBar
               title="Tournament"
               allLabel={leaderboard?.isLive ? 'Playing now' : 'Most recent'}
@@ -1693,6 +1702,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
               onChange={(k) => setGolfEventId(k === 'all' ? null : k)}
               searchPlaceholder="Search tournaments"
             />
+            </View>
           )}
 
           {/* "Only my teams" — one toggle, not a team picker. It reads the favourites already
@@ -1940,8 +1950,9 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
             <ScorePoster header={posterHeader} sport={selectedSport} centerLabel={posterCenter} language={language} style={styles.gameBlock} />
           )}
 
-          {/* Watch Next for a finished game, above the recap (its old place). */}
-          {renderWatchNextMain()}
+          {/* Watch Next for a live game, high on the page (its old place). A finished game's goes
+              under the recap card instead (Anthony, 2026-11-28: recap first). */}
+          {!isFinal && renderWatchNextMain()}
 
           {/* Where-to-watch — QUIET variant, high on the LIVE game. Live-only + guarded on
               broadcast data. */}
@@ -1965,6 +1976,8 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
               ) : !recapLoading ? (
                 <View style={styles.capCard}><Text style={styles.capBody}>{S.recapNoData}</Text></View>
               ) : null}
+              {/* The suggestion card, after the recap. */}
+              {renderWatchNextMain()}
               {renderGameFlow()}
               {/* Story (scoring plays; cricket replay), Numbers, Players. */}
               {renderSegments()}
@@ -2218,6 +2231,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   tFilterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
   tFilterWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
   myTeamsRow: { flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 8 },
+  filterGutter: { paddingHorizontal: SPACE.gutter },
   showAllLink: { color: t.accent, fontSize: 13, fontWeight: '800', marginTop: 8 },
   myTeamsChip: {
     paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20,
