@@ -19,6 +19,8 @@ import { fetchNextGolfEvent, NextGolfEvent } from '../lib/golfNext';
 import { fetchGolfSeason, fetchGolfEventBoard, fetchGolfEventDetails, GolfEvent } from '../lib/golfSchedule';
 import ShareCard from '../components/ShareCard';
 import PastPlays from '../components/PastPlays';
+import ScoringPlays from '../components/ScoringPlays';
+import { SCORING_PLAYS_SPORTS } from '../lib/scoringPlays';
 import WatchNextCard from '../components/WatchNextCard';
 import PlayCard, { QAItem } from '../components/PlayCard';
 import RecapCard from '../components/RecapCard';
@@ -1461,6 +1463,17 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
               {/* Cricket replay: a finished match is the PRODUCT surface for delivery-by-delivery
                   teaching (Cricsheet is post-match), so the tappable Play-by-Play list renders
                   under the recap for cricket finals only. Other sports' finals are unchanged. */}
+              {/* Every score of a finished NFL, NHL or MLB game, under the recap (RND-58). */}
+              {SCORING_PLAYS_SPORTS.has(sport) && selectedGameId && (
+                <ScoringPlays
+                  key={`final-${sport}-${selectedGameId}-${language}-${level}`}
+                  sport={sport}
+                  gameId={selectedGameId}
+                  level={level}
+                  language={language}
+                  live={false}
+                />
+              )}
               {sport === 'cricket' && selectedGameId && (
                 <PastPlays
                   key={`replay-${sport}-${selectedGameId}-${language}-${level}`}
@@ -1543,6 +1556,19 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                   isPro={caps.isPro}
                   onUnlock={presentPaywall}
                   capLeft={caps.explanationsLeft === Infinity ? undefined : caps.explanationsLeft}
+                />
+              )}
+
+              {/* Scoring plays (RND-58): every score of the game, which Play-by-Play's 50-play
+                  window loses by the second half. NFL, NHL and MLB only. */}
+              {SCORING_PLAYS_SPORTS.has(sport) && selectedGameId && (
+                <ScoringPlays
+                  key={`${sport}-${selectedGameId}-${language}-${level}`}
+                  sport={sport}
+                  gameId={selectedGameId}
+                  level={level}
+                  language={language}
+                  live
                 />
               )}
 
