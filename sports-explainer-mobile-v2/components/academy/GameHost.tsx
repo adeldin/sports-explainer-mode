@@ -6,6 +6,7 @@ import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { Sport } from '../../lib/api';
 import { useTheme, Theme } from '../../lib/theme';
+import { TabBarSpacer } from '../ui2/GlassTabBar';
 import type { AcademyGame } from '../../lib/academyGames';
 import { setImmersive } from '../../lib/immersive';
 import GameErrorBoundary from './GameErrorBoundary';
@@ -183,6 +184,9 @@ export default function GameHost({
       <GameErrorBoundary title={game.title}>
         <Game sportKeys={sportKeys} categoryEmoji={categoryEmoji} />
       </GameErrorBoundary>
+      {/* End above the floating 2.0 tab bar. Height 0 in immersive (landscape) mode, where the bar
+          is hidden, so landscape pieces keep the full screen. */}
+      <TabBarSpacer />
       {showDiag && <TouchDiagnostic lastTouch={lastTouch} hostW={host.w} hostH={host.h} />}
     </SafeAreaView>
   );

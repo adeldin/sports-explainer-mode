@@ -14,6 +14,7 @@ import * as Haptics from 'expo-haptics';
 import { askQuestion, Sport } from '../lib/api';
 import { useAppState } from '../lib/appState';
 import { useTheme, Theme } from '../lib/theme';
+import { useTabBarSpace } from '../components/ui2/GlassTabBar';
 import { UI_STRINGS } from '../lib/strings';
 import { faqsFor, seasonalAnswer } from '../lib/faqs';
 import { SPORT_FULL_NAME } from '../lib/sports';
@@ -48,6 +49,7 @@ type AcademyScreenProps = { route?: { params?: { sport?: Sport } } };
 export default function AcademyScreen({ route }: AcademyScreenProps) {
   const { language, level, dailyStreak } = useAppState();
   const { theme } = useTheme();
+  const tabSpace = useTabBarSpace(); // room for the floating 2.0 tab bar
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const S = UI_STRINGS[language];
 
@@ -210,7 +212,7 @@ export default function AcademyScreen({ route }: AcademyScreenProps) {
 
           <ScrollView
             style={styles.scroll}
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[styles.scrollContent, { paddingBottom: 48 + tabSpace }]}
             keyboardShouldPersistTaps="handled">
 
             {/* ── Identity: the full rank card (overall journey across the Academy) — shared component ── */}

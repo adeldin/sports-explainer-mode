@@ -42,6 +42,7 @@ import { useCaps, presentPaywall } from '../lib/entitlement';
 // Libs
 import { fetchExplanation, askQuestion, fetchRecap, fetchLeaderboard, fetchFeedback, fetchTennisLive, fetchTennisMatch, Sport, Level, Language, ExplanationResponse, Leaderboard, TennisLiveMatch } from '../lib/api';
 import { useTheme, Theme } from '../lib/theme';
+import { useTabBarSpace } from '../components/ui2/GlassTabBar';
 import { faqsFor, seasonalAnswer } from '../lib/faqs';
 import { UI_STRINGS } from '../lib/strings';
 import { Game, SPORT_CONFIG, fetchScoreboard, fetchRugbyBoard, RUGBY_LEAGUES, fetchSoccerBoard, SOCCER_LEAGUES, discoverGameDays, toLocalDayString, fromLocalDayString } from '../lib/scoreboard';
@@ -157,6 +158,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
 
   // --- Theme + i18n ---
   const { theme } = useTheme();
+  const tabSpace = useTabBarSpace(); // room for the floating 2.0 tab bar
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const S = UI_STRINGS[language];
   const followUps = [`🤔 ${S.fuWhy}`, `📜 ${S.fuRule}`, `👋 ${S.fuNew}`, `👀 ${S.fuNext}`];
@@ -1130,7 +1132,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
 
         <ScrollView
           style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: 40 + tabSpace }]}
           keyboardShouldPersistTaps="handled"
           refreshControl={
             <RefreshControl

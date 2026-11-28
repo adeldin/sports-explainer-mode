@@ -5,6 +5,7 @@ import * as StoreReview from 'expo-store-review';
 import { scheduleQuizReminder, cancelQuizReminder } from '../lib/notifications';
 import { Level, Language } from '../lib/api';
 import { useTheme, Theme, ThemeMode } from '../lib/theme';
+import { useTabBarSpace } from './ui2/GlassTabBar';
 import { useAppState } from '../lib/appState';
 import { RC_CONFIGURED, useEntitlement, presentPaywall } from '../lib/entitlement';
 import { UI_STRINGS } from '../lib/strings';
@@ -45,6 +46,7 @@ export default function SettingsScreen({ onOpenMySports }: Props) {
     setLevel, setLanguage, setAutoRefresh, setNotificationsEnabled,
   } = useAppState();
   const { mode, theme, setMode } = useTheme();
+  const tabSpace = useTabBarSpace(); // room for the floating 2.0 tab bar
   const { isPro, isTrial, restorePurchases } = useEntitlement();
   const { latest: newerVersion } = useUpdateStatus();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -75,7 +77,7 @@ export default function SettingsScreen({ onOpenMySports }: Props) {
           <Text style={styles.title}>{S.settings}</Text>
         </View>
 
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.scrollContent, { paddingBottom: 24 + tabSpace }]}>
           {/* "Update available": shown whenever this install is behind the store, with no limits,
               so someone who closed the Live banner can still find it. */}
           {newerVersion && (

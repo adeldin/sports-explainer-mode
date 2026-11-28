@@ -9,6 +9,7 @@ import { Sport } from '../lib/api';
 import { useAppState } from '../lib/appState';
 import { UI_STRINGS } from '../lib/strings';
 import { useTheme, Theme } from '../lib/theme';
+import { useTabBarSpace } from '../components/ui2/GlassTabBar';
 import SportStrip from '../components/SportStrip';
 import GameHost from '../components/academy/GameHost';
 import CoachesCornerHeader from '../components/CoachesCornerHeader';
@@ -197,6 +198,7 @@ export default function CoachesCornerScreen() {
   const { level, language } = useAppState();
   const S = UI_STRINGS[language];
   const { theme } = useTheme();
+  const tabSpace = useTabBarSpace(); // room for the floating 2.0 tab bar
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
   const ccSports = coachesCornerSports(level);          // ALL candidates, each tagged enabled (≥ soccer always enabled)
@@ -253,6 +255,8 @@ export default function CoachesCornerScreen() {
               <View style={styles.backBtn} />
             </View>
             <Explorer initialSport={SPORT_KEY_TO_STAT_SPORT[activeSport]} />
+            {/* Explorers scroll inside their own view: end it above the floating tab bar. */}
+            <View style={{ height: tabSpace }} pointerEvents="none" />
           </SafeAreaView>
         </Animated.View>
       );
@@ -289,7 +293,7 @@ export default function CoachesCornerScreen() {
             {ccSports.filter(s => !s.enabled).map(s => s.label).join(' & ')}{' '}{S.ccMoreAtLevels}
           </Text>
         )}
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+        <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: 48 + tabSpace }]}>
           {/* Identity/progress — the shared rank card (global points total). */}
           <View style={styles.section}>
             <RankCard kicker="YOUR RANK" />

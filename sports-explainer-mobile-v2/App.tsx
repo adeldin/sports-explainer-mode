@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react';
-import { View, Text } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SplashScreen from 'expo-splash-screen';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -41,6 +40,7 @@ import CoachesCornerScreen from './screens/CoachesCornerScreen';
 import SettingsTab from './screens/SettingsTab';
 import { initReviewPrompt } from './lib/reviewPrompt';
 import { trackFeature } from './lib/usage';
+import GlassTabBar from './components/ui2/GlassTabBar';
 
 // Prevent the native splash from hiding automatically
 SplashScreen.preventAutoHideAsync();
@@ -213,6 +213,11 @@ export default function App() {
   return (
     <NavigationContainer theme={navTheme}>
       <Tab.Navigator
+        // 2.0 floating glass bar (components/ui2/GlassTabBar). It reads the immersive store itself
+        // and renders nothing while a landscape piece is open. That store is an INPUT to the bar,
+        // NOT a per-screen setOptions override, so no navigator re-render can reinstate the bar
+        // underneath an open landscape piece. See lib/immersive.ts.
+        tabBar={props => <GlassTabBar {...props} />}
         screenOptions={({ route }) => ({
           headerShown: false,
           tabBarIcon: ({ color, size }) => (
@@ -220,16 +225,8 @@ export default function App() {
           ),
           tabBarActiveTintColor: theme.accent,
           tabBarInactiveTintColor: theme.textMuted,
-          // Driven by the immersive store, NOT by a per-screen setOptions override: this
-          // function re-runs on every navigator render and would otherwise reinstate the bar
-          // underneath an open landscape piece. See lib/immersive.ts.
-          tabBarStyle: immersive
-            ? { display: 'none' as const }
-            : {
-                backgroundColor: theme.surface,
-                borderTopColor: theme.border,
-                borderTopWidth: 1,
-              },
+          // Kept for the stock bar's code paths (initial height measure); the glass bar ignores it.
+          tabBarStyle: immersive ? { display: 'none' as const } : undefined,
         })}>
         <Tab.Screen name="Live" options={{ tabBarLabel: 'Live' }}>
           {({ navigation }) => (
@@ -239,18 +236,8 @@ export default function App() {
         <Tab.Screen
           name="Coach's Corner"
           component={CoachesCornerScreen}
-          options={{
-            // Two-line stacked label so "Coach's Corner" fits the tab bar. Render-function form
-            // (bottom-tabs supports it); sized to sit intentionally next to the single-line labels.
-            tabBarLabel: ({ color }) => (
-              <View style={{ alignItems: 'center', marginTop: -2 }}>
-                {/* includeFontPadding is Android-only (no-op on iOS): without it Android adds
-                    ascent padding that clips the second line at this tight lineHeight. */}
-                <Text style={{ color, fontSize: 10, fontWeight: '600', lineHeight: 12, includeFontPadding: false }}>Coach's</Text>
-                <Text style={{ color, fontSize: 10, fontWeight: '600', lineHeight: 12, includeFontPadding: false }}>Corner</Text>
-              </View>
-            ),
-          }}
+          // The glass bar wraps this label onto two lines when the pill is too narrow for one.
+          options={{ tabBarLabel: "Coach's Corner" }}
         />
         <Tab.Screen name="Academy" component={AcademyScreen} options={{ tabBarLabel: 'Academy' }} />
         <Tab.Screen name="Settings" component={SettingsTab} options={{ tabBarLabel: 'Settings' }} />

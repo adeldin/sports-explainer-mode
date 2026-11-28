@@ -5,6 +5,7 @@ import Reanimated, { interpolateColor, useAnimatedRef, useAnimatedStyle } from '
 import Sortable, { useItemContext, type SortableGridRenderItem } from 'react-native-sortables';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme, Theme } from '../lib/theme';
+import { useTabBarSpace } from './ui2/GlassTabBar';
 import { useAppState } from '../lib/appState';
 import { UI_STRINGS } from '../lib/strings';
 import { SPORTS, orderSports, type SportTab } from '../lib/sports';
@@ -27,6 +28,7 @@ const HOLD_MS = 330;
 export default function MySportsScreen({ navigation }: Props) {
   const { language, orderedSports, sportVisibility, setOrderedSports, setSportVisibility } = useAppState();
   const { theme } = useTheme();
+  const tabSpace = useTabBarSpace(); // room for the floating 2.0 tab bar
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const S = UI_STRINGS[language];
 
@@ -98,7 +100,7 @@ export default function MySportsScreen({ navigation }: Props) {
           ref={scrollRef}
           showsVerticalScrollIndicator={false}
           style={styles.list}
-          contentContainerStyle={styles.listContent}>
+          contentContainerStyle={[styles.listContent, { paddingBottom: tabSpace }]}>
           <Sortable.Grid
             columns={1}
             rowGap={8}
