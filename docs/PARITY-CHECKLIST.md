@@ -210,7 +210,7 @@ Sections: 1 App start and frame. 2 Live tab. 3 Coach's Corner tab. 4 Academy tab
 - [x] The card hides itself completely if the list cannot be loaded. (components/ScoringPlays.tsx:110)
 - [x] Opening it gives a light haptic; on a live game the list reloads on every open so a new score shows up. (components/ScoringPlays.tsx:82)
 - [x] Hint line when open: "Tap a score to see how it happened". (components/ScoringPlays.tsx:135)
-- [x] Each row: scoring team's logo (or short name, or a dot), the play text (3 lines until opened), the period and clock, and the score after the play with the leading team first. (components/ScoringPlays.tsx:159) [NFL rows can also carry a WIN CHANCE tag when the game summary has it]
+- [x] Each row: scoring team's logo (or short name, or a dot), the play text (3 lines until opened), the period and clock, and the score after the play with the leading team first. (components/ScoringPlays.tsx:159) [NFL and MLB rows can also carry a WIN CHANCE tag when the game summary has it; NHL never does, ESPN sends no win-chance series for hockey]
 - [x] Newest score first, every score of the game, no limit. (lib/scoringPlays.ts:174)
 - [x] Tapping a row opens an explanation under it ("Thinking…" first), with a "WHY IT MATTERS" part; tapping again closes it. Only one row is open at a time. (components/ScoringPlays.tsx:171)
 - [x] If an explanation fails the row shows "Could not get an answer. Try again." and reopening retries. (components/ScoringPlays.tsx:185)
@@ -439,7 +439,7 @@ Sections: 1 App start and frame. 2 Live tab. 3 Coach's Corner tab. 4 Academy tab
 
 ### 2.28 Live tab states, in one place
 
-- [x] Live game selected: where to watch line, THE PLAY, Coach's Read, scoring plays, play-by-play or timeline (by sport), Share, chips, ask box, Common Questions, Game Info. (screens/LiveScreen.tsx:1536) [split now: Today shows the hero and the rows; the Game view shows this list in this order, plus Game flow and Numbers / Players on football and basketball (NBA, WNBA, NCAAB)]
+- [x] Live game selected: where to watch line, THE PLAY, Coach's Read, scoring plays, play-by-play or timeline (by sport), Share, chips, ask box, Common Questions, Game Info. (screens/LiveScreen.tsx:1536) [split now: Today shows the hero and the rows; the Game view shows this list in this order, plus Numbers / Players on football, basketball (NBA, WNBA, NCAAB), NHL and MLB, and Game flow on those with a win-chance series (not NHL)]
 - [x] Scheduled game selected: Up Next card, suggestion card, Common Questions. (screens/LiveScreen.tsx:1669) [Today: Up Next hero with its button, rows, suggestion, Common Questions]
 - [x] Finished game selected: suggestion card, recap, scoring plays (NFL, NHL, MLB), replay list (cricket), Common Questions. (screens/LiveScreen.tsx:1462) [Today: hero with the recap line; the Game view holds the recap, then the suggestion card, then Game flow, scoring plays and replay]
 - [x] No games: empty state with finder button, suggestion card for another sport, Academy button, ask card, Common Questions open. (screens/LiveScreen.tsx:1425)

@@ -12,8 +12,9 @@ that sends a ready-made question through the app's normal ask flow (same service
 and free limit as a typed question).
 
 Where it says **glossary**, the wording was taken from the app's existing tappable glossary
-(`sports-explainer-mobile-v2/lib/glossary/football.ts`, and for basketball
-`sports-explainer-mobile-v2/lib/glossary/basketball.ts`), sometimes trimmed to its first sentence.
+(`sports-explainer-mobile-v2/lib/glossary/football.ts`, and for basketball, hockey and baseball
+`basketball.ts`, `hockey.ts` and `baseball.ts` in the same folder), sometimes trimmed to its first
+sentence.
 Where it says **new**, the sentence is written for 2.0. Where it says **mixed**, part of it comes
 from the glossary and part is new; the parts are marked.
 
@@ -21,7 +22,8 @@ Language: these definitions are English only for now, the one exception to "ever
 in every language". They will be translated once the wording is approved. The stat names, buttons
 and labels around them are already in all ten languages in `lib/strings.ts`.
 
-Sports: football (NFL and college) and, since phase 2c, basketball (NBA, WNBA and men's college).
+Sports: football (NFL and college), since phase 2c basketball (NBA, WNBA and men's college), and
+since phase 2d hockey (NHL) and baseball (MLB).
 College football games have no "Yards per play", "Times sacked", "TGTS" or "RTG" from ESPN, so
 those notes only appear for NFL games. Men's college basketball has no "+/-" column, so that note
 only appears for NBA and WNBA games.
@@ -100,6 +102,100 @@ Rebounds leader: REB, OREB, DREB, BLK, +/-. Assists leader: AST, TO, STL, PTS, +
 | PF | Personal fouls: fouls charged to an individual player for illegal contact. Too many means disqualification. | glossary entry "personal foul". Not on screen today (no leader line uses PF); kept so the label is covered if one does. |
 | +/- | Plus-minus: the team's points minus the other team's points while this player was on the court. | new |
 
+## Hockey (NHL)
+
+Added in phase 2d (2026-11-28). No "he" or "his". Checked on real games: NHL 401892806 Rangers at
+Blackhawks, 401892755 Blackhawks at Flames (overtime) and 401892797 Utah at Predators (shootout).
+ESPN sends no win-chance series for hockey, so there is no Game flow card and no WIN CHANCE tag.
+
+### Team stats (the Numbers panel), in the order they appear
+
+| Stat | Wording | Source |
+|---|---|---|
+| Shots on goal | Shots that reached the net: each one was either stopped by the goalie or went in. Misses wide and shots blocked by a skater do not count. | mixed: built on the glossary entry "shot on goal" (its "Misses wide don't count"); the rest is new. The glossary's "if the goalie or frame didn't stop it" was not used: a shot off the post is not a shot on goal (see points to decide) |
+| Power play | A power play is when one team has more skaters because the other has a player in the box. The two numbers are goals scored on the power play and the power plays a team had. | mixed: first sentence is the glossary entry "power play"; second sentence is new |
+| Faceoff win % | A faceoff is the restart where an official drops the puck between two players who battle for it. This is the share of faceoffs a team won. | mixed: first sentence is the glossary entry "faceoff"; second sentence is new |
+| Hits | A hit is a legal body check: using the body to separate an opponent from the puck. This counts the hits each team made. | mixed: "using the body to separate an opponent from the puck" is the glossary entry "checking"; the rest is new |
+| Blocked shots | Shots by the other team that a skater, not the goalie, got in front of before they reached the net. | new |
+| Penalty minutes | The total minutes of penalties called on a team. A minor penalty is two minutes and a major penalty is five. | mixed: the second sentence is built on the glossary entries "minor penalty" (two minutes) and "major penalty" (five minutes); the first is new |
+| Giveaways | Times a team lost the puck to the other team through its own mistake, such as a bad pass. | new |
+| Takeaways | Times a team won the puck back from the other team by its own effort, such as stealing it off a stick or cutting off a pass. | new |
+
+The power play is shown as goals out of chances ("1/3"), built from ESPN's power-play goals and
+power-play opportunities. Fewer is better for penalty minutes and giveaways.
+
+### Player stat labels (the Players panel)
+
+Each team shows its points leader, its goals leader when that is a different player, and the
+goalie who played the most. Skaters: G, A, PTS, S, +/-, TOI. Goalie: SV, SA, SV%. ESPN's box score
+has no points column, so PTS is worked out as G + A.
+
+| Label | Wording | Source |
+|---|---|---|
+| G | Goals scored. A goal is made when the puck fully crosses the line into the net. | mixed: second sentence is the glossary entry "goal" without its "Worth one point" (in hockey stats "points" means goals plus assists, so it would confuse); first sentence new |
+| A | Assists: credit for helping set up a goal with a pass. Up to two players get one on each goal. | glossary entry "assist", second sentence reworded |
+| PTS | Points: goals plus assists. | new |
+| S | Shots on goal: shots that reached the net, either stopped by the goalie or scored. | new (built on the glossary entry "shot on goal") |
+| +/- | Plus-minus: the team's goals minus the other team's goals while this player was on the ice. Power-play goals are not counted. | new |
+| TOI | Time on ice: how long this player was on the ice, in minutes and seconds. | new |
+| SV | Saves: times the goalie stopped a shot from going in. | glossary entry "save", reworded into a count |
+| SA | Shots against: the shots on goal this goalie faced. | new |
+| SV% | Save percentage: saves divided by shots against. .900 means 9 of every 10 shots were stopped. | new (".900" is arithmetic, not a league figure) |
+
+## Baseball (MLB)
+
+Added in phase 2d (2026-11-28). No "he" or "his" (the baseball glossary uses them; those words
+were taken out here). Checked on the 2026 World Series: MLB 401908046 Game 5 (Brewers 4 at Rays 1),
+401908045 Game 4 (Rays 4 Brewers 3 in 12 innings) and 401908042 Game 1 (a save).
+
+### Team stats (the Numbers panel), in the order they appear
+
+| Stat | Wording | Source |
+|---|---|---|
+| Hits | A hit is when a batter puts the ball in play and reaches base safely without the help of an error or a fielder's choice. | glossary entry "hit", first sentence |
+| Errors | An error is a defensive mistake that lets a batter or runner advance when a normal play would have gotten the out. This counts the errors a team made in the field. | mixed: first sentence is the glossary entry "error"; second sentence is new |
+| Left on base | Runners still on base when their team's half-inning ended with the third out. They got on base but did not score. | new (built on the glossary entry "inning": "Each half ends when the batting team makes three outs") |
+| Strikeouts | A strikeout is when the batter gets three strikes and is out. This counts how often a team's hitters struck out. | mixed: first sentence is the glossary entry "strikeout"; second sentence is new |
+| Walks | A walk is when a batter takes four balls and gets to go to first base for free, no hit required. This counts the walks a team's hitters drew. | mixed: first sentence is the glossary entry "walk"; second sentence is new |
+| Home runs | A home run is a hit, usually over the outfield wall, that lets the batter circle all the bases and score, plus anyone already on. | glossary entry "home run", first sentence |
+| Hitting with RISP | A runner on second or third is in scoring position, close enough to score on a single. The two numbers are hits and at-bats with a runner there. | mixed: first sentence is the glossary entry "RISP" with its long dash taken out; second sentence is new |
+
+Left on base is ESPN's team figure ("Team LOB", runners stranded when each half-inning ended), not
+the players' own left-on-base numbers added up, which ESPN also sends and which is bigger. The
+RISP numbers are ESPN's "Team RISP" ("3-8"); ESPN labels that line "Team Runners Left In Scoring
+Position", but its numbers are hits and at-bats, and the player breakdown it carries ("Turang
+1-1") confirms it. Fewer is better for errors and strikeouts.
+
+### Player stat labels (the Players panel)
+
+Each team shows its top hitter (most hits, then runs batted in, home runs, runs) with H-AB, R,
+RBI, HR, BB, K; its starting pitcher with IP, H, R, ER, BB, K and DEC (the decision, only when
+ESPN gives one); and a relief pitcher only when that pitcher got the win or the save. The same
+letters mean different things for a hitter and a pitcher, so each has its own note.
+
+Hitters:
+
+| Label | Wording | Source |
+|---|---|---|
+| H-AB | Hits out of at-bats. An at-bat is a batter's official turn, usually ending in a hit or an out; a walk does not count as one. | mixed: second sentence is the glossary entry "at-bat" with "his batting average" and the long dash taken out; first sentence new |
+| R | Runs scored: times this player crossed home plate. | new |
+| RBI | Runs batted in: credit a batter gets for each runner the batter's play brings home to score. | glossary entry "RBI", first sentence, "his" taken out |
+| HR | Home runs: hits, usually over the outfield wall, that let the batter circle all the bases and score, plus anyone already on. | glossary entry "home run", in the plural |
+| BB | Walks: times the batter took four balls and went to first base for free. | glossary entry "walk", reworded into a count |
+| K | Strikeouts: times the batter got three strikes and was out. | glossary entry "strikeout", reworded into a count |
+
+Pitchers:
+
+| Label | Wording | Source |
+|---|---|---|
+| IP | Innings pitched. Each out is a third of an inning, so 5.2 means five innings and two outs. | new |
+| H | Hits allowed. | new |
+| R | Runs allowed, for any reason. | new |
+| ER | Earned runs: runs allowed, leaving out runs caused by errors. | mixed: "leaving out runs caused by errors" is from the glossary entry "ERA"; the rest is new |
+| BB | Walks allowed: batters sent to first base on four balls. | new (built on the glossary entry "walk") |
+| K | Strikeouts: batters this pitcher struck out. | new |
+| DEC | Decision: W means credited with the win, L with the loss, and S with the save, which a relief pitcher gets for finishing a win under pressure, usually protecting a small lead late. | mixed: the part after "the save, which" is the glossary entry "save"; the rest is new |
+
 ## Points for Anthony to decide
 
 1. "Yards show who moved the ball. Points show who finished the job." is a view, not a
@@ -114,3 +210,14 @@ Rebounds leader: REB, OREB, DREB, BLK, +/-. Assists leader: AST, TO, STL, PTS, +
    this pass).
 6. Basketball stat names and leader roles are in all ten languages; the definitions above are
    English only, like the football ones, until you approve them.
+7. Hockey glossary "shot on goal" says "A shot that would score if the goalie or frame didn't stop
+   it". A shot that hits the post or crossbar is not counted as a shot on goal, so the Numbers note
+   leaves "frame" out. The glossary itself was not changed (not part of this pass); you may want it
+   fixed there too.
+8. Baseball glossary entries use "he" and "his" and several long dashes (at-bat, RISP, error and
+   others). The notes above take them out; the glossary was not changed.
+9. "ER" leaves out runs caused by errors; the official rule also leaves out runs caused by passed
+   balls. Kept short on purpose; say if you want passed balls named.
+10. Hockey and baseball labels (stat names, roles, R H E, "Top 7th") are in all ten languages. The
+    Arabic and Korean R H E columns use the Latin letters R H E (common on Korean broadcasts; for
+    Arabic it is a stand-in to check). The definitions are English only, like the others.
