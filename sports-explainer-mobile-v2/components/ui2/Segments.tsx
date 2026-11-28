@@ -1,4 +1,4 @@
-import { View, TouchableOpacity, StyleProp, ViewStyle } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleProp, ViewStyle } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../../lib/theme';
 import T from './T';
@@ -18,23 +18,27 @@ export interface SegmentsProps<K extends string> {
   onChange: (key: K) => void;
   /** Names the whole control for screen readers ("Explanation level"). */
   accessibilityLabel?: string;
+  /** Every label at full size: pills take their text's width (sharing any spare room) and the row
+   *  scrolls sideways when they do not fit, instead of shrinking the long labels. For labels whose
+   *  length differs a lot by language (the level names). */
+  scrollable?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
-export default function Segments<K extends string>({ options, value, onChange, accessibilityLabel, style }: SegmentsProps<K>) {
+export default function Segments<K extends string>({ options, value, onChange, accessibilityLabel, scrollable, style }: SegmentsProps<K>) {
   const { theme } = useTheme();
   const dark = theme.mode === 'dark';
   const activeBg = dark ? theme.textPrimary : theme.surface;
   const activeText = dark ? theme.background : theme.textPrimary;
 
-  return (
+  const track = (
     <View
       accessibilityRole="tablist"
       accessibilityLabel={accessibilityLabel}
       style={[{
         flexDirection: 'row', padding: 4, gap: 4, borderRadius: RADIUS.pill,
         backgroundColor: theme.surfaceAlt, borderWidth: 1, borderColor: theme.border,
-      }, style]}>
+      }, scrollable ? { flexGrow: 1 } : style]}>
       {options.map(o => {
         const active = o.key === value;
         return (
@@ -46,13 +50,14 @@ export default function Segments<K extends string>({ options, value, onChange, a
             accessibilityLabel={o.accessibilityLabel ?? o.label}
             accessibilityState={{ selected: active }}
             style={{
-              flex: 1, minHeight: 36, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center',
+              ...(scrollable ? { flexGrow: 1, paddingHorizontal: 14 } : { flex: 1, paddingHorizontal: 8 }),
+              minHeight: 36, alignItems: 'center', justifyContent: 'center',
               borderRadius: RADIUS.pill, backgroundColor: active ? activeBg : 'transparent',
             }}>
             <T
               variant="small"
               numberOfLines={1}
-              adjustsFontSizeToFit
+              adjustsFontSizeToFit={!scrollable}
               minimumFontScale={0.8}
               style={{ fontFamily: active ? FONT.textBold : FONT.textSemi, color: active ? activeText : theme.textSecondary }}>
               {o.label}
@@ -61,5 +66,15 @@ export default function Segments<K extends string>({ options, value, onChange, a
         );
       })}
     </View>
+  );
+  if (!scrollable) return track;
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={style}
+      contentContainerStyle={{ flexGrow: 1 }}>
+      {track}
+    </ScrollView>
   );
 }
