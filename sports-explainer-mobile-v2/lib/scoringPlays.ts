@@ -23,6 +23,12 @@ export interface ScoringPlay extends Play {
   teamName: string;  // full name for screen readers, e.g. "Detroit Lions"
   teamLogo?: string;
   scoreLine: string; // score right after the play, leader first: "DET 17 - CHI 10"
+  // What the explanation is asked about. NEVER shown on screen. The row shows ESPN's short
+  // box-score line ("Sam LaPorta 11 Yd pass from Jared Goff (Jake Bates Kick)"), which never says
+  // "touchdown", so the explanation could only guess ("usually signifies a touchdown"). This adds
+  // what ESPN already states elsewhere in the same download: the kind of score, the team, the full
+  // play call, where the play began, the drive it finished and the score after it.
+  explainText: string;
 }
 
 // Sports that get the list (spec decision 1). Basketball and cricket do not.
@@ -86,6 +92,11 @@ export function parseScoringPlays(sport: Sport, data: any): ScoringPlay[] {
   const raw: any[] = top.length ? top : flattenSummaryPlays(data).filter((p: any) => p?.scoringPlay);
   const { home, away } = sides(data);
 
+  // Football only: the same play (same id) sits inside `drives` with its full description.
+  const inDrive = new Map<string, { play: any; drive: any }>();
+  const allDrives: any[] = [...((data?.drives?.previous || []) as any[]), ...(data?.drives?.current ? [data.drives.current] : [])];
+  for (const d of allDrives) for (const pl of (d?.plays || []) as any[]) if (pl?.id != null) inDrive.set(String(pl.id), { play: pl, drive: d });
+
   const out: ScoringPlay[] = [];
   const seen = new Set<string>();
   let prevHome = 0, prevAway = 0;
@@ -119,15 +130,45 @@ export function parseScoringPlays(sport: Sport, data: any): ScoringPlay[] {
       prevHome = h; prevAway = a;
     }
 
+    const period = scoringPeriodLabel(sport, p);
+    const teamName: string = side?.name || p?.team?.displayName || '';
+    // ESPN's baseball plays carry the empty label "Play Result"; that says nothing, so drop it.
+    const rawKind: string = String(p?.type?.text || p?.scoringType?.displayName || '').trim();
+    const kind: string = /^play result$/i.test(rawKind) ? '' : rawKind;
+    const det = inDrive.get(id);
+    const full: string = String(det?.play?.text || '').trim();
+    const began: string = String(det?.play?.start?.downDistanceText || '').trim();
+    const drive: string = String(det?.drive?.description || '').trim();
+    // A safety or a defensive touchdown ends the OTHER team's drive. Only call it the scorer's
+    // drive when ESPN says the drive was theirs; when it cannot be told, leave the drive out.
+    const dTeam = det?.drive?.team || {};
+    const dName: string = String(dTeam.displayName || '').trim();
+    const driveIsScorers = !!side && ((dTeam.id != null && String(dTeam.id) === side.id) || (!!dTeam.abbreviation && dTeam.abbreviation === side.abbr) || (!!dName && dName === side.name));
+    const driveKnown = dTeam.id != null || !!dTeam.abbreviation || !!dName;
+    const sentence = (v: string) => (/[.!?]$/.test(v) ? v : `${v}.`);
+    const explainText = [
+      sentence(text),
+      kind || teamName ? sentence([kind || 'Scored', teamName && `by the ${teamName}`, period && `(${period})`].filter(Boolean).join(' ')) : '',
+      full && full !== text ? `Full play call: ${sentence(full)}` : '',
+      began ? `The play began on ${sentence(began)}` : '',
+      drive && side && driveKnown
+        ? (driveIsScorers ? `It finished a drive of ${sentence(drive)}` : `It ended ${dName ? `the ${dName}'` : "the other team's"} drive of ${sentence(drive)}`)
+        : '',
+      // Football: say the try is already counted, or the explanation adds the extra point twice
+      // ("ahead by 9... they also added an extra point to make it 10").
+      scoreLine ? `Score after the play${sport === 'nfl' ? ', with any extra point or two-point try already counted' : ''}: ${sentence(scoreLine)}` : '',
+    ].filter(Boolean).join(' ');
+
     out.push({
       id,
       text,
-      period: scoringPeriodLabel(sport, p),
+      period,
       scoring: true,
       team: side?.abbr || p?.team?.abbreviation || '',
-      teamName: side?.name || p?.team?.displayName || '',
+      teamName,
       teamLogo: side?.logo || p?.team?.logo || undefined,
       scoreLine,
+      explainText,
     });
   }
   return out.reverse();

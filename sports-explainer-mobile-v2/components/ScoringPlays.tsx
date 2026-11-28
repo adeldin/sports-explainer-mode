@@ -98,7 +98,7 @@ export default function ScoringPlays({ sport, gameId, level, language, live }: P
     if (explanations[p.id]) return;
     setExplLoadingId(p.id);
     try {
-      const data = await fetchExplanation(sport, level, gameId, language, p.text);
+      const data = await fetchExplanation(sport, level, gameId, language, p.explainText || p.text);
       if (mounted.current) setExplanations(prev => ({ ...prev, [p.id]: data }));
     } catch {
       // leave uncached so the next expand retries

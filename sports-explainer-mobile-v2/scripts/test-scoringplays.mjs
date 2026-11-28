@@ -114,5 +114,33 @@ console.log('=== 5. empty and odd input ===');
   check('sports: NFL, NHL, MLB only', ['nfl', 'nhl', 'mlb'].every(s => SCORING_PLAYS_SPORTS.has(s)) && !SCORING_PLAYS_SPORTS.has('nba') && !SCORING_PLAYS_SPORTS.has('wnba') && !SCORING_PLAYS_SPORTS.has('cricket'));
 }
 
+console.log('=== 6. what the explanation is asked about ===');
+{
+  const data = {
+    header: header(DET, CHI),
+    scoringPlays: [
+      { id: 'sf', text: 'Team Safety', type: { text: 'Safety' }, team: { id: '8' }, period: { number: 2 }, clock: { displayValue: '1:13' }, homeScore: 12, awayScore: 10 },
+      { id: 'td', text: 'Sam LaPorta 11 Yd pass from Jared Goff (Jake Bates Kick)', type: { text: 'Passing Touchdown' }, team: { id: '8' }, period: { number: 2 }, clock: { displayValue: '0:06' }, homeScore: 19, awayScore: 10 },
+    ],
+    drives: { previous: [
+      { description: '3 plays, -8 yards, 1:04', team: { id: '3', abbreviation: 'CHI', displayName: 'Chicago Bears' }, plays: [{ id: 'sf', text: 'Team Safety', start: { downDistanceText: '3rd & 11 at CHI 9' } }] },
+      { description: '8 plays, 71 yards, 1:07', team: { id: '8', abbreviation: 'DET', displayName: 'Detroit Lions' }, plays: [{ id: 'td', text: 'J.Goff pass short middle to S.LaPorta for 11 yards, TOUCHDOWN.', start: { downDistanceText: '1st & 10 at CHI 11' } }] },
+    ] },
+  };
+  const [td, sf] = parseScoringPlays('nfl', data);
+  check('row text stays ESPN\'s short line', td.text === 'Sam LaPorta 11 Yd pass from Jared Goff (Jake Bates Kick)');
+  check('explanation is told it is a touchdown, and whose', td.explainText.includes('Passing Touchdown by the Detroit Lions (Q2 0:06).'));
+  check('explanation gets the full play call', td.explainText.includes('Full play call: J.Goff pass short middle to S.LaPorta for 11 yards, TOUCHDOWN.'));
+  check('explanation gets where the play began and the drive', td.explainText.includes('The play began on 1st & 10 at CHI 11.') && td.explainText.includes('It finished a drive of 8 plays, 71 yards, 1:07.'));
+  check('score is marked as already counting the extra point', td.explainText.includes('with any extra point or two-point try already counted: DET 19 - CHI 10.'));
+  check('a safety ends the OTHER team\'s drive', sf.explainText.includes("It ended the Chicago Bears' drive of 3 plays, -8 yards, 1:04.") && !sf.explainText.includes('It finished a drive'));
+  check('no repeated full call when it equals the row text', !sf.explainText.includes('Full play call'));
+  const mlb = parseScoringPlays('mlb', { header: header(DET, CHI), plays: [{ id: 'm', text: 'Simpson doubled to right, Hicks scored.', type: { text: 'Play Result' }, team: { id: '8' }, scoringPlay: true, homeScore: 1, awayScore: 0 }] })[0];
+  check('baseball: empty "Play Result" label is dropped', !mlb.explainText.includes('Play Result') && mlb.explainText.includes('Scored by the Detroit Lions'));
+  check('baseball: no football wording about extra points', !mlb.explainText.includes('extra point'));
+  const bare = parseScoringPlays('nhl', { plays: [{ id: 'z', text: 'Goal', scoringPlay: true }] })[0];
+  check('nothing known: the explanation is asked about the row text alone', bare.explainText === 'Goal.');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
