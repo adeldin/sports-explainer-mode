@@ -1576,7 +1576,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                   window loses by the second half. NFL, NHL and MLB only. */}
               {SCORING_PLAYS_SPORTS.has(sport) && selectedGameId && (
                 <ScoringPlays
-                  key={`${sport}-${selectedGameId}-${language}-${level}`}
+                  key={`scoring-${sport}-${selectedGameId}-${language}-${level}`}
                   sport={sport}
                   gameId={selectedGameId}
                   level={level}
