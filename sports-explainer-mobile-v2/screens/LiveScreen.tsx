@@ -26,6 +26,7 @@ import MatchTimeline from '../components/MatchTimeline';
 import CoachCard from '../components/CoachCard';
 import VisionModal from '../components/VisionModal';
 import SportStrip from '../components/SportStrip';
+import UpdateBanner from '../components/UpdateBanner';
 import DateStrip from '../components/DateStrip';
 import TuneInCard from '../components/TuneInCard';
 import WatchOn from '../components/WatchOn';
@@ -1093,6 +1094,9 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
             </TouchableOpacity>
           </View>
         </View>
+
+        {/* "Update available" nudge: renders nothing unless this install is behind the store. */}
+        <UpdateBanner S={S} />
 
         {/* Sport Tabs — visible sports in saved order (customize in Settings › My Sports). */}
         <SportStrip
