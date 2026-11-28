@@ -41,7 +41,7 @@ function Side({ team, color, align, losing }: { team: SummaryTeam; color: string
         <T variant="head" style={{ color: D.textPrimary, fontSize: 26, lineHeight: 28, letterSpacing: 1 }}>{team.abbr}</T>
       </View>
       <T variant="score" adjustsFontSizeToFit numberOfLines={1} style={{ color: losing ? D.textMuted : D.textPrimary }}>
-        {team.score ?? ''}
+        {team.scoreText ?? team.score ?? ''}
       </T>
       {(team.shortName || team.record) ? (
         <T variant="small" numberOfLines={1} style={{ color: D.textSecondary, fontSize: 12, lineHeight: 16 }}>
@@ -74,7 +74,7 @@ export default function ScorePoster({ header, sport, centerLabel, language, eyeb
         <View
           style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: 10 }}
           accessible
-          accessibilityLabel={`${away.name} ${away.score ?? ''}, ${home.name} ${home.score ?? ''}. ${centerLabel}`}>
+          accessibilityLabel={`${away.name} ${away.scoreText ?? away.score ?? ''}, ${home.name} ${home.scoreText ?? home.score ?? ''}. ${centerLabel}`}>
           <Side team={away} color={colors.away} align="left" losing={awayLoses} />
           <T variant="head" numberOfLines={2} style={{ color: D.markerText, fontSize: 15, lineHeight: 17, letterSpacing: 1.5, paddingBottom: 30, textAlign: 'center', maxWidth: 96 }}>
             {centerLabel}

@@ -44,6 +44,9 @@ export interface SummaryTeam {
   color: string | null;
   altColor: string | null;
   score: number | null;
+  /** A score that is not one number (cricket's "245/6"), shown as written. Only set by
+   *  headerFromGame; summary-parsed teams never have it. */
+  scoreText?: string;
   /** Points in each period, overtime included. null where ESPN gave no number. */
   periods: (number | null)[];
   /** Overall record, "9-2". */
@@ -676,6 +679,7 @@ export function headerFromGame(g: BoardGameLike): ScoreHeader {
       color: null,
       altColor: null,
       score: state === 'pre' ? null : score,
+      scoreText: state !== 'pre' && score === null && (isHome ? g.homeScore : g.awayScore)?.trim() ? (isHome ? g.homeScore : g.awayScore).trim() : undefined,
       periods: [],
       record: (isHome ? g.homeRecord : g.awayRecord) || null,
       winner: completed && score !== null && other !== null && score > other,
@@ -692,7 +696,8 @@ export function headerFromGame(g: BoardGameLike): ScoreHeader {
 export function shortPlayLabel(text: string, max = 28): string | null {
   const t = (text || '').replace(/\s+/g, ' ').trim();
   if (!t) return null;
-  const head = t.split(/[(,.;]/)[0].trim() || t;
+  // A full stop only ends the label when a space follows, so initials ("D.Swift") survive.
+  const head = t.split(/[(,;]|\.\s/)[0].trim() || t;
   if (head.length <= max) return head;
   const cut = head.slice(0, max + 1);
   const sp = cut.lastIndexOf(' ');

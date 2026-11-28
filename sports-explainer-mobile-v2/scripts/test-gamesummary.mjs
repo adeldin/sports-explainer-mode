@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   parseGameSummary, parseWinChance, parseHeader, regulationSeconds, clockLabel, periodLabel,
-  biggestSwings, GAME_SUMMARY_SPORTS,
+  biggestSwings, GAME_SUMMARY_SPORTS, headerFromGame, shortPlayLabel,
 } from '../lib/gameSummary.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -191,6 +191,23 @@ console.log('=== 9. College, three overtimes (UCLA at Michigan) ===');
   check('7 of 9 scoring plays have a change (2 have no win-chance entry)', c?.scoringChances?.length === 7);
   check('the winning 2-point play in 3OT moves MICH to 100', c?.scoringChances?.at(-1)?.teamAbbr === 'MICH' && c?.scoringChances?.at(-1)?.after === 100);
   check('untimed overtime clock label is just the period', clockLabel(6, '0:00', 4, false) === '2OT');
+}
+
+console.log('\n=== 2.0 Game view helpers: headerFromGame, shortPlayLabel ===');
+{
+  const fin = headerFromGame({ homeTeam: 'LIV', awayTeam: 'ARS', homeTeamFull: 'Liverpool', awayTeamFull: 'Arsenal', homeScore: '2', awayScore: '1', status: 'FT', state: 'post', homeRecord: '10-2-1' });
+  check('final board game: state post, completed', fin.state === 'post' && fin.completed === true);
+  check('scores parsed as numbers', fin.home.score === 2 && fin.away.score === 1);
+  check('winner set on the home side only', fin.home.winner === true && fin.away.winner === false);
+  check('no score by period table', fin.periodLabels.length === 0 && fin.home.periods.length === 0);
+  check('full names and record carried', fin.home.name === 'Liverpool' && fin.home.record === '10-2-1' && fin.away.record === null);
+  const pre = headerFromGame({ homeTeam: 'NYY', awayTeam: 'BOS', homeScore: '0', awayScore: '0', status: '7:05 PM', state: 'pre' });
+  check('scheduled game: no scores shown, nobody won', pre.state === 'pre' && pre.home.score === null && pre.away.score === null && !pre.home.winner);
+  const odd = headerFromGame({ homeTeam: 'A', awayTeam: 'B', homeScore: '', awayScore: '245/6', status: 'Live', state: 'in' });
+  check('live game with a non-number score keeps it as text', odd.state === 'in' && odd.away.score === null && odd.away.scoreText === '245/6' && odd.home.scoreText === undefined);
+  check('short label stops at the first bracket', shortPlayLabel('D.Swift 2 Yd Run (J.Bates Kick)') === 'D.Swift 2 Yd Run');
+  check('short label of a plain sentence', shortPlayLabel('Caleb Williams Pass to DJ Moore for 22 yds') === 'Caleb Williams Pass to DJ…');
+  check('short label of nothing is null', shortPlayLabel('') === null);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
