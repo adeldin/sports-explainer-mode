@@ -1,11 +1,15 @@
 import { useMemo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Switch, ScrollView, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Switch, Alert } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import Reanimated, { interpolateColor, useAnimatedRef, useAnimatedStyle } from 'react-native-reanimated';
+import Sortable, { useItemContext, type SortableGridRenderItem } from 'react-native-sortables';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme, Theme } from '../lib/theme';
 import { useAppState } from '../lib/appState';
 import { UI_STRINGS } from '../lib/strings';
 import { SPORTS, orderSports, type SportTab } from '../lib/sports';
 import AppIcon from './AppIcon';
+import { trackFeature } from '../lib/usage';
 
 // Shared state comes from AppStateProvider; the only prop is the navigation hook
 // (the stack owns the back action).
@@ -14,6 +18,11 @@ interface Props {
 }
 
 const SPORT_BY_KEY = new Map<string, SportTab>(SPORTS.map(s => [s.key, s]));
+
+// RND-66: rows are dragged to reorder (the up/down arrows are gone). Same hold time and growth as
+// the Live tab strip so the two feel the same. A short vertical swipe still scrolls the list: the
+// library gives up on a row if the finger moves 5px before the hold ends.
+const HOLD_MS = 330;
 
 export default function MySportsScreen({ navigation }: Props) {
   const { language, orderedSports, sportVisibility, setOrderedSports, setSportVisibility } = useAppState();
@@ -28,6 +37,7 @@ export default function MySportsScreen({ navigation }: Props) {
   const isVisible = (key: string) => visibility[key] !== false;
   const visibleCount = order.filter(isVisible).length;
 
+  // Kept for screen readers (they cannot drag): the row's 'Move up' / 'Move down' actions.
   const move = (i: number, dir: -1 | 1) => {
     const j = i + dir;
     if (j < 0 || j >= order.length) return;
@@ -50,6 +60,27 @@ export default function MySportsScreen({ navigation }: Props) {
     setSportVisibility(Object.fromEntries(SPORTS.map(s => [s.key, true])));
   };
 
+  const scrollRef = useAnimatedRef<Reanimated.ScrollView>();
+
+  const renderRow: SortableGridRenderItem<string> = ({ item: key, index }) => {
+    const s = SPORT_BY_KEY.get(key);
+    if (!s) return null;
+    return (
+      <SportRow
+        sport={s}
+        visible={isVisible(key)}
+        onToggle={() => toggle(key)}
+        canMoveUp={index > 0}
+        canMoveDown={index < order.length - 1}
+        onMove={dir => move(index, dir)}
+        moveUpLabel={S.moveUp}
+        moveDownLabel={S.moveDown}
+        styles={styles}
+        theme={theme}
+      />
+    );
+  };
+
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.content}>
@@ -61,41 +92,93 @@ export default function MySportsScreen({ navigation }: Props) {
           <View style={{ width: 36 }} />
         </View>
 
-        <ScrollView showsVerticalScrollIndicator={false}>
-          {order.map((key, i) => {
-            const s = SPORT_BY_KEY.get(key);
-            if (!s) return null;
-            const vis = isVisible(key);
-            const isFirst = i === 0;
-            const isLast = i === order.length - 1;
-            return (
-              <View key={key} style={styles.row}>
-                <AppIcon emoji={s.emoji} size={20} style={styles.emoji} />
-                <Text style={[styles.name, !vis && styles.nameHidden]} numberOfLines={1} ellipsizeMode="tail">{s.label}</Text>
-                <View style={styles.arrows}>
-                  <TouchableOpacity onPress={() => move(i, -1)} disabled={isFirst} style={styles.arrowBtn}>
-                    <Text style={[styles.arrow, isFirst && styles.arrowDisabled]}>↑</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => move(i, 1)} disabled={isLast} style={styles.arrowBtn}>
-                    <Text style={[styles.arrow, isLast && styles.arrowDisabled]}>↓</Text>
-                  </TouchableOpacity>
-                </View>
-                <Switch
-                  value={vis}
-                  onValueChange={() => toggle(key)}
-                  trackColor={{ false: theme.borderStrong, true: theme.accent }}
-                  thumbColor="#fff"
-                />
-              </View>
-            );
-          })}
+        <Text style={styles.hint}>{S.mySportsHint}</Text>
+
+        <Reanimated.ScrollView ref={scrollRef} showsVerticalScrollIndicator={false}>
+          <Sortable.Grid
+            columns={1}
+            rowGap={8}
+            data={order}
+            keyExtractor={k => k}
+            renderItem={renderRow}
+            scrollableRef={scrollRef}
+            dragActivationDelay={HOLD_MS}
+            activeItemScale={1.08}
+            inactiveItemOpacity={1}
+            overDrag="vertical"
+            onDragStart={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); }}
+            onDragEnd={({ fromIndex, toIndex, indexToKey }) => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              if (fromIndex === toIndex) return;
+              setOrderedSports(orderSports(indexToKey));
+              trackFeature('sports.reorder.settings');
+            }}
+          />
+          {/* The grid has no gap after its last row; this keeps the old 8px row margin above Reset. */}
+          <View style={{ height: 8 }} />
 
           <TouchableOpacity style={styles.resetBtn} onPress={reset}>
             <Text style={styles.resetText}>{S.resetDefault}</Text>
           </TouchableOpacity>
-        </ScrollView>
+        </Reanimated.ScrollView>
       </View>
     </SafeAreaView>
+  );
+}
+
+function SportRow({
+  sport, visible, onToggle, canMoveUp, canMoveDown, onMove, moveUpLabel, moveDownLabel, styles, theme,
+}: {
+  sport: SportTab;
+  visible: boolean;
+  onToggle: () => void;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onMove: (dir: -1 | 1) => void;
+  moveUpLabel: string;
+  moveDownLabel: string;
+  styles: ReturnType<typeof makeStyles>;
+  theme: Theme;
+}) {
+  const { activationAnimationProgress } = useItemContext();
+  // Lifted: accent border (the library adds the soft shadow and the 1.08 grow). At rest: unchanged.
+  const liftStyle = useAnimatedStyle(() => ({
+    borderColor: interpolateColor(activationAnimationProgress.value, [0, 1], [theme.border, theme.accent]),
+  }));
+  const actions = [
+    ...(canMoveUp ? [{ name: 'moveUp', label: moveUpLabel }] : []),
+    ...(canMoveDown ? [{ name: 'moveDown', label: moveDownLabel }] : []),
+  ];
+  return (
+    <Reanimated.View style={[styles.row, liftStyle]}>
+      <View
+        style={styles.rowMain}
+        accessible
+        accessibilityLabel={sport.label}
+        accessibilityActions={actions}
+        onAccessibilityAction={e => {
+          if (e.nativeEvent.actionName === 'moveUp') onMove(-1);
+          if (e.nativeEvent.actionName === 'moveDown') onMove(1);
+        }}>
+        <AppIcon emoji={sport.emoji} size={20} style={styles.emoji} />
+        <Text style={[styles.name, !visible && styles.nameHidden]} numberOfLines={1} ellipsizeMode="tail">{sport.label}</Text>
+      </View>
+      {/* Grip mark: two columns of three dots, a cue that the row can be dragged. */}
+      <View style={styles.grip} accessible={false} importantForAccessibility="no-hide-descendants">
+        {[0, 1, 2].map(r => (
+          <View key={r} style={styles.gripRow}>
+            <View style={styles.gripDot} />
+            <View style={styles.gripDot} />
+          </View>
+        ))}
+      </View>
+      <Switch
+        value={visible}
+        onValueChange={onToggle}
+        trackColor={{ false: theme.borderStrong, true: theme.accent }}
+        thumbColor="#fff"
+      />
+    </Reanimated.View>
   );
 }
 
@@ -106,14 +189,16 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: t.surfaceAlt, justifyContent: 'center', alignItems: 'center' },
   backText: { color: t.textPrimary, fontSize: 24, lineHeight: 26, marginTop: -2 },
   title: { color: t.textPrimary, fontSize: 22, fontWeight: '900' },
-  row: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 12, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, marginBottom: 8, gap: 10 },
+  // marginBottom 8 moved to the grid's rowGap (RND-66).
+  row: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 12, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, gap: 10 },
+  rowMain: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
+  hint: { color: t.textMuted, fontSize: 13, fontWeight: '600', textAlign: 'center', marginTop: -14, marginBottom: 14 },
   emoji: { fontSize: 20 },
   name: { color: t.textPrimary, fontSize: 14, fontWeight: '700', flex: 1 },
   nameHidden: { color: t.textMuted },
-  arrows: { flexDirection: 'row', gap: 2 },
-  arrowBtn: { width: 30, height: 30, borderRadius: 8, backgroundColor: t.surfaceAlt, justifyContent: 'center', alignItems: 'center' },
-  arrow: { color: t.textPrimary, fontSize: 16, fontWeight: '800' },
-  arrowDisabled: { color: t.textMuted, opacity: 0.4 },
+  grip: { gap: 3, paddingHorizontal: 4 },
+  gripRow: { flexDirection: 'row', gap: 3 },
+  gripDot: { width: 3, height: 3, borderRadius: 1.5, backgroundColor: t.textMuted },
   resetBtn: { marginTop: 20, marginBottom: 40, paddingVertical: 14, borderRadius: 12, alignItems: 'center', borderWidth: 1, borderColor: t.border, backgroundColor: t.surface },
   resetText: { color: t.textSecondary, fontSize: 15, fontWeight: '700' },
 });
