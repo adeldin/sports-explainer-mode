@@ -296,7 +296,7 @@ Sections: 1 App start and frame. 2 Live tab. 3 Coach's Corner tab. 4 Academy tab
 
 ### 2.17 "Live Now", "Starting soon" suggestion card
 
-- [x] After a finished game is selected, a teal suggestion card recommends another game: a live one in the same sport first, else one starting within 3 hours, else another sport. (lib/watchNext.ts:72) [on Today below the score rows; on the Game view above the recap, its old place]
+- [x] After a finished game is selected, a teal suggestion card recommends another game: a live one in the same sport first, else one starting within 3 hours, else another sport. (lib/watchNext.ts:72) [on Today below the score rows; on the Game view of a finished game it now sits under the recap card (moved 2026-11-28, Anthony: recap first); on a live game's Game view it stays high, under the poster]
 - [x] The same card appears under the Up Next card for a scheduled game. (screens/LiveScreen.tsx:1671) [directly under Up Next only on the Game view; on Today it sits below the score rows]
 - [x] The same card appears when a sport has no games at all, always pointing at a different sport. (screens/LiveScreen.tsx:1022)
 - [x] Top line: a red dot and "LIVE NOW" for a live pick, or an hourglass and "STARTING SOON"; the sport's emoji and name on the right. (components/WatchNextCard.tsx:34)
@@ -439,9 +439,9 @@ Sections: 1 App start and frame. 2 Live tab. 3 Coach's Corner tab. 4 Academy tab
 
 ### 2.28 Live tab states, in one place
 
-- [x] Live game selected: where to watch line, THE PLAY, Coach's Read, scoring plays, play-by-play or timeline (by sport), Share, chips, ask box, Common Questions, Game Info. (screens/LiveScreen.tsx:1536) [split now: Today shows the hero and the rows; the Game view shows this list in this order, plus Game flow and Numbers / Players on football]
+- [x] Live game selected: where to watch line, THE PLAY, Coach's Read, scoring plays, play-by-play or timeline (by sport), Share, chips, ask box, Common Questions, Game Info. (screens/LiveScreen.tsx:1536) [split now: Today shows the hero and the rows; the Game view shows this list in this order, plus Game flow and Numbers / Players on football and basketball (NBA, WNBA, NCAAB)]
 - [x] Scheduled game selected: Up Next card, suggestion card, Common Questions. (screens/LiveScreen.tsx:1669) [Today: Up Next hero with its button, rows, suggestion, Common Questions]
-- [x] Finished game selected: suggestion card, recap, scoring plays (NFL, NHL, MLB), replay list (cricket), Common Questions. (screens/LiveScreen.tsx:1462) [Today: hero with the recap line; the Game view holds the recap, scoring plays and replay]
+- [x] Finished game selected: suggestion card, recap, scoring plays (NFL, NHL, MLB), replay list (cricket), Common Questions. (screens/LiveScreen.tsx:1462) [Today: hero with the recap line; the Game view holds the recap, then the suggestion card, then Game flow, scoring plays and replay]
 - [x] No games: empty state with finder button, suggestion card for another sport, Academy button, ask card, Common Questions open. (screens/LiveScreen.tsx:1425)
 - [x] Loading an explanation or a recap: grey skeleton card. (screens/LiveScreen.tsx:1499)
 - [x] Free limit reached: the two limit cards described above. (screens/LiveScreen.tsx:1503)
