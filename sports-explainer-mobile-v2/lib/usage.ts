@@ -20,7 +20,7 @@ export const FIXED_FEATURES = [
   'academy.faq', 'academy.ask', 'academy.did-you-know-next', 'streak.kept',
   'cc.strategy-tip-next',
   'live.vision', 'live.recap', 'live.share', 'live.ask', 'live.chip', 'live.faq',
-  'live.watch-next', 'live.favorite-team', 'live.next-game-finder', 'live.glossary-term',
+  'live.watch-next', 'live.favorite-team', 'live.next-game-finder', 'live.glossary-term', 'live.scoring-plays',
   'alerts.star-game', 'alerts.follow-team',
   'settings.reminders-on', 'settings.rate', 'settings.share-app', 'settings.feedback-email',
   'settings.restore',
