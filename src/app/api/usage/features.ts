@@ -37,6 +37,7 @@ const FIXED = [
   'settings.reminders-on', 'settings.rate', 'settings.share-app', 'settings.feedback-email',
   'settings.restore',
   'paywall.shown', 'onboarding.complete',
+  'update.shown', 'update.tap', 'settings.update',
 ];
 
 export const FEATURES: readonly string[] = [
