@@ -78,6 +78,10 @@ const TAP_MAX_MS = 290;
 // Horizontal grids need a fixed row height. 70 is the strip's own height (tabsContainer): a chip
 // in the plain horizontal ScrollView is stretched to that height, so this keeps it the same size.
 const ROW_HEIGHT = 70;
+// A lifted chip is 1.08x, about 3px taller on each side, and carries a soft shadow. The ScrollView
+// clips at its own edge, so it is made LIFT_ROOM taller top and bottom (negative margin outside,
+// padding inside): nothing moves at rest, and the lifted chip is no longer cut flat.
+const LIFT_ROOM = 8;
 
 function SortableSportStrip({
   items, selectedKey, onSelect, marginBottom = 4, onReorder,
@@ -99,6 +103,7 @@ function SortableSportStrip({
         ref={scrollRef}
         horizontal
         showsHorizontalScrollIndicator={false}
+        style={styles.sortableScroll}
         contentContainerStyle={styles.sortableTabsContent}>
         <Sortable.Grid
           rows={1}
@@ -185,6 +190,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   sportLabel: { color: t.textSecondary, fontSize: 11, fontWeight: '700', marginTop: 2 },
   sportLabelActive: { color: t.accentText },
   // Sortable mode only: the grid owns the 8px gap (columnGap) and each cell is ROW_HEIGHT tall.
-  sortableTabsContent: { paddingHorizontal: 16 },
+  sortableScroll: { marginVertical: -LIFT_ROOM },
+  sortableTabsContent: { paddingHorizontal: 16, paddingVertical: LIFT_ROOM },
   sortableTab: { height: ROW_HEIGHT },
 });

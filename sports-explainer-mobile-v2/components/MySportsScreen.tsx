@@ -94,7 +94,11 @@ export default function MySportsScreen({ navigation }: Props) {
 
         <Text style={styles.hint}>{S.mySportsHint}</Text>
 
-        <Reanimated.ScrollView ref={scrollRef} showsVerticalScrollIndicator={false}>
+        <Reanimated.ScrollView
+          ref={scrollRef}
+          showsVerticalScrollIndicator={false}
+          style={styles.list}
+          contentContainerStyle={styles.listContent}>
           <Sortable.Grid
             columns={1}
             rowGap={8}
@@ -190,6 +194,11 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   backText: { color: t.textPrimary, fontSize: 24, lineHeight: 26, marginTop: -2 },
   title: { color: t.textPrimary, fontSize: 22, fontWeight: '900' },
   // marginBottom 8 moved to the grid's rowGap (RND-66).
+  // A lifted row is 1.08x (about 15px wider each side, 3px taller). The list clips at its own edge,
+  // so it reaches out into the screen's side padding and gives the same room back inside: nothing
+  // moves at rest, and the lifted row keeps its border and round corners.
+  list: { marginHorizontal: -24, marginTop: -8 },
+  listContent: { paddingHorizontal: 24, paddingTop: 8 },
   row: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 12, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, gap: 10 },
   rowMain: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
   hint: { color: t.textMuted, fontSize: 13, fontWeight: '600', textAlign: 'center', marginTop: -14, marginBottom: 14 },
