@@ -199,7 +199,9 @@ export default function PlayActionFreezeGame(_props: AcademyGameProps) {
       const d = clamp01(fe / DROP_MS);
       return {
         qb: QB.end, rb: RB_BLOCK, slot: SLOT.end,
-        rec: recAt(r => (r.id === o.id ? r.receiver.catch : L(r.receiver.freeze, r.receiver.catch, 0.6))),
+        // The two receivers NOT thrown to barely drift on (0.2 of their route). At 0.6 the tight end
+        // stopped on top of the Will linebacker and the go route on top of the cornerback.
+        rec: recAt(r => (r.id === o.id ? r.receiver.catch : L(r.receiver.freeze, r.receiver.catch, 0.2))),
         def: defEnd,
         ball: dropped ? { x: target.x + 16 * d, y: target.y + 30 * d + 8 * Math.sin(d * Math.PI) } : target,
         ballAng: dropped ? d * 220 : 0, ballOp: dropped ? 1 - 0.55 * d : 1,
@@ -264,7 +266,7 @@ export default function PlayActionFreezeGame(_props: AcademyGameProps) {
       dyn.push(arrow('mikeA', { x: MIKE.start.x - 10, y: MIKE.start.y }, { x: MIKE.freeze.x + 14, y: MIKE.freeze.y - 1 }, STEP));
       dyn.push(arrow('willA', { x: WILL.start.x - 10, y: WILL.start.y }, { x: WILL.freeze.x + 14, y: WILL.freeze.y }, STEP));
       if (depth === 'rookie' || depth === 'beginner') {
-        dyn.push(fieldLabel('stepL', 300, 246, 'fake pulls them forward', '#fff0c2', 10));
+        dyn.push(fieldLabel('stepL', 322, 151, 'fake pulls them forward', '#fff0c2', 10));   // above the arrows; below them it ran under the tight end
       }
     }
   }
@@ -284,7 +286,9 @@ export default function PlayActionFreezeGame(_props: AcademyGameProps) {
     const isPun = answered && chosen?.punisher != null && PUNISHER_KEY[chosen.punisher] === k;
     const isLb = k === 'mike' || k === 'will';
     dyn.push(<Circle key={`d${k}`} cx={p.x} cy={p.y} r={9} fill={FE.blue} stroke={isPun ? RED : FE.navy} strokeWidth={isPun ? 3.5 : 1.5} />);
-    dyn.push(fieldLabel(`dl${k}`, p.x, p.y + 21, DEFS[k].label, isPun ? '#ffb3ae' : isLb && phase !== 'preSnap' ? '#fff0c2' : FE.defLabel, 10.5));
+    // After the snap the Will's label slides right: the tight end crosses directly under him.
+    const dlx = k === 'will' && phase !== 'preSnap' ? p.x + 14 : p.x;
+    dyn.push(fieldLabel(`dl${k}`, dlx, p.y + 21, DEFS[k].label, isPun ? '#ffb3ae' : isLb && phase !== 'preSnap' ? '#fff0c2' : FE.defLabel, 10.5));
   });
   // offense: slot (not an option), the back, the QB, the three options
   dyn.push(<Circle key="slot" cx={frame.slot.x} cy={frame.slot.y} r={8} fill={FE.orange} stroke={FE.navy} strokeWidth={1.5} opacity={0.75} />);
@@ -299,14 +303,17 @@ export default function PlayActionFreezeGame(_props: AcademyGameProps) {
     if (chosen?.id === o.id && (phase === 'throw' || phase === 'done')) { stroke = o.correct ? GREEN : RED; sw = 3.5; if (o.correct) fill = GREEN; }
     dyn.push(<Circle key={`rc${o.id}`} cx={p.x} cy={p.y} r={11} fill={fill} stroke={stroke} strokeWidth={sw} />);
     const ly = o.id === 'go' ? p.y - 16 : p.y - 17;
-    dyn.push(fieldLabel(`rl${o.id}`, p.x, ly, o.id === 'shallow' ? 'TE' : o.fieldLabel, FE.offLabel, 11));
+    // TE label sits a touch left of his dot (the Will is just to his right), and a touch right once
+    // the ball is thrown to him (the Mike's label is then just to his left).
+    const lxo = o.id !== 'shallow' ? 0 : chosen?.id === 'shallow' && (phase === 'throw' || phase === 'done') ? 4 : -4;
+    dyn.push(fieldLabel(`rl${o.id}`, p.x + lxo, ly, o.id === 'shallow' ? 'TE' : o.fieldLabel, FE.offLabel, 11));
   });
   // wrong pick: the correct window flashes (tap-the-read addendum)
   if (frame.ghost) {
     const { pos, prog } = frame.ghost;
     dyn.push(<Circle key="ghost" cx={pos.x} cy={pos.y} r={14} fill="none" stroke={TEAL} strokeWidth={3} strokeDasharray="3 4" opacity={0.95} />);
     if (prog > 0 && prog < 1) dyn.push(<Circle key="gp" cx={pos.x} cy={pos.y} r={8 + 24 * prog} fill="none" stroke={TEAL} strokeWidth={2.5} opacity={0.9 * (1 - prog)} />);
-    dyn.push(fieldLabel('ghostL', pos.x + 2, pos.y + 30, 'open here', '#bfe9da', 10));
+    dyn.push(fieldLabel('ghostL', pos.x - 12, pos.y + 30, 'open here', '#bfe9da', 10));   // left of the FS label
   }
   dyn.push(lacedBall('ball', frame.ball.x, frame.ball.y, frame.ballAng, frame.ballOp));
   if (frame.fx) {
@@ -324,7 +331,11 @@ export default function PlayActionFreezeGame(_props: AcademyGameProps) {
   if (answered && chosen) {
     const c = chosen.receiver.catch;
     const lx = Math.min(c.x, 600);
-    dyn.push(fieldLabel('ledL', lx, c.y + (chosen.id === 'go' ? -34 : 30), chosen.led, chosen.correct ? '#7be0bf' : '#ffb3ae', 11));
+    // Each result word gets its own clear spot: left of the FS label (dig), under the Will's label
+    // (shallow), above the receiver (go).
+    const ledX = chosen.id === 'dig' ? lx - 14 : lx;
+    const ledDy = chosen.id === 'go' ? -34 : chosen.id === 'shallow' ? 52 : 30;
+    dyn.push(fieldLabel('ledL', ledX, c.y + ledDy, chosen.led, chosen.correct ? '#7be0bf' : '#ffb3ae', 11));
   }
   // tap targets at the freeze: transparent whole-disc hit + a pulsing-style amber ring
   if (phase === 'freeze') {
@@ -350,7 +361,7 @@ export default function PlayActionFreezeGame(_props: AcademyGameProps) {
     <View style={[styles.prompt, landscape && styles.promptLs]}>
       <Text style={[styles.promptTxt, landscape && styles.promptTxtLs]}>
         {phase === 'preSnap'
-          ? <>{SITUATION} <Text style={styles.promptB}>Snap it and watch the linebackers on the run fake.</Text></>
+          ? <>{landscape ? null : <>{SITUATION} </>}<Text style={styles.promptB}>Snap it and watch the linebackers on the run fake.</Text></>
           : phase === 'fake'
             ? <>The run fake. <Text style={styles.promptB}>Watch the two inside linebackers.</Text></>
             : phase === 'freeze'

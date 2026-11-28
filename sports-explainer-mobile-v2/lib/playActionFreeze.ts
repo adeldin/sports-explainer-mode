@@ -38,7 +38,7 @@ export const QB_MESH: Pt = { x: 203, y: 194 };          // where he reaches back
 // The running back: to the mesh for the fake, then he stays in to block (not an option).
 export const RB0: Pt = { x: 168, y: 214 };
 export const RB_MESH: Pt = { x: 204, y: 200 };
-export const RB_BLOCK: Pt = { x: 212, y: 214 };
+export const RB_BLOCK: Pt = { x: 200, y: 216 };   // clear of the line's dots, so he reads as a blocker, not a blob
 export const MESH_FRAC = 0.45;                          // share of the develop film spent reaching the mesh
 
 export const OLINE: Pt[] = [
@@ -53,7 +53,7 @@ export const SLOT: Mover = { start: { x: 230, y: 112 }, freeze: { x: 262, y: 58 
 // Defense: Cover 3. One free safety deep middle, two corners in the deep outside thirds, four underneath.
 export const MIKE: Mover = { start: { x: 313, y: 168 }, freeze: { x: 270, y: 174 }, end: { x: 278, y: 172 } };
 export const WILL: Mover = { start: { x: 313, y: 218 }, freeze: { x: 272, y: 212 }, end: { x: 280, y: 210 } };
-export const FREE_SAFETY: Mover = { start: { x: 470, y: 190 }, freeze: { x: 440, y: 182 }, end: { x: 406, y: 170 } };
+export const FREE_SAFETY: Mover = { start: { x: 470, y: 190 }, freeze: { x: 440, y: 182 }, end: { x: 420, y: 172 } };   // closing on the window but not ON the catch: the throw beat him
 export const LEFT_CORNER: Mover = { start: { x: 290, y: 72 }, freeze: { x: 400, y: 62 }, end: { x: 440, y: 62 } };
 export const RIGHT_CORNER: Mover = { start: { x: 290, y: 306 }, freeze: { x: 420, y: 308 }, end: { x: 470, y: 310 } };
 export const NICKEL: Mover = { start: { x: 298, y: 116 }, freeze: { x: 306, y: 90 }, end: { x: 300, y: 74 } };
@@ -80,9 +80,9 @@ export const OPTIONS: PafOption[] = [
     buttonTitle: 'Shallow cross to the tight end',
     buttonSub: 'about 5 yards, across the middle',
     a11y: 'Tight end, short crossing route',
-    receiver: { start: { x: 220, y: 276 }, freeze: { x: 256, y: 238 }, catch: { x: 292, y: 200 } },
+    receiver: { start: { x: 220, y: 276 }, freeze: { x: 256, y: 238 }, catch: { x: 298, y: 204 } },
     punisher: 'will',
-    punisherEnd: { x: 296, y: 204 },
+    punisherEnd: { x: 288, y: 216 },   // beside the catch, not stacked on it, so both dots stay readable
     led: 'BROKEN UP',
     verdict: {
       title: 'The Will linebacker was waiting',
@@ -97,7 +97,7 @@ export const OPTIONS: PafOption[] = [
     a11y: 'Right receiver, deep route down the sideline',
     receiver: { start: { x: 232, y: 310 }, freeze: { x: 380, y: 314 }, catch: { x: 548, y: 316 } },
     punisher: 'rightCorner',
-    punisherEnd: { x: 556, y: 312 },
+    punisherEnd: { x: 568, y: 302 },   // on top of the route (deeper), beside the receiver
     led: 'BROKEN UP',
     verdict: {
       title: 'The cornerback stayed on top',

@@ -29,6 +29,10 @@ const TEAL = HOOPS.teal, AMBER = HOOPS.amber, RED = HOOPS.red;
 const PLAYER_PACE = 0.2;   // court units per ms
 const BALL_PACE = 0.5;     // court units per ms
 const PRE_ROLL = 650;      // same opening beat as the other NBA pieces
+// First open only: this film is short (about half a second of action), and the screen is still
+// turning sideways for the first second or so, so at 650 the whole swing pass played unseen and
+// people met a frozen picture. Holding longer the first time lets them watch the pass arrive.
+const FIRST_PRE_ROLL = 1500;
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const hand = (p: Pt): Pt => [p[0] + 11, p[1] - 3];
 const dist = (a: Pt, b: Pt) => Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -157,16 +161,16 @@ export default function AttackTheCloseoutGame() {
 
   // ── the film: hold, swing pass top → right wing; the closing defender sprints out of the paint
   // from the middle side, the top defender jumps toward the ball. Freeze at the catch. ──
-  const runFilm = () => {
+  const runFilm = (preRoll = PRE_ROLL) => {
     basePosRef.current = { ...BASE };
     ballBaseRef.current = hand(BASE.g);
     const b = makeBuilder(BASE, hand(BASE.g));
-    const catchAt = b.path('ball', PRE_ROLL, [hand(BASE.you)], 22);
+    const catchAt = b.path('ball', preRoll, [hand(BASE.you)], 22);
     // The closeout leaves early enough to arrive at the freeze spot on the catch, at player pace.
     const xcDur = dist(BASE.xc, FREEZE.xc) / PLAYER_PACE;
     b.path('xc', catchAt - xcDur, [FREEZE.xc]);
-    b.path('xg', PRE_ROLL + 120, [FREEZE.xg]);
-    b.path('xn', PRE_ROLL + 120, [FREEZE.xn]);
+    b.path('xg', preRoll + 120, [FREEZE.xg]);
+    b.path('xn', preRoll + 120, [FREEZE.xn]);
     const events = [{
       at: catchAt + 60, fn: () => {
         basePosRef.current = { ...FREEZE };
@@ -189,7 +193,7 @@ export default function AttackTheCloseoutGame() {
     runFilm();
   };
   // First mount: state already starts at the film's opening frame, so only start the loop.
-  useEffect(() => { runFilm(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { runFilm(FIRST_PRE_ROLL); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── resolve the chosen read ──
   const choose = (opt: CloseoutOpt) => {
@@ -225,10 +229,10 @@ export default function AttackTheCloseoutGame() {
     } else if (opt === 'shoot') {
       say(0, 'Catch and shoot… <b>he is right there</b>…');
       const shotAt = 120;
-      b.path('xc', 0, [[530, 220]]);                         // arrives as the ball goes up
+      b.path('xc', 0, [[526, 222]]);                         // arrives as the ball goes up
       const atRim = b.path('ball', shotAt, [[RIM[0], RIM[1] - 6]], 140);
       finishAt = b.path('ball', atRim, [[374, 368]], 20);    // off the rim
-      end = { xc: [530, 220] };
+      end = { xc: [526, 222] };
       endBall = [374, 368];
       burst = [[530, 212], RED];
       note = [566, 176, 'contested three', '#ffb3ae'];
@@ -238,9 +242,9 @@ export default function AttackTheCloseoutGame() {
       const youEnd: Pt = [520, 228];
       b.path('you', 0, [youEnd]);
       b.path('ball', 0, [hand(youEnd)], undefined, true);
-      b.path('xc', 0, [[504, 236]]);                         // chest to chest in that lane
+      b.path('xc', 0, [[498, 238]]);                         // chest to chest in that lane
       finishAt = b.path('xn', 0, [[452, 250]]);              // the nail defender waiting behind him
-      end = { you: youEnd, xc: [504, 236], xn: [452, 250] };
+      end = { you: youEnd, xc: [498, 238], xn: [452, 250] };
       endBall = hand(youEnd);
       burst = [[510, 232], RED];
       note = [470, 196, 'two defenders, no room', '#ffb3ae'];
@@ -251,13 +255,16 @@ export default function AttackTheCloseoutGame() {
       const reached = b.path('ball', 0, [tip]);
       b.path('xg', 0, [[392, 166]]);                         // he gets a hand to it
       events.push({ at: reached, fn: () => burstsRef.current.push({ pos: tip, color: AMBER, at: reached }) });
-      b.path('ball', reached, [hand(FREEZE.g)]);
+      const back = b.path('ball', reached, [hand(FREEZE.g)]);
       // everyone resets: the closeout arrives under control, help goes home
-      b.path('xc', 0, [[522, 224]]);
-      b.path('xg', reached, [[344, 180]]);
-      b.path('x5', 0, [[276, 396]]);
-      finishAt = b.path('xn', 0, [[300, 248]]) + 100;
-      end = { xc: [522, 224], xg: [344, 180], x5: [276, 396], xn: [300, 248] };
+      const xcHome = b.path('xc', 0, [[522, 224]]);
+      const xgHome = b.path('xg', reached, [[344, 188]]);
+      const x5Home = b.path('x5', 0, [[284, 390]]);
+      const xnHome = b.path('xn', 0, [[300, 248]]);
+      // The verdict waits for the LAST mover, not the shortest one. Timing it off the nail
+      // defender's short step put the verdict card up while the pass was still in the air.
+      finishAt = Math.max(back, xcHome, xgHome, x5Home, xnHome) + 100;
+      end = { xc: [522, 224], xg: [344, 188], x5: [284, 390], xn: [300, 248] };
       endBall = hand(FREEZE.g);
       burst = [[522, 220], RED];
       note = [470, 120, 'everyone is back home', '#ffb3ae'];
@@ -316,7 +323,10 @@ export default function AttackTheCloseoutGame() {
     if (!text) return;
     const p = frame.pos[id];
     const color = id === 'you' ? '#e6d8f2' : DEF_IDS.includes(id) ? '#bcd3ff' : '#fff';
-    dyn.push(<OutlinedLabel key={`l${id}`} x={p[0]} y={p[1] - 16} text={text} color={color} size={10.5} outline={3.5} />);
+    // Labels sit above their dot, except the closing defender's once he is beside YOU: two labels
+    // stacked above two touching dots overprinted each other, so his drops below.
+    const beside = id === 'xc' && dist(p, frame.pos.you) < 48;
+    dyn.push(<OutlinedLabel key={`l${id}`} x={p[0]} y={beside ? p[1] + 24 : p[1] - 16} text={text} color={color} size={10.5} outline={3.5} />);
   });
   if (decor.ghost) dyn.push(<OutlinedLabel key="ghl" x={600} y={340} text="the open side" color="#bfe9da" size={9.5} />);
   if (decor.note) dyn.push(<OutlinedLabel key="note" x={decor.note[0]} y={decor.note[1]} text={decor.note[2]} color={decor.note[3]} size={11} />);
