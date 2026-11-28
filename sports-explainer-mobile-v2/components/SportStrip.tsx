@@ -48,8 +48,6 @@ export default function SportStrip(props: SportStripProps) {
 function PlainSportStrip({
   items, selectedKey, onSelect, marginBottom = 4,
 }: SportStripProps) {
-  const { theme } = useTheme();
-  const styles = useMemo(() => makeStyles(theme), [theme]);
   return (
     <View style={[styles.tabsContainer, { marginBottom }]}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sportTabsContent}>
@@ -100,14 +98,13 @@ function SortableSportStrip({
   items, selectedKey, onSelect, marginBottom = 4, onReorder,
 }: SportStripProps & { onReorder: (keys: string[]) => void }) {
   const { theme } = useTheme();
-  const styles = useMemo(() => makeStyles(theme), [theme]);
   const scrollRef = useAnimatedRef<Reanimated.ScrollView>();
 
   const renderItem = useCallback<SortableGridRenderItem<SportStripItem>>(
     ({ item }) => (
-      <SortableChip item={item} active={item.key === selectedKey} onSelect={onSelect} styles={styles} theme={theme} />
+      <SortableChip item={item} active={item.key === selectedKey} onSelect={onSelect} theme={theme} />
     ),
-    [selectedKey, onSelect, styles, theme],
+    [selectedKey, onSelect, theme],
   );
 
   return (
@@ -143,12 +140,11 @@ function SortableSportStrip({
 }
 
 function SortableChip({
-  item, active, onSelect, styles, theme,
+  item, active, onSelect, theme,
 }: {
   item: SportStripItem;
   active: boolean;
   onSelect: (key: string) => void;
-  styles: ReturnType<typeof makeStyles>;
   theme: Theme;
 }) {
   const { gesture: dragGesture, activationAnimationProgress } = useItemContext();
@@ -192,8 +188,8 @@ function SortableChip({
   );
 }
 
-// The styles take the theme for parity with the rest of the app; colours now live in SportTile/T.
-const makeStyles = (_t: Theme) => StyleSheet.create({
+// Layout only: the colours now live in SportTile and T, which read the theme themselves.
+const styles = StyleSheet.create({
   // marginBottom comes from the prop (Academy 4, Live 10), unchanged.
   tabsContainer: { height: ROW_HEIGHT },
   sportTabsContent: { paddingHorizontal: 16, gap: 8 },

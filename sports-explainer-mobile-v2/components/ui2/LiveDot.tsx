@@ -25,8 +25,8 @@ export default function LiveDot({ size = 8, color, pulse = true, accessibilityLa
   const animate = pulse && !reduceMotion;
 
   useEffect(() => {
-    if (!animate) { cancelAnimation(p); p.value = 0; return; }
-    p.value = withRepeat(withTiming(1, { duration: 1400, easing: Easing.out(Easing.quad) }), -1, false);
+    if (!animate) { cancelAnimation(p); p.set(0); return; }
+    p.set(withRepeat(withTiming(1, { duration: 1400, easing: Easing.out(Easing.quad) }), -1, false));
     return () => cancelAnimation(p);
   }, [animate, p]);
 

@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import {
   Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TouchableOpacity, View,
   useWindowDimensions,
@@ -32,20 +32,22 @@ export default function Sheet({ visible, onClose, title, children, closeLabel = 
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  const [progress] = useState(() => new Animated.Value(0));
   const [mounted, setMounted] = useState(visible);
-  const progress = useRef(new Animated.Value(0)).current;
-  const visibleRef = useRef(visible);
-  visibleRef.current = visible;
+  // Opening mounts at once (a render-time update, not an effect); closing unmounts only after the
+  // slide-down finishes, and never if the sheet was reopened meanwhile.
+  if (visible && !mounted) setMounted(true);
 
   useEffect(() => {
+    let current = true;
     if (visible) {
-      setMounted(true);
       Animated.timing(progress, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-    } else if (mounted) {
+    } else {
       Animated.timing(progress, { toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true })
-        .start(() => { if (!visibleRef.current) setMounted(false); }); // never leave an invisible Modal up
+        .start(() => { if (current) setMounted(false); }); // never leave an invisible Modal up
     }
-  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { current = false; };
+  }, [visible, progress]);
 
   if (!mounted) return null;
 

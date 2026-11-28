@@ -13,16 +13,17 @@ import {
   SpaceGrotesk_600SemiBold,
   SpaceGrotesk_700Bold,
 } from '@expo-google-fonts/space-grotesk';
-import {
-  BigShouldersDisplay_800ExtraBold,
-  BigShouldersDisplay_900Black,
-} from '@expo-google-fonts/big-shoulders-display';
-import {
-  Figtree_400Regular,
-  Figtree_500Medium,
-  Figtree_600SemiBold,
-  Figtree_700Bold,
-} from '@expo-google-fonts/figtree';
+// 2.0 fonts, one file per weight, so the bundle carries only the weights the design uses (the
+// package roots would pull in every weight and italic). Big Shoulders Display 0.2.x has no
+// per-weight folders, so its two files are required directly.
+import { Figtree_400Regular } from '@expo-google-fonts/figtree/400Regular';
+import { Figtree_500Medium } from '@expo-google-fonts/figtree/500Medium';
+import { Figtree_600SemiBold } from '@expo-google-fonts/figtree/600SemiBold';
+import { Figtree_700Bold } from '@expo-google-fonts/figtree/700Bold';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const BigShouldersDisplay_800ExtraBold = require('@expo-google-fonts/big-shoulders-display/BigShouldersDisplay_800ExtraBold.ttf');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const BigShouldersDisplay_900Black = require('@expo-google-fonts/big-shoulders-display/BigShouldersDisplay_900Black.ttf');
 
 import { Sport } from './lib/api';
 import { registerForPushNotificationsAsync, setupNotificationHandler } from './lib/notifications';
