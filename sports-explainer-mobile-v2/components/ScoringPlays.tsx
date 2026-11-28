@@ -10,6 +10,7 @@ import {
   Sport, Level, Language, ScoringPlay, ExplanationResponse,
 } from '../lib/api';
 import { trackFeature } from '../lib/usage';
+import WinChanceTag from './live2/WinChanceTag';
 
 interface Props {
   sport: Sport;
@@ -17,6 +18,9 @@ interface Props {
   level: Level;
   language: Language;
   live: boolean; // live game: the list reloads each time the card is opened
+  // 2.0: the win-chance change for a scoring play, by ESPN play id (lib/gameSummary.ts). Optional;
+  // without it (or for a play not in it) the row looks exactly as before.
+  winChances?: ReadonlyMap<string, { teamAbbr: string; gain: number }>;
 }
 
 const EMOJI: Partial<Record<Sport, string>> = { nfl: '🏈', nhl: '🏒', mlb: '⚾' };
@@ -26,7 +30,7 @@ const EMOJI: Partial<Record<Sport, string>> = { nfl: '🏈', nhl: '🏒', mlb: '
 // same. Remounted (key on sport/game/language/level) when those change, like PastPlays.
 // The list is fetched once on mount so the closed header can show the count; if it cannot be
 // loaded at all the card hides itself. Translation and explanations only happen on open/tap.
-export default function ScoringPlays({ sport, gameId, level, language, live }: Props) {
+export default function ScoringPlays({ sport, gameId, level, language, live, winChances }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const S = UI_STRINGS[language];
@@ -164,6 +168,9 @@ export default function ScoringPlays({ sport, gameId, level, language, live }: P
                         {!!p.scoreLine && <Text style={styles.score}>{p.scoreLine}</Text>}
                       </View>
                     </View>
+                    {winChances?.has(p.id) && (
+                      <WinChanceTag teamAbbr={winChances.get(p.id)!.teamAbbr} change={winChances.get(p.id)!.gain} language={language} />
+                    )}
                     <Text style={styles.rowChevron}>{isOpen ? '−' : '+'}</Text>
                   </TouchableOpacity>
 

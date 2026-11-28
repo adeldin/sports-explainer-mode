@@ -631,3 +631,70 @@ export function parseScoringChances(sport: Sport, data: any, series: WinChanceSe
   }
   return out.length ? out : null;
 }
+
+// ---------- 2.0 Game view helpers (phase 2b) ----------
+
+/** The fields of a scoreboard game (lib/scoreboard.ts `Game`) the poster adapter reads. Kept as a
+ *  structural type so this file does not import the scoreboard module. */
+export interface BoardGameLike {
+  homeTeam: string;
+  awayTeam: string;
+  homeTeamFull?: string;
+  awayTeamFull?: string;
+  homeScore: string;
+  awayScore: string;
+  homeRecord?: string;
+  awayRecord?: string;
+  status: string;
+  state?: string;
+  venue?: string;
+}
+
+function boardScore(v: string): number | null {
+  const s = (v ?? '').trim();
+  if (!/^\d+$/.test(s)) return null;
+  return Number(s);
+}
+
+/** A poster header built from the game the Live screen already has, for a sport with no summary
+ *  data (or before the summary has loaded). No score by period: `periodLabels` is empty, so the
+ *  poster leaves its table out. Pure. */
+export function headerFromGame(g: BoardGameLike): ScoreHeader {
+  const state: GameState = g.state === 'in' || g.state === 'post' ? g.state : 'pre';
+  const completed = state === 'post';
+  const away = boardScore(g.awayScore), home = boardScore(g.homeScore);
+  const team = (side: Side): SummaryTeam => {
+    const isHome = side === 'home';
+    const score = isHome ? home : away;
+    const other = isHome ? away : home;
+    return {
+      side,
+      id: '',
+      abbr: isHome ? g.homeTeam : g.awayTeam,
+      name: (isHome ? g.homeTeamFull : g.awayTeamFull) || (isHome ? g.homeTeam : g.awayTeam),
+      shortName: '',
+      color: null,
+      altColor: null,
+      score: state === 'pre' ? null : score,
+      periods: [],
+      record: (isHome ? g.homeRecord : g.awayRecord) || null,
+      winner: completed && score !== null && other !== null && score > other,
+    };
+  };
+  return {
+    state, completed, statusDetail: g.status || '', period: null, clock: null,
+    periodLabels: [], away: team('away'), home: team('home'), venue: g.venue || null, attendance: null,
+  };
+}
+
+/** A short name for a turning point chip, from the play's own text: the words before the first
+ *  bracket, comma or full stop, cut at a word boundary to about `max` characters. Pure. */
+export function shortPlayLabel(text: string, max = 28): string | null {
+  const t = (text || '').replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  const head = t.split(/[(,.;]/)[0].trim() || t;
+  if (head.length <= max) return head;
+  const cut = head.slice(0, max + 1);
+  const sp = cut.lastIndexOf(' ');
+  return `${(sp > 8 ? cut.slice(0, sp) : head.slice(0, max)).trim()}…`;
+}

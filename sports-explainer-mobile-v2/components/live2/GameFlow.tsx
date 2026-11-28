@@ -38,6 +38,8 @@ export interface GameFlowProps {
   /** Regulation periods and whether overtime has a clock (NFL yes, college no). */
   regulationPeriods?: number;
   timedOvertime?: boolean;
+  /** Called whenever the user moves the cursor (drag, tap, turning point chip, screen reader step). */
+  onScrub?: () => void;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -49,7 +51,7 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 export default function GameFlow({
   series, away, home, language, maxSeconds, initialSeconds, momentText, turnLabel,
-  regulationPeriods = 4, timedOvertime = true, style,
+  regulationPeriods = 4, timedOvertime = true, onScrub, style,
 }: GameFlowProps) {
   const { theme } = useTheme();
   const S = UI_STRINGS[language];
@@ -105,6 +107,7 @@ export default function GameFlow({
     const i = nearest(Math.max(0, Math.min(maxSeconds ?? end, t)));
     if (i !== idx) setCur(i);
     if (turn) setTurn(null);
+    onScrub?.();
   };
   const pan = Gesture.Pan()
     .runOnJS(true)
@@ -160,7 +163,7 @@ export default function GameFlow({
   const onA11y = (e: AccessibilityActionEvent) => {
     const name = e.nativeEvent.actionName;
     const next = name === 'increment' ? stops.find(i => i > idx) : name === 'decrement' ? [...stops].reverse().find(i => i < idx) : undefined;
-    if (next !== undefined) { setCur(next); setTurn(null); }
+    if (next !== undefined) { setCur(next); setTurn(null); onScrub?.(); }
   };
 
   const tx = xs(p.seconds), ty = ys(p.homePct);
@@ -255,6 +258,7 @@ export default function GameFlow({
                   const i = points.findIndex(q => q.playId === s.playId);
                   if (i >= 0) setCur(i);
                   setTurn(s.playId);
+                  onScrub?.();
                 }}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}

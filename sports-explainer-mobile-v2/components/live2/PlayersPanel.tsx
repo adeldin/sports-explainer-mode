@@ -21,6 +21,8 @@ export interface PlayersPanelProps {
   language: Language;
   /** A line above the list ("These are the live lines so far"). */
   note?: string;
+  /** Called when a stat chip is decoded (opened, not closed). */
+  onDecode?: () => void;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -28,7 +30,7 @@ const ROLE: Record<LeaderCategory, keyof UIStrings> = {
   passing: 'ldPassing', rushing: 'ldRushing', receiving: 'ldReceiving',
 };
 
-export default function PlayersPanel({ leaders, away, home, sport, language, note, style }: PlayersPanelProps) {
+export default function PlayersPanel({ leaders, away, home, sport, language, note, onDecode, style }: PlayersPanelProps) {
   const { theme } = useTheme();
   const S = UI_STRINGS[language];
   // Open chip per player block: key `${athleteId}|${category}` -> stat label.
@@ -64,7 +66,7 @@ export default function PlayersPanel({ leaders, away, home, sport, language, not
                     key={s.label}
                     activeOpacity={0.75}
                     disabled={!can}
-                    onPress={() => { Haptics.selectionAsync(); setOpen(o => ({ ...o, [key]: on ? undefined : s.label })); }}
+                    onPress={() => { Haptics.selectionAsync(); setOpen(o => ({ ...o, [key]: on ? undefined : s.label })); if (!on) onDecode?.(); }}
                     accessibilityRole="button"
                     accessibilityState={{ selected: on, disabled: !can }}
                     accessibilityLabel={S.plChipA11y.replace('{label}', s.label).replace('{value}', s.value)}

@@ -25,6 +25,8 @@ export interface NumbersPanelProps {
   onAsk?: (question: string) => void;
   /** A line above the legend ("These are the live numbers so far"). */
   note?: string;
+  /** Called when a row's definition is opened (not when it is closed). */
+  onNoteOpen?: (key: TeamStatKey) => void;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -44,7 +46,7 @@ export function statLabel(S: UIStrings, row: TeamStatRow): string {
   return (S[LABEL[row.key]] as string) || row.label;
 }
 
-export default function NumbersPanel({ stats, away, home, sport, language, onAsk, note, style }: NumbersPanelProps) {
+export default function NumbersPanel({ stats, away, home, sport, language, onAsk, note, onNoteOpen, style }: NumbersPanelProps) {
   const { theme } = useTheme();
   const S = UI_STRINGS[language];
   const [open, setOpen] = useState<TeamStatKey | null>(null);
@@ -78,7 +80,7 @@ export default function NumbersPanel({ stats, away, home, sport, language, onAsk
           <View key={row.key} style={{ borderTopWidth: i ? 1 : 0, borderTopColor: theme.border }}>
             <TouchableOpacity
               activeOpacity={0.7}
-              onPress={() => { Haptics.selectionAsync(); setOpen(isOpen ? null : row.key); }}
+              onPress={() => { Haptics.selectionAsync(); setOpen(isOpen ? null : row.key); if (!isOpen && definition) onNoteOpen?.(row.key); }}
               accessibilityRole="button"
               accessibilityState={{ expanded: isOpen }}
               accessibilityLabel={S.nbRowA11y.replace('{stat}', label).replace('{away}', away.abbr).replace('{av}', row.away).replace('{home}', home.abbr).replace('{hv}', row.home)}

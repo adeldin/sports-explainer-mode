@@ -27,6 +27,7 @@ export const FIXED_FEATURES = [
   'sports.reorder.live', 'sports.reorder.settings',
   'paywall.shown', 'onboarding.complete',
   'update.shown', 'update.tap', 'settings.update',
+  'game.open', 'game.flow.scrub', 'game.numbers.note', 'game.numbers.ask', 'game.players.decode',
 ] as const;
 
 export type FeatureName =
