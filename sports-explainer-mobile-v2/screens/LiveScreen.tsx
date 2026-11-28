@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, ScrollView, StatusBar, RefreshControl, Animated, Alert, Image, TextInput, KeyboardAvoidingView, Keyboard, Platform, BackHandler,
 } from 'react-native';
-import { useIsFocused, useNavigation } from '@react-navigation/native';
+import { useIsFocused, useNavigation, type ParamListBase } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -108,14 +108,15 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
   // when a game is selected and again on the existing 60s refresh tick while it is live.
   const [summary, setSummary] = useState<GameSummary | null>(null);
   const summaryReqRef = useRef(0);
-  const gameViewIdRef = useRef<string | null>(null);   // the game the Game view was opened on
+  const summaryRefreshRef = useRef<() => void>(() => {}); // the live re-read, called by the 60s tick
+  const [gameViewId, setGameViewId] = useState<string | null>(null); // the game the Game view was opened on
   const flowTrackedRef = useRef<Set<string>>(new Set()); // game.flow.scrub: once per game per session
   const scrollRef = useRef<ScrollView>(null);
   const contentRef = useRef<View>(null);
   const askSectionRef = useRef<View>(null);
   const todayScrollY = useRef(0);
   const isFocused = useIsFocused();
-  const tabNav = useNavigation<BottomTabNavigationProp<any>>();
+  const tabNav = useNavigation<BottomTabNavigationProp<ParamListBase>>();
 
   // --- State (Live-local) ---
   const [sport, setSport] = useState<Sport>(initialSport);
@@ -1094,8 +1095,8 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
   // object above (headerFromGame), so nothing is fetched for them.
   const summarySupported = GAME_SUMMARY_SPORTS.has(selectedSport);
   useEffect(() => {
+    // No clearing here: `gs` below only ever uses a summary whose eventId is this game's.
     const req = ++summaryReqRef.current;
-    setSummary(null);
     if (!selectedGameId || !summarySupported) return;
     fetchGameSummary(selectedSport, selectedGameId).then(s => {
       if (req === summaryReqRef.current) setSummary(s);
@@ -1104,14 +1105,15 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
   // The re-read on the screen's existing 60s tick (and pull to refresh), only while the game is
   // live. Held in a ref so the interval above always calls the current game's version. A failed
   // re-read keeps the last good summary on screen.
-  const summaryRefreshRef = useRef<() => void>(() => {});
-  summaryRefreshRef.current = () => {
-    if (!selectedGameId || !summarySupported || !isLive) return;
-    const req = summaryReqRef.current;
-    fetchGameSummary(selectedSport, selectedGameId).then(s => {
-      if (s && req === summaryReqRef.current) setSummary(s);
-    });
-  };
+  useEffect(() => {
+    summaryRefreshRef.current = () => {
+      if (!selectedGameId || !summarySupported || !isLive) return;
+      const req = summaryReqRef.current;
+      fetchGameSummary(selectedSport, selectedGameId).then(s => {
+        if (s && req === summaryReqRef.current) setSummary(s);
+      });
+    };
+  }, [selectedGameId, selectedSport, summarySupported, isLive]);
   // Only a summary for THIS game is ever used.
   const gs = summary && summary.eventId === selectedGameId ? summary : null;
 
@@ -1119,7 +1121,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
   const openGame = () => {
     if (!selectedGameId) return;
     trackFeature('game.open');
-    gameViewIdRef.current = selectedGameId;
+    setGameViewId(selectedGameId);
     setView('game');
     requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: 0, animated: false }));
   };
@@ -1128,21 +1130,24 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
     const y = todayScrollY.current;
     requestAnimationFrame(() => scrollRef.current?.scrollTo({ y, animated: false }));
   };
+  // A different game becoming selected (a day tap, a filter, a suggestion card) always lands on
+  // Today, where the new game is the hero; the segments start again on Story. Done during render
+  // (React's "adjust state when a value changes" pattern) so no frame shows the wrong game.
+  const [prevSelectedId, setPrevSelectedId] = useState(selectedGameId);
+  if (prevSelectedId !== selectedGameId) {
+    setPrevSelectedId(selectedGameId);
+    setGameSeg('story');
+    if (view === 'game' && selectedGameId !== gameViewId) setView('today');
+  }
   const inGame = view === 'game' && !!selectedGame;
   const inGameRef = useRef(inGame);
-  inGameRef.current = inGame;
-  // A different game becoming selected (a day tap, a filter, a suggestion card) always lands on
-  // Today, where the new game is the hero.
-  useEffect(() => {
-    if (view === 'game' && selectedGameId !== gameViewIdRef.current) setView('today');
-    setGameSeg('story');
-  }, [selectedGameId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { inGameRef.current = inGame; }, [inGame]);
   // Android back from the Game view returns to Today (only while the Live tab is on screen).
   useEffect(() => {
     if (!inGame || !isFocused) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { goToday(); return true; });
     return () => sub.remove();
-  }, [inGame, isFocused]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [inGame, isFocused]);
   // A tap on the already active Live tab returns to Today (the same rule Academy and Coach's
   // Corner use). A tap from another tab only switches tabs, as before.
   useEffect(() => {
@@ -1153,7 +1158,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
       }
     });
     return unsub;
-  }, [tabNav]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tabNav]);
 
   // Numbers: "Ask why it mattered here" sends the question through the SAME path a typed question
   // takes (handleFollowUp with source 'ask'), so level, language, the question limit and where the
