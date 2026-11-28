@@ -14,6 +14,16 @@ import {
   SpaceGrotesk_600SemiBold,
   SpaceGrotesk_700Bold,
 } from '@expo-google-fonts/space-grotesk';
+import {
+  BigShouldersDisplay_800ExtraBold,
+  BigShouldersDisplay_900Black,
+} from '@expo-google-fonts/big-shoulders-display';
+import {
+  Figtree_400Regular,
+  Figtree_500Medium,
+  Figtree_600SemiBold,
+  Figtree_700Bold,
+} from '@expo-google-fonts/figtree';
 
 import { Sport } from './lib/api';
 import { registerForPushNotificationsAsync, setupNotificationHandler } from './lib/notifications';
@@ -53,6 +63,13 @@ export default function App() {
     SpaceGrotesk_700Bold,     // "SportsWise" wordmark (cinematic — applied separately)
     SpaceGrotesk_600SemiBold, // main header
     SpaceGrotesk_500Medium,   // "Watch and ask why." tagline (applied separately)
+    // 2.0 type (docs/DESIGN-2.0.md). Used through components/ui2/T, never set by hand.
+    BigShouldersDisplay_800ExtraBold, // display: titles, section heads, stat values
+    BigShouldersDisplay_900Black,     // display: scores
+    Figtree_400Regular,
+    Figtree_500Medium,
+    Figtree_600SemiBold,
+    Figtree_700Bold,
   });
 
   // Shared persisted state now lives in AppStateProvider. App only reads what the
