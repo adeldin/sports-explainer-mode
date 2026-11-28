@@ -9,6 +9,7 @@ import { useAppState } from '../lib/appState';
 import { RC_CONFIGURED, useEntitlement, presentPaywall } from '../lib/entitlement';
 import { UI_STRINGS } from '../lib/strings';
 import { trackFeature } from '../lib/usage';
+import Constants from 'expo-constants';
 
 const APP_ID = '6781028656'; // SportsWise App Store ID (App Store Connect)
 const FEEDBACK_EMAIL = 'feedback@sportswise.app';
@@ -197,7 +198,9 @@ export default function SettingsScreen({ onOpenMySports }: Props) {
           </TouchableOpacity>
 
           <View style={styles.versionBox}>
-            <Text style={styles.versionText}>SportsWise v1.4</Text>
+            {/* The installed version, read from the build. This line said a fixed "v1.4" from July 2026 on,
+                whatever was installed, and made an up-to-date phone look five months old. */}
+            <Text style={styles.versionText}>SportsWise v{Constants.expoConfig?.version ?? ''}</Text>
             <Text style={styles.versionText}>{S.poweredBy}</Text>
           </View>
         </ScrollView>
