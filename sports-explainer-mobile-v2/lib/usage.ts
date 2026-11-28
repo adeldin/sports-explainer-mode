@@ -25,6 +25,7 @@ export const FIXED_FEATURES = [
   'settings.reminders-on', 'settings.rate', 'settings.share-app', 'settings.feedback-email',
   'settings.restore',
   'paywall.shown', 'onboarding.complete',
+  'update.shown', 'update.tap', 'settings.update',
 ] as const;
 
 export type FeatureName =

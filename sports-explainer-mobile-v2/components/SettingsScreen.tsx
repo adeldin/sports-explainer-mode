@@ -9,8 +9,8 @@ import { useAppState } from '../lib/appState';
 import { RC_CONFIGURED, useEntitlement, presentPaywall } from '../lib/entitlement';
 import { UI_STRINGS } from '../lib/strings';
 import { trackFeature } from '../lib/usage';
+import { APP_STORE_ID, openStorePage, useUpdateStatus } from '../lib/appUpdate';
 
-const APP_ID = '6781028656'; // SportsWise App Store ID (App Store Connect)
 const FEEDBACK_EMAIL = 'feedback@sportswise.app';
 const PRIVACY_URL = 'https://explainer-privacy.sportswise.app';
 const SHARE_MESSAGE =
@@ -45,6 +45,7 @@ export default function SettingsScreen({ onOpenMySports }: Props) {
   } = useAppState();
   const { mode, theme, setMode } = useTheme();
   const { isPro, isTrial, restorePurchases } = useEntitlement();
+  const { latest: newerVersion } = useUpdateStatus();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const S = UI_STRINGS[language];
   const LVL: Record<Level, { label: string; desc: string }> = {
@@ -63,7 +64,7 @@ export default function SettingsScreen({ onOpenMySports }: Props) {
       await StoreReview.requestReview();
       return;
     }
-    Linking.openURL(`itms-apps://apps.apple.com/app/id${APP_ID}?action=write-review`).catch(() => {});
+    Linking.openURL(`itms-apps://apps.apple.com/app/id${APP_STORE_ID}?action=write-review`).catch(() => {});
   };
 
   return (
@@ -74,6 +75,19 @@ export default function SettingsScreen({ onOpenMySports }: Props) {
         </View>
 
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+          {/* "Update available": shown whenever this install is behind the store, with no limits,
+              so someone who closed the Live banner can still find it. */}
+          {newerVersion && (
+            <TouchableOpacity
+              style={[styles.linkRow, { marginBottom: 30 }]}
+              onPress={() => { trackFeature('settings.update'); openStorePage(); }}
+              accessibilityRole="button"
+              accessibilityLabel={`${S.updateRow.replace('{v}', newerVersion)}. ${Platform.OS === 'ios' ? S.updateA11yIos : S.updateA11yAndroid}`}>
+              <Text style={[styles.linkLabel, styles.linkLabelWrap]}>{S.updateRow.replace('{v}', newerVersion)}</Text>
+              <Text style={styles.linkChevron}>›</Text>
+            </TouchableOpacity>
+          )}
+
           {/* SportsWise Pro — Go Pro presents the RevenueCat drop-in paywall; Restore is
               store-required. Shown only when this platform's RevenueCat key exists
               (RC_CONFIGURED): visible purchase UI that does nothing is a store-review
@@ -237,6 +251,8 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   toggleDesc: { color: t.textSecondary, fontSize: 12, marginTop: 2 },
   linkRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, backgroundColor: t.surface, borderRadius: 12, borderWidth: 1, borderColor: t.border },
   linkLabel: { color: t.textPrimary, fontSize: 15, fontWeight: '700' },
+  // Long labels wrap instead of pushing the chevron off the row.
+  linkLabelWrap: { flex: 1, paddingRight: 12 },
   linkChevron: { color: t.textMuted, fontSize: 20, fontWeight: '700' },
   versionBox: { marginTop: 40, alignItems: 'center', gap: 4 },
   versionText: { color: t.textMuted, fontSize: 12 },
