@@ -69,12 +69,14 @@ export default function GlassTabBar({ state, descriptors, navigation, insets }: 
 
   const dark = theme.mode === 'dark';
   const realBlur = Platform.OS === 'ios' || ANDROID_REAL_BLUR;
-  const tint = withAlpha(theme.surface, realBlur ? (dark ? 0.62 : 0.66) : 0.94);
+  // No real blur (Android): a see-through bar lets the text behind it show as a smudge and the bar
+  // melts into cards of the same colour. So it is solid there, one step lighter than a card.
+  const tint = realBlur ? withAlpha(theme.surface, dark ? 0.62 : 0.66) : theme.surfaceAlt;
 
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { bottom: bottomOffset(insets.bottom), left: SPACE.gutter, right: SPACE.gutter }]}>
-      <View style={[styles.shadow, { shadowOpacity: dark ? 0.45 : 0.14 }]}>
-        <View style={[styles.pill, { borderColor: theme.border }]}>
+      <View style={[styles.shadow, { shadowOpacity: dark ? 0.45 : 0.14 }, !realBlur && { backgroundColor: tint, elevation: 10 }]}>
+        <View style={[styles.pill, { borderColor: realBlur ? theme.border : theme.borderStrong }]}>
           <BlurView
             intensity={dark ? 40 : 55}
             tint={dark ? 'dark' : 'light'}
