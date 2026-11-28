@@ -64,6 +64,33 @@
 //    No scoringPlays[]: scoring plays are the plays with scoringPlay true, and they are in the
 //    win-chance list, so each score has a win-chance change.
 //
+// What it carries for soccer (checked 2026-11-28 on Premier League 401879226 Man Utd 0 Brentford 4,
+// LaLiga 401882804 Barcelona 3 Villarreal 2 (an own goal), Serie A 401875008, Bundesliga 401884732,
+// MLS 401933723 (in progress, 90'+4') and 760067 (2025 playoffs, straight to penalties), and the
+// 2026 World Cup final 760517 Spain 1 Argentina 0 after extra time and 760489 Germany 1 Paraguay 1,
+// Paraguay on penalties):
+//  - the same header and gameInfo. status.type.name STATUS_FIRST_HALF / STATUS_SECOND_HALF while
+//    running, with displayClock and shortDetail both the running minute ("35'", "90'+4'");
+//    STATUS_FULL_TIME "FT", STATUS_FINAL_AET "AET", STATUS_FINAL_PEN "FT-Pens" when it is over.
+//    Attendance is 0 where ESPN has none (LaLiga, Serie A, Bundesliga, MLS here).
+//  - linescores: one per half. A match that went past 90 minutes has five: the two halves, the two
+//    halves of extra time, then the shootout. They read 0 0 for extra time even when none was
+//    played (MLS 760067), so extra time is judged from keyEvents in periods 3 and 4. The shootout
+//    score is also competitors[].shootoutScore.
+//  - record[] {type 'total', summary '5-5-2'} is wins, draws, losses, in league play only (empty
+//    in MLS playoffs and at the World Cup). standings[] has the table; not used.
+//  - boxscore.teams[].statistics[] names possessionPct ('59.2'), totalShots, shotsOnTarget,
+//    wonCorners, foulsCommitted, offsides, yellowCards, redCards, saves (plus passing, crossing and
+//    tackling numbers; not used).
+//  - NO boxscore.players. Player numbers are in rosters[].roster[] (starter, subbedIn, position,
+//    stats[] by abbreviation: G, A, OG, SV, GA, ...; SV only for goalkeepers). Goals with their
+//    minute are keyEvents[] with scoringPlay true: type.type 'goal', 'goal---header',
+//    'penalty---scored', 'own-goal'; clock.displayValue "19'", "90'+1'"; participants[0] the
+//    scorer, [1] the assist where there is one; team is the side the goal counts for (so an own
+//    goal names the other side). Shootout kicks are not in keyEvents.
+//  - leaders[] categories totalShots, accuratePasses, defensiveInterventions, saves; not used.
+//  - NO winprobability, NO scoringPlays.
+//
 // Every part returns null when its data is missing, and the screen leaves that part out.
 
 // ESPN's summary JSON has no published types, so it is read as `any` and every field is checked.
@@ -99,6 +126,8 @@ export interface SummaryTeam {
   /** Baseball only: the H and E of the R H E line. Unset for every other sport. */
   hits?: number | null;
   errors?: number | null;
+  /** Soccer only: goals in the penalty shootout. Unset when there was none. */
+  shootout?: number | null;
 }
 
 export interface ScoreHeader {
@@ -130,7 +159,10 @@ export type TeamStatKey =
   | 'shotsOnGoal' | 'powerPlay' | 'faceoffPct' | 'hockeyHits' | 'blockedShots' | 'penaltyMinutes'
   | 'giveaways' | 'takeaways'
   // baseball
-  | 'baseHits' | 'errors' | 'leftOnBase' | 'battingStrikeouts' | 'walks' | 'homeRuns' | 'risp';
+  | 'baseHits' | 'errors' | 'leftOnBase' | 'battingStrikeouts' | 'walks' | 'homeRuns' | 'risp'
+  // soccer
+  | 'possessionPct' | 'totalShots' | 'shotsOnTarget' | 'corners' | 'fouls' | 'offsides'
+  | 'yellowCards' | 'redCards' | 'saves';
 
 export interface TeamStatRow {
   key: TeamStatKey;
@@ -150,7 +182,9 @@ export type LeaderCategory = 'passing' | 'rushing' | 'receiving' | 'points' | 'r
   // hockey ('points' is shared with basketball)
   | 'goals' | 'goalie'
   // baseball
-  | 'batting' | 'starter' | 'relief';
+  | 'batting' | 'starter' | 'relief'
+  // soccer ('goals' and 'assists' are shared): an own goal's player, a goalkeeper
+  | 'ownGoal' | 'keeper';
 
 export interface PlayerStat {
   /** ESPN's column label: 'C/ATT', 'YDS', 'TD', 'INT', 'CAR', 'TGTS', ... */
@@ -307,6 +341,9 @@ interface SportConfig {
   clockUp?: boolean;
   /** Baseball: no clock. The chart is laid out by half-inning, each half equal width. */
   innings?: boolean;
+  /** Soccer: halves, a running minute, extra time and penalties. Its header and players are read
+   *  by their own parsers (parseSoccerHeader, parseSoccerPlayers). */
+  soccer?: boolean;
   /** No scoringPlays[] list: the scoring plays are the plays flagged scoringPlay (baseball). */
   scoringFromPlays?: boolean;
   /** Fixed length of a timed overtime period. Unset: football's rule (10:00 unless a clock shows
@@ -405,6 +442,19 @@ const BASEBALL_LEADERS: LeaderSpec[] = [
   { category: 'relief', pick: 'relief', box: ['pitching'], labels: PITCH_LABELS },
 ];
 
+// Soccer: the order Anthony set (2026-11-28). Fouls, offsides and cards: fewer is better.
+const SOCCER_STATS: StatSpec[] = [
+  { key: 'possessionPct', kind: 'number' },
+  { key: 'totalShots', kind: 'number' },
+  { key: 'shotsOnTarget', kind: 'number' },
+  { key: 'corners', name: 'wonCorners', kind: 'number' },
+  { key: 'fouls', name: 'foulsCommitted', kind: 'number', lowerIsBetter: true },
+  { key: 'offsides', kind: 'number', lowerIsBetter: true },
+  { key: 'yellowCards', kind: 'number', lowerIsBetter: true },
+  { key: 'redCards', kind: 'number', lowerIsBetter: true },
+  { key: 'saves', kind: 'number' },
+];
+
 const FOOTBALL_BASE = {
   regulationPeriods: 4, periodSeconds: 900, periodPrefix: 'Q', scoreDots: true, cleanPlayText: false,
   teamStats: FOOTBALL_STATS, leaders: FOOTBALL_LEADERS,
@@ -412,6 +462,12 @@ const FOOTBALL_BASE = {
 const BASKETBALL_BASE = {
   timedOvertime: true, overtimeSeconds: 300, untimedOvertimeSeconds: 0, scoreDots: false, cleanPlayText: true,
   teamStats: BASKETBALL_STATS, leaders: BASKETBALL_LEADERS,
+} as const;
+
+const SOCCER_BASE = {
+  regulationPeriods: 2, periodSeconds: 2700, periodPrefix: '', timedOvertime: true, overtimeSeconds: 900,
+  untimedOvertimeSeconds: 0, scoreDots: true, cleanPlayText: true, soccer: true,
+  teamStats: SOCCER_STATS, leaders: [] as LeaderSpec[],
 } as const;
 
 /** Baseball has no clock: on the win-chance chart every half-inning gets this many "seconds" of
@@ -441,6 +497,16 @@ const CONFIG: Partial<Record<Sport, SportConfig>> = {
     timedOvertime: false, untimedOvertimeSeconds: 2 * HALF_INNING_SECONDS, innings: true, scoringFromPlays: true,
     scoreDots: true, cleanPlayText: true, teamStats: BASEBALL_STATS, leaders: BASEBALL_LEADERS,
   },
+  // Soccer: every league key the app reads from ESPN's site API (the leagues in lib/scoreboard.ts
+  // SPORT_CONFIG). 'soccer' is MLS. The World Cup is parked until 2030 but its key stays valid.
+  // Two 45-minute halves, two 15-minute halves of extra time. ESPN sends no win-chance series
+  // for soccer, so the chart settings only matter if it ever does.
+  soccer: { ...SOCCER_BASE, path: 'soccer/usa.1' },
+  epl: { ...SOCCER_BASE, path: 'soccer/eng.1' },
+  laliga: { ...SOCCER_BASE, path: 'soccer/esp.1' },
+  seriea: { ...SOCCER_BASE, path: 'soccer/ita.1' },
+  bundesliga: { ...SOCCER_BASE, path: 'soccer/ger.1' },
+  worldcup: { ...SOCCER_BASE, path: 'soccer/fifa.world' },
 };
 
 /** What the Game flow chart and clock labels need to know about a sport. null when unsupported. */
@@ -452,12 +518,14 @@ export interface FlowConfig {
   cleanPlayText: boolean;
   /** Baseball: moments are half-innings ("Top 7th"), not a period and a clock. */
   innings: boolean;
+  /** Soccer: the poster reads a running minute, HT, FT, AET or FT (pens). */
+  soccer: boolean;
 }
 export function flowConfig(sport: Sport): FlowConfig | null {
   const c = CONFIG[sport];
   return c ? {
     regulationPeriods: c.regulationPeriods, periodSeconds: c.periodSeconds, periodPrefix: c.periodPrefix,
-    timedOvertime: c.timedOvertime, cleanPlayText: c.cleanPlayText, innings: !!c.innings,
+    timedOvertime: c.timedOvertime, cleanPlayText: c.cleanPlayText, innings: !!c.innings, soccer: !!c.soccer,
   } : null;
 }
 
@@ -593,6 +661,7 @@ export function parseHeader(sport: Sport, data: any): ScoreHeader | null {
   const state: GameState = type.state === 'in' || type.state === 'post' ? type.state : 'pre';
   const away = team(s.away, 'away');
   const home = team(s.home, 'home');
+  if (cfg.soccer) soccerPeriods(data, state, type, num(st.period), [[away, s.away], [home, s.home]]);
   if (cfg.innings) {
     // The R H E line. A scheduled game has none.
     for (const [t, c] of [[away, s.away], [home, s.home]] as const) {
@@ -600,7 +669,8 @@ export function parseHeader(sport: Sport, data: any): ScoreHeader | null {
       t.errors = state === 'pre' ? null : num(c?.errors);
     }
   }
-  const cols = Math.max(away.periods.length, home.periods.length, state === 'pre' ? 0 : cfg.regulationPeriods);
+  const cols = cfg.soccer ? away.periods.length
+    : Math.max(away.periods.length, home.periods.length, state === 'pre' ? 0 : cfg.regulationPeriods);
   const pad = (p: (number | null)[]) => Array.from({ length: cols }, (_, i) => p[i] ?? null);
   away.periods = pad(away.periods);
   home.periods = pad(home.periods);
@@ -613,12 +683,45 @@ export function parseHeader(sport: Sport, data: any): ScoreHeader | null {
     statusName: typeof type.name === 'string' ? type.name : '',
     period: num(st.period),
     clock: typeof st.displayClock === 'string' ? st.displayClock : null,
-    periodLabels: headerPeriodLabels(sport, cfg, cols, statusDetail),
+    periodLabels: cfg.soccer ? soccerPeriodLabels(cols) : headerPeriodLabels(sport, cfg, cols, statusDetail),
     away,
     home,
     venue: typeof gi?.venue?.fullName === 'string' ? gi.venue.fullName : null,
     attendance: num(gi?.attendance),
   };
+}
+
+/** Soccer's score table: first half, second half, then one extra-time column when extra time was
+ *  played (its two halves added together), so the columns add up to the score. The shootout is not
+ *  a column: it goes on team.shootout. Extra time counts as played when ESPN logged anything in
+ *  periods 3 or 4, the status says after extra time, or the live period is 3 or 4 (ESPN's five
+ *  linescores read 0 0 for extra time even when the match went straight to penalties). No
+ *  linescores (before kick-off): no table. Mutates the two teams. */
+function soccerPeriods(data: any, state: GameState, type: any, period: number | null, pairs: [SummaryTeam, any][]): void {
+  const lines = pairs.map(([, c]) => (Array.isArray(c?.linescores) ? c.linescores : []).map((l: any) => num(l?.displayValue ?? l?.value)));
+  const longest = Math.max(...lines.map(l => l.length));
+  const events: any[] = Array.isArray(data?.keyEvents) ? data.keyEvents : [];
+  const extra = (lines.some(l => (l[2] ?? 0) + (l[3] ?? 0) > 0))
+    || events.some(e => { const p = num(e?.period?.number); return p === 3 || p === 4; })
+    || type?.name === 'STATUS_FINAL_AET' || /\bAET\b/i.test(String(type?.shortDetail ?? ''))
+    || (state === 'in' && period !== null && (period === 3 || period === 4));
+  pairs.forEach(([t, c], i) => {
+    const l = lines[i];
+    if (state === 'pre' || longest === 0) { t.periods = []; return; }
+    const p: (number | null)[] = [l[0] ?? null, l[1] ?? null];
+    if (extra) p.push(l[2] == null && l[3] == null ? null : (l[2] ?? 0) + (l[3] ?? 0));
+    t.periods = p;
+    const so = num(c?.shootoutScore) ?? (l.length >= 5 ? l[4] : null);
+    const shootoutStatus = type?.name === 'STATUS_FINAL_PEN' || /pen/i.test(String(type?.shortDetail ?? '')) || (state === 'in' && period === 5);
+    if (so !== null && shootoutStatus) t.shootout = so;
+  });
+  // Only a shootout both sides have numbers for.
+  if (pairs.some(([t]) => t.shootout === undefined)) pairs.forEach(([t]) => { delete t.shootout; });
+}
+
+/** '1' '2' then 'ET'. */
+function soccerPeriodLabels(count: number): string[] {
+  return ['1', '2', 'ET'].slice(0, Math.max(0, Math.min(3, count)));
 }
 
 // ---------- team stats ----------
@@ -718,6 +821,7 @@ export function parseLeaders(sport: Sport, data: any): PlayerLeader[] | null {
   const cfg = CONFIG[sport];
   const s = sides(data);
   if (!cfg || !s) return null;
+  if (cfg.soccer) return parseSoccerPlayers(data, s);
   const leadersList: any[] = Array.isArray(data?.leaders) ? data.leaders : [];
   if (!leadersList.length && !cfg.leaders.some(l => l.pick && l.pick !== 'leaders')) return null;
   const sideOf = (teamId: string, abbr: string): Side | null => {
@@ -814,6 +918,115 @@ export function parseLeaders(sport: Sport, data: any): PlayerLeader[] | null {
           stats,
         });
       }
+    }
+  }
+  return out.length ? out : null;
+}
+
+/** Soccer's Players: each goal scorer with the minute of each goal (G, MIN, and A when the
+ *  scorer also set one up) and each own goal's player (OG, MIN), in match order of their first
+ *  goal; then each player who only set up goals (A); then each goalkeeper who played (SV saves,
+ *  GA goals against), away then home. Goals come from
+ *  keyEvents (they carry the minute), shootout kicks left out; saves and goals against from the
+ *  rosters. Names, positions and sides from the rosters, falling back to the event. null when
+ *  there is nothing to show (before kick-off). Pure. */
+function parseSoccerPlayers(data: any, s: { home: any; away: any }): PlayerLeader[] | null {
+  const arr = (v: any): any[] => (Array.isArray(v) ? v : []);
+  const sideOfTeam = (id: any): Side | null => {
+    const k = String(id ?? '');
+    if (!k) return null;
+    return String(s.home?.team?.id ?? s.home?.id ?? '') === k ? 'home' : String(s.away?.team?.id ?? s.away?.id ?? '') === k ? 'away' : null;
+  };
+  const roster = new Map<string, { side: Side; p: any; stats: Record<string, string> }>();
+  for (const r of arr(data?.rosters)) {
+    const side: Side | null = r?.homeAway === 'home' || r?.homeAway === 'away' ? r.homeAway : sideOfTeam(r?.team?.id);
+    if (!side) continue;
+    for (const p of arr(r?.roster)) {
+      const id = String(p?.athlete?.id ?? '');
+      if (!id) continue;
+      const stats: Record<string, string> = {};
+      for (const st of arr(p?.stats)) if (typeof st?.abbreviation === 'string' && typeof st?.displayValue === 'string') stats[st.abbreviation] = st.displayValue;
+      roster.set(id, { side, p, stats });
+    }
+  }
+  const other = (x: Side): Side => (x === 'home' ? 'away' : 'home');
+
+  interface Line { id: string; side: Side; category: LeaderCategory; athlete: any; position: string | null; goals: string[]; own: string[]; assists: number }
+  const lines = new Map<string, Line>();
+  const line = (id: string, side: Side, category: LeaderCategory, fallback: any): Line => {
+    const k = `${category === 'ownGoal' ? 'og' : 'pl'}|${id}`;
+    let l = lines.get(k);
+    if (!l) {
+      const r = roster.get(id);
+      const pos = r?.p?.position?.abbreviation;
+      l = { id, side: r?.side ?? side, category, athlete: r?.p?.athlete ?? fallback ?? {}, position: typeof pos === 'string' && pos !== 'SUB' ? pos : null, goals: [], own: [], assists: 0 };
+      lines.set(k, l);
+    }
+    return l;
+  };
+  for (const e of arr(data?.keyEvents)) {
+    const per = num(e?.period?.number);
+    if (e?.scoringPlay !== true || e?.shootout === true || (per !== null && per > 4)) continue;
+    const parts = arr(e?.participants);
+    const scorer = parts[0]?.athlete;
+    const sid = String(scorer?.id ?? '');
+    const forSide = sideOfTeam(e?.team?.id);
+    const minute = typeof e?.clock?.displayValue === 'string' ? e.clock.displayValue.trim() : '';
+    const own = /own/i.test(String(e?.type?.type ?? e?.type?.text ?? ''));
+    if (sid) {
+      if (own) {
+        const l = line(sid, roster.get(sid)?.side ?? (forSide ? other(forSide) : 'home'), 'ownGoal', scorer);
+        l.own.push(minute);
+      } else if (forSide || roster.has(sid)) {
+        const l = line(sid, roster.get(sid)?.side ?? forSide!, 'goals', scorer);
+        l.goals.push(minute);
+      }
+    }
+    const helper = own ? null : parts[1]?.athlete;
+    const hid = String(helper?.id ?? '');
+    if (hid && hid !== sid && (forSide || roster.has(hid))) {
+      const existing = lines.get(`pl|${hid}`);
+      const l = existing ?? line(hid, roster.get(hid)?.side ?? forSide!, 'assists', helper);
+      l.assists++;
+    }
+  }
+
+  const out: PlayerLeader[] = [];
+  const push = (l: { id: string; side: Side; athlete: any; position: string | null }, category: LeaderCategory, stats: PlayerStat[]) => {
+    if (!stats.length) return;
+    const ath = l.athlete || {};
+    out.push({
+      athleteId: l.id,
+      name: ath.displayName || ath.shortName || '',
+      shortName: ath.shortName || ath.displayName || '',
+      position: l.position,
+      side: l.side,
+      teamAbbr: s[l.side]?.team?.abbreviation || '',
+      category,
+      stats,
+    });
+  };
+  const minutes = (m: string[]) => m.filter(Boolean).join(', ');
+  // Scorers and own goals first, in match order; then the players who only set goals up.
+  for (const l of lines.values()) {
+    if (l.category === 'ownGoal') {
+      push(l, 'ownGoal', [{ label: 'OG', value: String(l.own.length) }, ...(minutes(l.own) ? [{ label: 'MIN', value: minutes(l.own) }] : [])]);
+    } else if (l.goals.length) {
+      push(l, 'goals', [{ label: 'G', value: String(l.goals.length) }, ...(minutes(l.goals) ? [{ label: 'MIN', value: minutes(l.goals) }] : []),
+        ...(l.assists ? [{ label: 'A', value: String(l.assists) }] : [])]);
+    }
+  }
+  for (const l of lines.values()) {
+    if (l.category !== 'ownGoal' && !l.goals.length && l.assists) push(l, 'assists', [{ label: 'A', value: String(l.assists) }]);
+  }
+  // Goalkeepers who played: the only players with a saves (SV) number.
+  for (const side of ['away', 'home'] as Side[]) {
+    for (const [id, r] of roster) {
+      if (r.side !== side || r.stats.SV === undefined || !(r.p?.starter === true || r.p?.subbedIn === true)) continue;
+      const stats: PlayerStat[] = [];
+      for (const k of ['SV', 'GA']) if (r.stats[k] !== undefined && r.stats[k] !== '' && r.stats[k] !== '--') stats.push({ label: k, value: r.stats[k] });
+      const pos = r.p?.position?.abbreviation;
+      push({ id, side, athlete: r.p?.athlete, position: typeof pos === 'string' && pos !== 'SUB' ? pos : null }, 'keeper', stats);
     }
   }
   return out.length ? out : null;
@@ -1192,17 +1405,52 @@ export function isNamedBreak(h: Pick<ScoreHeader, 'statusName' | 'statusDetail'>
   return /halftime|\bend of\b|^end\b|^mid\b|intermission|delay|suspend|postpone|shootout/i.test(h.statusDetail || '');
 }
 
+/** Soccer's poster words, translated (lib/strings.ts scFullTime, scHalfTime, scAfterExtra,
+ *  scAfterPens). */
+export interface SoccerWords { ft: string; ht: string; aet: string; pens: string }
+
+/** Soccer's centre label. Over: "FT", "AET" or "FT (pens)" from ESPN's status name, or its words
+ *  when the header came from the scoreboard (no name). Half-time: "HT". Running: ESPN's running
+ *  minute ("67'", "45'+2'"), from displayClock or the status text. Any other live state (a break
+ *  before extra time, the shootout, a delay): ESPN's own status text. Pure. */
+export function soccerCenterLabel(
+  h: Pick<ScoreHeader, 'state' | 'completed' | 'statusName' | 'statusDetail' | 'clock'>,
+  w: SoccerWords,
+  fallback: string,
+): string {
+  const name = h.statusName || '';
+  const detail = (h.statusDetail || '').trim();
+  if (h.state === 'post' || h.completed) {
+    if (name === 'STATUS_FINAL_PEN' || (!name && /pen/i.test(detail))) return w.pens;
+    if (name === 'STATUS_FINAL_AET' || (!name && /\bAET\b|extra time/i.test(detail))) return w.aet;
+    return w.ft;
+  }
+  if (h.state === 'in') {
+    if (name === 'STATUS_HALFTIME' || (!name && /^HT$|half ?time/i.test(detail))) return w.ht;
+    const minute = /^\d{1,3}'(\+\d{1,2}'?)?$/;
+    // A named stop (end of 90 minutes, half-time of extra time, the shootout, a delay) is not a
+    // running minute: ESPN's words instead.
+    const stopped = /END|HALFTIME|SHOOTOUT|DELAY|SUSPEND|ABANDON/.test(name);
+    if (h.clock && minute.test(h.clock.trim()) && !stopped) return h.clock.trim();
+    return detail || fallback;
+  }
+  return fallback;
+}
+
 /** The words in the middle of the poster. Final: the translated "Final", keeping ESPN's marker
  *  for extra time ("Final/OT", "Final/SO", "Final/12"). Live and running: period and clock
  *  ("Q4 7:20"). Live in a named break, or baseball (no clock): ESPN's own status text ("Halftime",
- *  "End of 2nd", "Top 7th"). Otherwise `fallback` (the scoreboard's status line). Pure. */
+ *  "End of 2nd", "Top 7th"). Otherwise `fallback` (the scoreboard's status line). Soccer, with
+ *  `soccer` words passed: soccerCenterLabel. Pure. */
 export function posterCenterLabel(
   h: Pick<ScoreHeader, 'state' | 'completed' | 'statusName' | 'statusDetail' | 'period' | 'clock'> | null,
   flow: FlowConfig | null,
   finalWord: string,
   fallback: string,
+  soccer?: SoccerWords,
 ): string {
   if (!h) return fallback;
+  if (flow?.soccer && soccer) return soccerCenterLabel(h, soccer, fallback);
   if (h.state === 'post' || h.completed) {
     const m = /^final\s*\/\s*(\S.*)$/i.exec((h.statusDetail || '').trim());
     return m ? `${finalWord}/${m[1]}` : finalWord;

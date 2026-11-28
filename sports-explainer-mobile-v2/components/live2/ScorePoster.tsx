@@ -9,8 +9,9 @@ import { T, RADIUS, withAlpha } from '../ui2';
 import { teamColors } from './teamColor';
 
 // The score as a poster: a stadium photo under a dark gradient, team colour bars, the huge score,
-// a centre label ("Final", "Q4 7:20", "Halftime") and the score by period (baseball: by
-// inning, then R H E). Sports without a photo get a plain dark gradient. The poster is dark
+// a centre label ("Final", "Q4 7:20", "Halftime", soccer's "67'" or "FT (pens)") and the score by
+// period (baseball: by inning, then R H E; soccer: by half, then the penalty shootout after the
+// total when there was one). Sports without a photo get a plain dark gradient. The poster is dark
 // in BOTH themes, so its text always uses the dark ("night game") tokens.
 // Reference: the approved demo's .poster, .duel and .linescore (~/Desktop/sportswise-next).
 
@@ -58,17 +59,22 @@ export default function ScorePoster({ header, sport, centerLabel, language, eyeb
   const { away, home } = header;
   const colors = teamColors(away, home, 'dark', { away: D.textSecondary, home: D.textMuted });
   const final = header.completed;
-  const awayLoses = final && away.score !== null && home.score !== null && away.score < home.score;
-  const homeLoses = final && away.score !== null && home.score !== null && home.score < away.score;
+  // A soccer match level after 90 or 120 minutes is decided by the shootout.
+  const so = away.shootout != null && home.shootout != null && away.score === home.score;
+  const a = so ? away.shootout! : away.score, b = so ? home.shootout! : home.score;
+  const awayLoses = final && a !== null && b !== null && a < b;
+  const homeLoses = final && a !== null && b !== null && b < a;
   const top = eyebrow ?? (header.attendance ? S.psAttendance.replace('{n}', header.attendance.toLocaleString()) : '');
   const photo = PHOTOS[sport];
   const cols = header.periodLabels;
   // Baseball ends the table with R H E (runs, hits, errors) instead of one total column.
   const rhe = away.hits !== undefined && home.hits !== undefined;
+  // Soccer adds the shootout after the total (it is not part of the score).
+  const pens = away.shootout != null && home.shootout != null;
   const totals = (t: SummaryTeam) => (rhe
     ? [{ k: 'r', v: t.score }, { k: 'h', v: t.hits ?? null }, { k: 'e', v: t.errors ?? null }]
-    : [{ k: 't', v: t.score }]);
-  const totalHeads = rhe ? [S.psRuns, S.psHits, S.psErrors] : [S.psTotal];
+    : pens ? [{ k: 't', v: t.score }, { k: 'p', v: t.shootout ?? null }] : [{ k: 't', v: t.score }]);
+  const totalHeads = rhe ? [S.psRuns, S.psHits, S.psErrors] : pens ? [S.psTotal, S.psPens] : [S.psTotal];
 
   const body = (
     <>

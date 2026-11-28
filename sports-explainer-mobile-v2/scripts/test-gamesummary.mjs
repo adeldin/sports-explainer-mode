@@ -16,6 +16,18 @@
 //   summary-mlb-401908045-12inn.json   2026 World Series Game 4, Rays 4 Brewers 3 in 12 innings
 //   summary-mlb-401908042.json         2026 World Series Game 1, Rays 2 at Brewers 3 (a save; the
 //                                      home team did not bat in the 9th)
+// Phase 2e, soccer, fetched on 2026-11-28 (trimmed to header, gameInfo, boxscore.teams, rosters
+// and keyEvents):
+//   summary-epl-401879226.json         Premier League, Man Utd 0 Brentford 4 (2026-11-28)
+//   summary-laliga-401882804-og.json   LaLiga, Barcelona 3 Villarreal 2, with an own goal (2026-11-22)
+//   summary-seriea-401875008.json      Serie A, Juventus 4 Venezia 0 (2026-11-22)
+//   summary-bundesliga-401884732.json  Bundesliga, Union Berlin 1 RB Leipzig 5 (2026-11-21)
+//   summary-worldcup-760517-aet.json   2026 World Cup final, Spain 1 Argentina 0 after extra time
+//   summary-worldcup-760489-pens.json  2026 World Cup round of 32, Germany 1 Paraguay 1, Paraguay
+//                                      won 4-3 on penalties after extra time
+//   summary-mls-760067-pens.json       MLS playoffs 2025, Union 2 Fire 2, Union won 4-2 on
+//                                      penalties with no extra time
+//   summary-mls-401933723-live.json    MLS playoffs, Union 1 Revolution 0, IN PROGRESS at 90'+4'
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -158,7 +170,9 @@ console.log('=== 6. A game in progress (cut at Q4 7:20) ===');
 
 console.log('=== 7. Missing pieces ===');
 {
-  check('unsupported sport returns null', parseGameSummary('epl', raw) === null && !GAME_SUMMARY_SPORTS.has('epl') && !GAME_SUMMARY_SPORTS.has('tennis'));
+  // Soccer joined in phase 2e; rugby, tennis, golf and cricket still have no summary.
+  check('unsupported sport returns null', parseGameSummary('rugby', raw) === null && !GAME_SUMMARY_SPORTS.has('rugby') && !GAME_SUMMARY_SPORTS.has('tennis')
+    && !GAME_SUMMARY_SPORTS.has('nationscup') && !GAME_SUMMARY_SPORTS.has('cricket') && !GAME_SUMMARY_SPORTS.has('golf'));
   check('not an object returns null', parseGameSummary('nfl', null) === null);
   const bare = parseGameSummary('nfl', { header: raw.header });
   check('header only: other parts null', !!bare?.header && bare.teamStats === null && bare.leaders === null && bare.winChance === null && bare.scoringChances === null);
@@ -602,6 +616,167 @@ console.log('\n=== 22. Hockey and baseball definitions and labels ===');
     'stPenaltyMinutes', 'stGiveaways', 'stTakeaways', 'stBaseHits', 'stErrors', 'stLeftOnBase', 'stStrikeouts', 'stWalks', 'stHomeRuns', 'stRisp', 'psRuns', 'psHits', 'psErrors', 'inTop', 'inBot'];
   check('every new label is in all ten languages', Object.keys(UI_STRINGS).length === 10 && Object.values(UI_STRINGS).every(S => newKeys.every(k => typeof S[k] === 'string' && S[k].trim())));
   check('no long dashes in the new labels', Object.values(UI_STRINGS).every(S => newKeys.every(k => !/[‒-―]/.test(S[k]))));
+}
+
+console.log('\n=== 23. Soccer: Premier League, Man Utd 0 Brentford 4 (event 401879226) ===');
+const SOC_WORDS = { ft: UI_STRINGS.en.scFullTime, ht: UI_STRINGS.en.scHalfTime, aet: UI_STRINGS.en.scAfterExtra, pens: UI_STRINGS.en.scAfterPens };
+const SOCCER_KEYS = ['soccer', 'epl', 'laliga', 'seriea', 'bundesliga', 'worldcup'];
+const soccerFixtures = [
+  ['epl', 'summary-epl-401879226.json'], ['laliga', 'summary-laliga-401882804-og.json'], ['seriea', 'summary-seriea-401875008.json'],
+  ['bundesliga', 'summary-bundesliga-401884732.json'], ['worldcup', 'summary-worldcup-760517-aet.json'], ['worldcup', 'summary-worldcup-760489-pens.json'],
+  ['soccer', 'summary-mls-760067-pens.json'], ['soccer', 'summary-mls-401933723-live.json'],
+].map(([sp, f]) => [sp, f, parseGameSummary(sp, load(f), f)]);
+const socSum = t => t.periods.reduce((a, b) => a + (b ?? 0), 0);
+{
+  check('every ESPN soccer league key is supported', SOCCER_KEYS.every(k => GAME_SUMMARY_SPORTS.has(k)) && SOCCER_KEYS.every(k => flowConfig(k)?.soccer === true));
+  check('other sports are not soccer', flowConfig('nfl')?.soccer === false && flowConfig('mlb')?.soccer === false);
+  const epl = soccerFixtures[0][2];
+  const h = epl?.header;
+  check('final, BRE away, MAN home', h?.state === 'post' && h?.away.abbr === 'BRE' && h?.home.abbr === 'MAN');
+  check('two halves, no extra-time column', h?.periodLabels.join(' ') === '1 2');
+  check('BRE 2 2 = 4, MAN 0 0 = 0 (the halves add up to the score)', JSON.stringify(h?.away.periods) === '[2,2]' && socSum(h.away) === 4 && h.away.score === 4
+    && JSON.stringify(h?.home.periods) === '[0,0]' && h.home.score === 0);
+  check('records are wins, draws, losses: 5-5-2 and 1-5-6', h?.away.record === '5-5-2' && h?.home.record === '1-5-6');
+  check('venue and attendance', h?.venue === 'Old Trafford' && h?.attendance === 74026);
+  check('no shootout', h?.away.shootout === undefined && h?.home.shootout === undefined);
+  check('poster reads FT', posterCenterLabel(h, flowConfig('epl'), 'Final', 'x', SOC_WORDS) === 'FT');
+
+  const keys = (epl?.teamStats ?? []).map(r => r.key).join(' ');
+  check('nine soccer stats in the set order', keys === 'possessionPct totalShots shotsOnTarget corners fouls offsides yellowCards redCards saves');
+  const t = Object.fromEntries((epl?.teamStats ?? []).map(r => [r.key, r]));
+  check('possession 40.8 and 59.2', t.possessionPct?.away === '40.8' && t.possessionPct?.home === '59.2');
+  check('shots 12 and 25, on target 4 and 8', t.totalShots?.awayValue === 12 && t.totalShots?.homeValue === 25 && t.shotsOnTarget?.awayValue === 4 && t.shotsOnTarget?.homeValue === 8);
+  check('corners 5 and 5 (ESPN wonCorners)', t.corners?.away === '5' && t.corners?.home === '5');
+  check('fouls 17 and 9, fewer is better', t.fouls?.awayValue === 17 && t.fouls?.homeValue === 9 && t.fouls.lowerIsBetter);
+  check('offsides, yellow and red cards: fewer is better', t.offsides?.lowerIsBetter && t.yellowCards?.lowerIsBetter && t.redCards?.lowerIsBetter
+    && t.yellowCards.awayValue === 1 && t.yellowCards.homeValue === 3 && t.redCards.awayValue === 0);
+  check('saves 5 and 0, more is not marked worse', t.saves?.awayValue === 5 && t.saves?.homeValue === 0 && !t.saves.lowerIsBetter);
+
+  const L = epl?.leaders ?? [];
+  const line = (name, cat) => L.find(l => l.name === name && l.category === cat);
+  const chips = l => l?.stats.map(s => `${s.label}=${s.value}`).join(' ');
+  check('Callum Wilson: two goals, 19\' and 32\'', chips(line('Callum Wilson', 'goals')) === "G=2 MIN=19', 32'" && line('Callum Wilson', 'goals')?.side === 'away');
+  check('a stoppage-time goal keeps ESPN\'s minute (90\'+1\')', chips(line('Kevin Schade', 'goals')) === "G=1 MIN=90'+1'");
+  check('Dango Ouattara: three assists, no goal', chips(line('Dango Ouattara', 'assists')) === 'A=3');
+  check('scorers first in match order, then assists, then goalkeepers away then home',
+    L.map(l => l.category).join(' ') === 'goals goals goals assists assists keeper keeper'
+    && L.filter(l => l.category === 'goals').map(l => l.name).join(', ') === 'Callum Wilson, Kristoffer Ajer, Kevin Schade');
+  check('goalkeepers: Kelleher 5 saves 0 against, Lammens 0 saves 4 against', chips(line('Caoimhín Kelleher', 'keeper')) === 'SV=5 GA=0'
+    && chips(line('Senne Lammens', 'keeper')) === 'SV=0 GA=4' && line('Senne Lammens', 'keeper')?.side === 'home');
+  check('a substitute shows no position ("SUB" is not one)', line('Kevin Schade', 'goals')?.position === null && line('Callum Wilson', 'goals')?.position === 'F');
+  check('goals in the Players list match the score', L.filter(l => l.side === 'away' && l.category === 'goals').reduce((a, l) => a + Number(l.stats[0].value), 0) === 4);
+  check('no win-chance series, so no Game flow and no scoring-play tags', epl?.winChance === null && epl?.scoringChances === null);
+}
+
+console.log('\n=== 24. Soccer: own goal, extra time, penalties ===');
+{
+  const og = soccerFixtures[1][2];
+  const ogLine = og?.leaders?.find(l => l.category === 'ownGoal');
+  check('LaLiga own goal: Pau Navarro (Villarreal), OG at 67\'', ogLine?.name === 'Pau Navarro' && ogLine?.side === 'away' && ogLine?.teamAbbr === 'VIL'
+    && ogLine.stats.map(s => `${s.label}=${s.value}`).join(' ') === "OG=1 MIN=67'");
+  check('the own goal is not a Villarreal goal, and has no assist', !og.leaders.some(l => l.name === 'Pau Navarro' && l.category === 'goals')
+    && og.leaders.filter(l => l.side === 'away' && l.category === 'goals').length === 2);
+  check('Barcelona 0 3 = 3 counts the own goal', socSum(og.header.home) === 3 && og.header.home.score === 3);
+  check('red cards 1 and 1', og.teamStats.find(r => r.key === 'redCards')?.away === '1');
+
+  const aet = soccerFixtures[4][2];
+  const ha = aet?.header;
+  check('World Cup final: columns 1 2 ET', ha?.periodLabels.join(' ') === '1 2 ET');
+  check('Spain 0 0 1 = 1, Argentina 0 0 0 = 0', JSON.stringify(ha?.home.periods) === '[0,0,1]' && ha.home.score === 1 && socSum(ha.away) === 0);
+  check('no shootout after extra time', ha?.home.shootout === undefined);
+  check('poster reads AET', posterCenterLabel(ha, flowConfig('worldcup'), 'Final', 'x', SOC_WORDS) === 'AET');
+  check('the winner in the 106th minute, Ferran Torres', aet.leaders.find(l => l.category === 'goals')?.stats.map(s => s.value).join(' ') === "1 106'");
+  check('no records at the World Cup', ha?.away.record === null && ha?.home.record === null);
+
+  const pens = soccerFixtures[5][2];
+  const hp = pens?.header;
+  check('World Cup pens: 1 2 ET, PAR 1 0 0 = 1, GER 0 1 0 = 1', hp?.periodLabels.join(' ') === '1 2 ET' && JSON.stringify(hp?.away.periods) === '[1,0,0]'
+    && JSON.stringify(hp?.home.periods) === '[0,1,0]' && hp.away.score === 1 && hp.home.score === 1);
+  check('the shootout is not a column and not in the score: PAR 4, GER 3', hp?.away.shootout === 4 && hp?.home.shootout === 3);
+  check('Paraguay is the winner', hp?.away.winner === true && hp?.home.winner === false);
+  check('poster reads FT (pens)', posterCenterLabel(hp, flowConfig('worldcup'), 'Final', 'x', SOC_WORDS) === 'FT (pens)');
+  check('shootout kicks are not goals in the Players list', pens.leaders.filter(l => l.category === 'goals').length === 2);
+
+  const mls = soccerFixtures[6][2];
+  const hm = mls?.header;
+  check('MLS straight to penalties: no ET column even though ESPN sends 0 0 for it', hm?.periodLabels.join(' ') === '1 2' && hm?.away.periods.length === 2);
+  check('MLS shootout CHI 2, PHI 4, poster FT (pens)', hm?.away.shootout === 2 && hm?.home.shootout === 4
+    && posterCenterLabel(hm, flowConfig('soccer'), 'Final', 'x', SOC_WORDS) === 'FT (pens)');
+  check('a scorer who also set one up shows A on the goal line', mls.leaders.find(l => l.name === 'Jonathan Bamba')?.stats.map(s => s.label).join(' ') === 'G MIN A');
+
+  // The scoreboard's own status words (a header built without a status name).
+  const board = (state, statusDetail, clock = null) => ({ state, completed: state === 'post', statusName: '', statusDetail, period: null, clock });
+  const f = flowConfig('epl');
+  check('scoreboard words: FT, FT-Pens, AET, HT, a running 67\'', posterCenterLabel(board('post', 'FT'), f, 'Final', 'x', SOC_WORDS) === 'FT'
+    && posterCenterLabel(board('post', 'FT-Pens'), f, 'Final', 'x', SOC_WORDS) === 'FT (pens)'
+    && posterCenterLabel(board('post', 'AET'), f, 'Final', 'x', SOC_WORDS) === 'AET'
+    && posterCenterLabel(board('in', 'HT'), f, 'Final', 'x', SOC_WORDS) === 'HT'
+    && posterCenterLabel(board('in', "67'"), f, 'Final', 'x', SOC_WORDS) === "67'");
+  check('without soccer words the old label is kept (football rules)', posterCenterLabel(board('post', 'FT'), f, 'Final', 'x') === 'Final');
+  check('a scheduled match keeps the scoreboard line', posterCenterLabel(board('pre', '3:00 PM'), f, 'Final', '3:00 PM', SOC_WORDS) === '3:00 PM');
+}
+
+console.log('\n=== 25. Soccer in progress (MLS 401933723 at 90\'+4\', and cut-down copies) ===');
+{
+  const raw = load('summary-mls-401933723-live.json');
+  const live = soccerFixtures[7][2];
+  const h = live?.header;
+  check('in progress, second half, 90\'+4\'', h?.state === 'in' && h?.statusName === 'STATUS_SECOND_HALF' && h?.clock === "90'+4'");
+  check('poster shows the running minute 90\'+4\'', posterCenterLabel(h, flowConfig('soccer'), 'Final', 'x', SOC_WORDS) === "90'+4'");
+  check('NE 0 0, PHI 0 1 so far', JSON.stringify(h?.away.periods) === '[0,0]' && JSON.stringify(h?.home.periods) === '[0,1]' && h.home.score === 1);
+  check('live numbers and players are there', live?.teamStats?.length === 9 && live?.leaders?.some(l => l.category === 'goals' && l.stats[1]?.value === "86'"));
+  check('live goalkeepers: Turner 10 saves', live?.leaders?.find(l => l.category === 'keeper' && l.side === 'away')?.stats.map(s => s.value).join(' ') === '10 1');
+
+  // First half: one linescore so far, the second-half cell empty.
+  const first = structuredClone(raw);
+  const c = first.header.competitions[0];
+  c.status = { displayClock: "35'", period: 1, type: { name: 'STATUS_FIRST_HALF', state: 'in', completed: false, shortDetail: "35'" } };
+  c.competitors.forEach(x => { x.linescores = [{ displayValue: '0' }]; x.score = '0'; });
+  const h1 = parseGameSummary('soccer', first)?.header;
+  check('first half: two columns, the second empty', h1?.periodLabels.join(' ') === '1 2' && JSON.stringify(h1?.home.periods) === '[0,null]');
+  check('first half: poster 35\'', posterCenterLabel(h1, flowConfig('soccer'), 'Final', 'x', SOC_WORDS) === "35'");
+
+  const ht = structuredClone(first);
+  ht.header.competitions[0].status = { displayClock: "45'+3'", period: 1, type: { name: 'STATUS_HALFTIME', state: 'in', completed: false, shortDetail: 'HT' } };
+  check('half-time: poster HT (not the stopped clock)', posterCenterLabel(parseGameSummary('soccer', ht).header, flowConfig('soccer'), 'Final', 'x', SOC_WORDS) === 'HT');
+
+  const et = structuredClone(raw);
+  et.header.competitions[0].status = { displayClock: "105'+1'", period: 3, type: { name: 'STATUS_FIRST_HALF_EXTRA_TIME', state: 'in', completed: false, shortDetail: "105'+1'" } };
+  et.header.competitions[0].competitors.forEach(x => { x.linescores = [{ displayValue: '0' }, { displayValue: x.homeAway === 'home' ? '1' : '1' }, { displayValue: '0' }]; x.score = '1'; });
+  const he = parseGameSummary('soccer', et)?.header;
+  check('extra time live: an ET column, poster 105\'+1\'', he?.periodLabels.join(' ') === '1 2 ET' && JSON.stringify(he?.away.periods) === '[0,1,0]'
+    && posterCenterLabel(he, flowConfig('soccer'), 'Final', 'x', SOC_WORDS) === "105'+1'");
+
+  const stop = structuredClone(raw);
+  stop.header.competitions[0].status = { displayClock: "90'+5'", period: 2, type: { name: 'STATUS_END_OF_REGULATION', state: 'in', completed: false, shortDetail: 'End of Regulation' } };
+  check('a named stop shows ESPN\'s words, not a minute', posterCenterLabel(parseGameSummary('soccer', stop).header, flowConfig('soccer'), 'Final', 'x', SOC_WORDS) === 'End of Regulation');
+
+  const pre = structuredClone(raw);
+  pre.header.competitions[0].status = { period: 0, type: { name: 'STATUS_SCHEDULED', state: 'pre', completed: false, shortDetail: 'Sat 7:30 PM' } };
+  pre.header.competitions[0].competitors.forEach(x => { x.linescores = []; x.score = ''; });
+  pre.keyEvents = [];
+  pre.rosters.forEach(r => r.roster.forEach(p => { p.stats = []; }));
+  const gp = parseGameSummary('soccer', pre);
+  check('before kick-off: no table, no players', gp?.header?.periodLabels.length === 0 && gp?.leaders === null);
+}
+
+console.log('\n=== 26. Soccer definitions, labels and possession ===');
+{
+  check('possession adds up to about 100 in every soccer fixture', soccerFixtures.every(([, , g]) => {
+    const r = g.teamStats.find(x => x.key === 'possessionPct');
+    return r && Math.abs(r.awayValue + r.homeValue - 100) <= 0.5;
+  }));
+  check('every soccer team stat shown has a definition', soccerFixtures.every(([sp, , g]) => g.teamStats.every(r => !!teamStatNote(sp, r.key))));
+  check('every soccer player label shown has a definition', soccerFixtures.every(([sp, , g]) => g.leaders.every(l => l.stats.every(s => !!playerStatNote(sp, s.label, l.category)))));
+  check('every soccer league key reads the same definitions', SOCCER_KEYS.every(k => teamStatNote(k, 'saves') === teamStatNote('epl', 'saves') && playerStatNote(k, 'MIN') === playerStatNote('epl', 'MIN')));
+  check('soccer wording: no long dashes, no "he" or "his"', notesClean(STAT_NOTES_FOR_REVIEW.soccerTeam) && notesClean(STAT_NOTES_FOR_REVIEW.soccerPlayer));
+  check('one or two sentences each', [...Object.values(STAT_NOTES_FOR_REVIEW.soccerTeam), ...Object.values(STAT_NOTES_FOR_REVIEW.soccerPlayer)]
+    .every(t => (t.match(/[.!?](\s|$)/g) ?? []).length <= 2));
+  const newKeys = ['stBallPossession', 'stShots', 'stShotsOnTarget', 'stCorners', 'stFouls', 'stOffsides', 'stYellowCards', 'stRedCards', 'stSaves',
+    'ldOwnGoal', 'ldKeeper', 'psPens', 'scFullTime', 'scHalfTime', 'scAfterExtra', 'scAfterPens'];
+  check('every new soccer label is in all ten languages', Object.keys(UI_STRINGS).length === 10 && Object.values(UI_STRINGS).every(S => newKeys.every(k => typeof S[k] === 'string' && S[k].trim())));
+  check('no long dashes in the new soccer labels', Object.values(UI_STRINGS).every(S => newKeys.every(k => !/[‒-―]/.test(S[k]))));
+  check('the four poster words differ in every language', Object.values(UI_STRINGS).every(S => new Set([S.scFullTime, S.scHalfTime, S.scAfterExtra, S.scAfterPens]).size === 4));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

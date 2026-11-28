@@ -1,7 +1,8 @@
 // SportsWise 2.0 fixed stat definitions (docs/DESIGN-2.0.md, "2a. Data and parts").
 // Every sentence here is a CLAIM Anthony reviews before it ships: docs/CLAIMS-2.0.md lists each one
 // and says which came from the app's glossary (lib/glossary/football.ts, lib/glossary/basketball.ts)
-// and which are new. Hockey and baseball (phase 2d) reuse lib/glossary/hockey.ts and baseball.ts.
+// and which are new. Hockey and baseball (phase 2d) reuse lib/glossary/hockey.ts and baseball.ts;
+// soccer (phase 2e) reuses lib/glossary/soccer.ts.
 // Rules: plain words, one or two sentences, true in every game (no game-specific numbers, no league
 // averages or outside facts), no em dashes or long dashes.
 // English only for now: these are the one exception to "every visible string in every language"
@@ -129,8 +130,35 @@ const BASEBALL_PITCHING: Record<string, string> = {
   DEC: 'Decision: W means credited with the win, L with the loss, and S with the save, which a relief pitcher gets for finishing a win under pressure, usually protecting a small lead late.',
 };
 
+// Soccer (MLS, Premier League, LaLiga, Serie A, Bundesliga, World Cup). Glossary wording from
+// lib/glossary/soccer.ts where it defines the term; its red card entry has a long dash, kept here
+// with a colon instead. No "he" or "his".
+const SOCCER_TEAM: Partial<Record<TeamStatKey, string>> = {
+  possessionPct: "Possession is when a team controls the ball and builds an attack. This is each team's share of the time on the ball, so the two numbers add up to about 100.",
+  totalShots: 'A shot is an attempt to score by kicking or heading toward goal. This counts every shot, including ones that went wide, went over or were blocked.',
+  shotsOnTarget: "A shot that would score if a defender or keeper didn't stop it. Wide or over doesn't count, and goals count as shots on target too.",
+  corners: 'A corner kick is a restart from the corner after the defense last touched a ball over their own goal line. This counts the corners each team won.',
+  fouls: 'A foul is illegal contact like tripping, pushing, or holding, giving the other team a restart. This counts the fouls each team committed.',
+  offsides: 'Offside is a rule stopping attackers from waiting too far ahead before the ball is played to them. This counts how often each team was caught offside.',
+  yellowCards: "A yellow card is a formal warning; two in a match means a red. This counts the yellow cards shown to each team's players.",
+  redCards: "A red card is a sending-off: the player leaves and isn't replaced. This counts the red cards shown to each team's players.",
+  saves: "A save is when the goalkeeper stops a shot from becoming a goal. This counts the saves each team's goalkeeper made.",
+};
+
+const SOCCER_PLAYER: Record<string, string> = {
+  G: "Goals: times this player scored. A goal is when the whole ball crosses the line between the posts, under the bar.",
+  MIN: "The minute of the match when each goal went in. 90'+1' means the first minute of stoppage time, the extra minutes added at a half's end for time lost to delays.",
+  A: "Assists: credit for the pass that set up a teammate's goal.",
+  OG: "Own goal: the ball went into this player's own team's net, so the goal counted for the other team.",
+  SV: 'Saves: times this goalkeeper stopped a shot from becoming a goal.',
+  GA: 'Goals against: goals the other team scored while this goalkeeper was in goal.',
+};
+
 const FOOTBALL: ReadonlySet<Sport> = new Set<Sport>(['nfl', 'cfb']);
 const BASKETBALL: ReadonlySet<Sport> = new Set<Sport>(['nba', 'wnba', 'cbb']);
+// The soccer league keys with game data (lib/gameSummary.ts). Kept here, not imported from
+// lib/leagueGroups, so this file stays free of app imports for the tests.
+const SOCCER: ReadonlySet<Sport> = new Set<Sport>(['soccer', 'epl', 'laliga', 'seriea', 'bundesliga', 'worldcup']);
 
 /** The fixed definition of a team stat, or null when there is none for this sport. */
 export function teamStatNote(sport: Sport, key: TeamStatKey): string | null {
@@ -138,6 +166,7 @@ export function teamStatNote(sport: Sport, key: TeamStatKey): string | null {
   if (BASKETBALL.has(sport)) return BASKETBALL_TEAM[key] ?? null;
   if (sport === 'nhl') return HOCKEY_TEAM[key] ?? null;
   if (sport === 'mlb') return BASEBALL_TEAM[key] ?? null;
+  if (SOCCER.has(sport)) return SOCCER_TEAM[key] ?? null;
   return null;
 }
 
@@ -149,6 +178,7 @@ export function playerStatNote(sport: Sport, label: string, category?: LeaderCat
   if (BASKETBALL.has(sport)) return BASKETBALL_PLAYER[l] ?? null;
   if (sport === 'nhl') return HOCKEY_PLAYER[l] ?? null;
   if (sport === 'mlb') return (category === 'starter' || category === 'relief' ? BASEBALL_PITCHING : BASEBALL_BATTING)[l] ?? null;
+  if (SOCCER.has(sport)) return SOCCER_PLAYER[l] ?? null;
   return null;
 }
 
@@ -158,4 +188,5 @@ export const STAT_NOTES_FOR_REVIEW = {
   basketballTeam: BASKETBALL_TEAM, basketballPlayer: BASKETBALL_PLAYER,
   hockeyTeam: HOCKEY_TEAM, hockeyPlayer: HOCKEY_PLAYER,
   baseballTeam: BASEBALL_TEAM, baseballBatting: BASEBALL_BATTING, baseballPitching: BASEBALL_PITCHING,
+  soccerTeam: SOCCER_TEAM, soccerPlayer: SOCCER_PLAYER,
 };
