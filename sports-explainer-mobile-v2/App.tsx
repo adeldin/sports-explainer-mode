@@ -56,6 +56,7 @@ const TAB_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   Academy: 'school',
   "Coach's Corner": 'clipboard',
   Settings: 'settings',
+  Preview: 'flask',
 };
 
 export default function App() {
@@ -242,6 +243,17 @@ export default function App() {
         />
         <Tab.Screen name="Academy" component={AcademyScreen} options={{ tabBarLabel: 'Academy' }} />
         <Tab.Screen name="Settings" component={SettingsTab} options={{ tabBarLabel: 'Settings' }} />
+        {/* DEV ONLY: the 2.0 Game parts preview (phase 2a). The tab exists only when __DEV__ is true,
+            so a store build never has it; the screen is required inside this branch so a production
+            bundle can drop it as dead code. */}
+        {__DEV__ && (
+          <Tab.Screen
+            name="Preview"
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            getComponent={() => require('./screens/Live2Preview').default}
+            options={{ tabBarLabel: 'Preview' }}
+          />
+        )}
       </Tab.Navigator>
     </NavigationContainer>
   );

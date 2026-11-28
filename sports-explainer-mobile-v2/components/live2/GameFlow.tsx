@@ -27,7 +27,9 @@ export interface GameFlowProps {
   language: Language;
   /** A live game: only points up to here are drawn and reachable. */
   maxSeconds?: number;
-  /** Where the cursor starts. Default: the biggest swing on a finished game, the latest play live. */
+  /** Where the cursor starts. Default: the biggest swing on a finished game, the latest play live.
+   *  The cursor is kept across re-renders; give the part a new `key` to start over (a new game, or
+   *  a switch between live and final). */
   initialSeconds?: number;
   /** Optional words for a moment (the caller's, for example a scoring play's headline). */
   momentText?: (p: WinChancePoint) => { title?: string; text?: string } | null | undefined;
@@ -82,20 +84,13 @@ export default function GameFlow({
   const [turn, setTurn] = useState<string | null>(() => (maxSeconds === undefined && initialSeconds === undefined && swings[0] ? swings[0].playId : null));
   const [width, setWidth] = useState(0);
 
-  // A new series or a live/final switch starts over.
-  useEffect(() => {
-    setCur(startIndex());
-    setTurn(maxSeconds === undefined && initialSeconds === undefined && swings[0] ? swings[0].playId : null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [points, swings]);
-
   // The marker circle draws itself round a turning point (instantly with reduce motion on).
   const draw = useSharedValue(1);
   useEffect(() => {
     if (!turn) return;
-    if (reduceMotion) { draw.value = 1; return; }
-    draw.value = 0;
-    draw.value = withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) });
+    if (reduceMotion) { draw.set(1); return; }
+    draw.set(0);
+    draw.set(withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) }));
   }, [turn, reduceMotion, draw]);
   const teleProps = useAnimatedProps(() => ({ strokeDashoffset: TELE_LEN * (1 - draw.value) }));
 
