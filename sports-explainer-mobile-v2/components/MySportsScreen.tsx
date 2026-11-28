@@ -9,7 +9,7 @@ import { useTabBarSpace } from './ui2/GlassTabBar';
 import { useAppState } from '../lib/appState';
 import { UI_STRINGS } from '../lib/strings';
 import { SPORTS, orderSports, type SportTab } from '../lib/sports';
-import AppIcon from './AppIcon';
+import SportTile from './ui2/SportTile';
 import { trackFeature } from '../lib/usage';
 
 // Shared state comes from AppStateProvider; the only prop is the navigation hook
@@ -166,7 +166,9 @@ function SportRow({
           if (e.nativeEvent.actionName === 'moveUp') onMove(-1);
           if (e.nativeEvent.actionName === 'moveDown') onMove(1);
         }}>
-        <AppIcon emoji={sport.emoji} size={20} style={styles.emoji} />
+        {/* 2.0: the hand-drawn icon on a small white tile (40, not the strip's 64: this is a list
+            of about fourteen rows, and 64 would nearly double each row's height). */}
+        <SportTile sport={sport.key} emoji={sport.emoji} size={40} showRing={false} />
         <Text style={[styles.name, !visible && styles.nameHidden]} numberOfLines={1} ellipsizeMode="tail">{sport.label}</Text>
       </View>
       {/* Grip mark: two columns of three dots, a cue that the row can be dragged. */}
@@ -201,10 +203,9 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // moves at rest, and the lifted row keeps its border and round corners.
   list: { marginHorizontal: -24, marginTop: -8 },
   listContent: { paddingHorizontal: 24, paddingTop: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 12, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, gap: 10 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, gap: 10 },
   rowMain: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
   hint: { color: t.textMuted, fontSize: 13, fontWeight: '600', textAlign: 'center', marginTop: -14, marginBottom: 14 },
-  emoji: { fontSize: 20 },
   name: { color: t.textPrimary, fontSize: 14, fontWeight: '700', flex: 1 },
   nameHidden: { color: t.textMuted },
   grip: { gap: 3, paddingHorizontal: 4 },

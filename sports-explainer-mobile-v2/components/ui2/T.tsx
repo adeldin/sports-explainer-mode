@@ -41,10 +41,15 @@ export interface TProps extends TextProps {
   tone?: TTone;
   /** Numbers that must line up (scores, stats, clocks). On by default for `score`. */
   tabular?: boolean;
+  /** Figtree weight for the text variants (title, body, small). Display variants ignore it. */
+  weight?: 'regular' | 'medium' | 'semi' | 'bold';
   style?: StyleProp<TextStyle>;
 }
 
-export default function T({ variant = 'body', tone, tabular, style, ...rest }: TProps) {
+const WEIGHT = { regular: FONT.text, medium: FONT.textMedium, semi: FONT.textSemi, bold: FONT.textBold } as const;
+const TEXT_VARIANTS: TVariant[] = ['title', 'body', 'small'];
+
+export default function T({ variant = 'body', tone, tabular, weight, style, ...rest }: TProps) {
   const { theme } = useTheme();
   return (
     <Text
@@ -54,6 +59,7 @@ export default function T({ variant = 'body', tone, tabular, style, ...rest }: T
         // includeFontPadding false: Android adds padding above custom faces that clips tight leading.
         { color: toneColor(theme, tone ?? DEFAULT_TONE[variant]), includeFontPadding: false },
         tabular && { fontVariant: ['tabular-nums'] },
+        weight && TEXT_VARIANTS.includes(variant) && { fontFamily: WEIGHT[weight] },
         style,
       ]}
     />

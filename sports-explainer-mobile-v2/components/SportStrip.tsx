@@ -1,4 +1,4 @@
-import { ScrollView, TouchableOpacity, View, Text, StyleSheet } from 'react-native';
+import { ScrollView, TouchableOpacity, View, StyleSheet } from 'react-native';
 import { useCallback, useMemo } from 'react';
 import * as Haptics from 'expo-haptics';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -7,7 +7,9 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import Sortable, { useItemContext, type SortableGridRenderItem } from 'react-native-sortables';
 import { useTheme, Theme } from '../lib/theme';
-import AppIcon from './AppIcon';
+import SportTile, { tileOuterSize } from './ui2/SportTile';
+import T from './ui2/T';
+import { withAlpha } from './ui2/tokens';
 
 // Shared presentational sport/category strip — extracted from the byte-identical inline pickers in
 // AcademyScreen + LiveScreen (and reused by Coach's Corner). Knows nothing about sports: it takes
@@ -16,6 +18,11 @@ import AppIcon from './AppIcon';
 // RND-66: pass onReorder to make the strip drag-to-reorder (only the Live tab does). Without it the
 // strip renders the original plain ScrollView below, unchanged, so Academy and Coach's Corner are
 // untouched.
+//
+// 2.0: each chip is a white sport tile (components/ui2/SportTile) with the hand-drawn icon, the
+// label underneath. A key with no 2.0 drawing keeps its old art on the same tile. The tile is the
+// doc's 64 by 64; with its selection ring and the label that needs a 92px row, so the strip grew
+// from 70 to 92 (see ROW_HEIGHT).
 export interface SportStripItem {
   key: string;        // the selection key (sport key, category key — caller's choice)
   emoji: string;
@@ -52,12 +59,14 @@ function PlainSportStrip({
           return (
             <TouchableOpacity
               key={it.key}
-              style={[styles.sportTab, active && styles.sportTabActive, isDisabled && styles.sportTabDisabled]}
+              style={styles.sportTab}
               onPress={() => { if (!isDisabled) onSelect(it.key); }}
               activeOpacity={isDisabled ? 1 : 0.2}
-              accessibilityState={{ disabled: isDisabled }}>
-              <AppIcon emoji={it.emoji} size={20} style={styles.sportEmoji} />
-              <Text style={[styles.sportLabel, active && styles.sportLabelActive]} numberOfLines={1}>{it.label}</Text>
+              accessibilityRole="button"
+              accessibilityLabel={it.label}
+              accessibilityState={{ disabled: isDisabled, selected: active }}>
+              <SportTile sport={it.key} emoji={it.emoji} size={TILE} selected={active} dimmed={isDisabled} />
+              <T variant="small" tone={active ? 'accent' : 'secondary'} weight="semi" style={styles.sportLabel} numberOfLines={1}>{it.label}</T>
             </TouchableOpacity>
           );
         })}
@@ -75,9 +84,13 @@ function PlainSportStrip({
 //   (or after a long hold that never moved) can never change the sport.
 const HOLD_MS = 330;
 const TAP_MAX_MS = 290;
-// Horizontal grids need a fixed row height. 70 is the strip's own height (tabsContainer): a chip
-// in the plain horizontal ScrollView is stretched to that height, so this keeps it the same size.
-const ROW_HEIGHT = 70;
+// Horizontal grids need a fixed row height; it is also the strip's own height (tabsContainer).
+// 2.0: the 64px tile plus its 5px ring room each side (74), a 4px gap and a 14px label line = 92.
+// (It was 70 with the old emoji chips; a 64px tile and a label cannot fit in 70.)
+const TILE = 64;
+const LABEL_GAP = 4;
+const LABEL_LINE = 14;
+const ROW_HEIGHT = tileOuterSize(TILE) + LABEL_GAP + LABEL_LINE;
 // A lifted chip is 1.08x, about 3px taller on each side, and carries a soft shadow. The ScrollView
 // clips at its own edge, so it is made LIFT_ROOM taller top and bottom (negative margin outside,
 // padding inside): nothing moves at rest, and the lifted chip is no longer cut flat.
@@ -154,41 +167,38 @@ function SortableChip({
     [dragGesture, item.key, onSelect, pressed],
   );
 
-  const restBorder = active ? theme.accent : theme.border;
-  const animatedStyle = useAnimatedStyle(() => ({
-    opacity: 1 - 0.8 * pressed.value,
-    // Lifted: accent border (the library adds the soft shadow and the 1.08 grow).
-    borderColor: interpolateColor(activationAnimationProgress.value, [0, 1], [restBorder, theme.accent]),
+  // Lifted: the tile's accent ring shows (the library adds the 1.08 grow). At rest the ring is
+  // the accent when selected and invisible otherwise.
+  const restRing = active ? theme.accent : withAlpha(theme.accent, 0);
+  const pressStyle = useAnimatedStyle(() => ({ opacity: 1 - 0.8 * pressed.value }));
+  const ringStyle = useAnimatedStyle(() => ({
+    borderColor: interpolateColor(activationAnimationProgress.value, [0, 1], [restRing, theme.accent]),
   }));
 
   return (
     <GestureDetector gesture={tap}>
       <Reanimated.View
-        style={[styles.sportTab, active && styles.sportTabActive, styles.sortableTab, animatedStyle]}
+        style={[styles.sportTab, styles.sortableTab, pressStyle]}
         accessible
         accessibilityRole="button"
         accessibilityLabel={item.label}
         accessibilityState={{ selected: active }}
         accessibilityActions={[{ name: 'activate' }]}
         onAccessibilityAction={e => { if (e.nativeEvent.actionName === 'activate') onSelect(item.key); }}>
-        <AppIcon emoji={item.emoji} size={20} style={styles.sportEmoji} />
-        <Text style={[styles.sportLabel, active && styles.sportLabelActive]} numberOfLines={1}>{item.label}</Text>
+        <SportTile sport={item.key} emoji={item.emoji} size={TILE} selected={active} ringStyle={ringStyle} />
+        <T variant="small" tone={active ? 'accent' : 'secondary'} weight="semi" style={styles.sportLabel} numberOfLines={1}>{item.label}</T>
       </Reanimated.View>
     </GestureDetector>
   );
 }
 
-const makeStyles = (t: Theme) => StyleSheet.create({
-  // Values copied EXACTLY from AcademyScreen/LiveScreen (marginBottom moved to the prop above so each
-  // screen stays pixel-identical: Academy 4, Live 10).
-  tabsContainer: { height: 70 },
+// The styles take the theme for parity with the rest of the app; colours now live in SportTile/T.
+const makeStyles = (_t: Theme) => StyleSheet.create({
+  // marginBottom comes from the prop (Academy 4, Live 10), unchanged.
+  tabsContainer: { height: ROW_HEIGHT },
   sportTabsContent: { paddingHorizontal: 16, gap: 8 },
-  sportTab: { alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 14, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, minWidth: 64 },
-  sportTabActive: { backgroundColor: t.surfaceActive, borderColor: t.accent },
-  sportTabDisabled: { opacity: 0.4 },
-  sportEmoji: { fontSize: 20 },
-  sportLabel: { color: t.textSecondary, fontSize: 11, fontWeight: '700', marginTop: 2 },
-  sportLabelActive: { color: t.accentText },
+  sportTab: { alignItems: 'center', minWidth: tileOuterSize(TILE) },
+  sportLabel: { fontSize: 11.5, lineHeight: LABEL_LINE, marginTop: LABEL_GAP, textAlign: 'center' },
   // Sortable mode only: the grid owns the 8px gap (columnGap) and each cell is ROW_HEIGHT tall.
   sortableScroll: { marginVertical: -LIFT_ROOM },
   sortableTabsContent: { paddingHorizontal: 16, paddingVertical: LIFT_ROOM },
