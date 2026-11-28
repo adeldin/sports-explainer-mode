@@ -95,3 +95,51 @@ moment a screen wants the eye on.
 ## Order of work
 Phase 1 foundation (tokens, fonts, icons, tab bar, ui2 parts). Phase 2 Today and Game for NFL,
 then each other sport. Phase 3 the other tabs. Phase 4 store screenshots and listing text.
+
+## Phase 2 plan: Today and Game on the Live tab, football first
+
+How parity is protected: `screens/LiveScreen.tsx` keeps ALL of its state, fetching, refresh timers,
+free-limit logic and handlers. Phase 2 only regroups what it renders into two views of the same
+screen, `today` and `game` (a local state value, not a navigator), built from new presentational
+parts in `components/live2/`. Android back and a tap on the active Live tab go from `game` back to
+`today`. The checklist lines to tick are sections 2, 6 and 8.1 of `docs/PARITY-CHECKLIST.md`
+(the file is large: read those sections, not the whole thing).
+
+### 2a. Data and parts (no change to LiveScreen yet)
+- `lib/gameSummary.ts`: one read of the ESPN summary the app already uses for scoring plays
+  (`site.api.espn.com/.../summary?event=`), parsed by pure functions into: score by period with
+  totals, team records, venue and attendance; a team stats list from a per-sport allowlist (label,
+  both values, numeric values for the bars, whether lower is better); player leaders with their
+  stat lines; the win-chance series (seconds into the game, home percent, both scores) with the
+  three biggest swings; and the win-chance change for each scoring play. Football only for now,
+  written as a per-sport config so other sports are added by config. Unsupported sport or missing
+  data returns null for that part, and the screen simply leaves the part out.
+- A test script `scripts/test-gamesummary.mjs` against a saved, trimmed real summary
+  (Bears at Lions, event 401873081). Known answers: line score CHI 0 10 14 15 = 39, DET 3 16 7 9 =
+  35; total yards 458 and 549; third downs 7-14 and 4-12; Detroit's win chance peaks at 95.3 at
+  Q4 8:20; the last play moves it from about 47 to 0.
+- `lib/statNotes.ts`: the fixed plain-words definition for each football team stat and each player
+  stat label. These are claims: list every sentence in `docs/CLAIMS-2.0.md` for Anthony to review.
+  One or two sentences each, no league averages or outside numbers. Reuse the app's existing
+  glossary wherever it already defines the term.
+- Game-specific "why it mattered here" text is never hand-written. A note offers a button that
+  sends a ready-made question through the existing ask flow, so it uses the same service, level,
+  language and free limit as any typed question.
+- Parts in `components/live2/`: `ScorePoster`, `GameFlow` (drag across it; dots for scores; the
+  three turning points as chips; nothing rendered without data), `NumbersPanel`, `PlayersPanel`,
+  `WinChanceTag` (small "WIN CHANCE" label over "DET +3%").
+- Poster photo: `assets/posters/football.jpg`. Other sports get their own later; without one the
+  poster uses a plain dark gradient.
+
+### 2b. Regroup LiveScreen (after 2a is checked on screen)
+- Today view: header, update banner, sport tiles, date strip, filters, then the picked game as a
+  hero (live: score, clock, the play's headline and explanation with the level pills, and "Open
+  the game"; finished: final score and the recap headline; scheduled: the Up Next facts), then the
+  day's games as score rows with the favourite star, then suggestion, finder, learn and common
+  question blocks.
+- Game view: back control, `ScorePoster`, THE PLAY card with every section it has today, where to
+  watch, Coach's Read, `GameFlow`, then Story (scoring plays and play-by-play, both still
+  explain-on-tap), Numbers and Players behind `Segments`, share, follow-up chips, the ask box,
+  camera, recap, game info.
+- Tennis, golf, cricket, soccer and rugby keep their current blocks inside the new frame until
+  their own pass.
