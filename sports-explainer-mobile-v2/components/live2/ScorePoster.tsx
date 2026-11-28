@@ -9,7 +9,8 @@ import { T, RADIUS, withAlpha } from '../ui2';
 import { teamColors } from './teamColor';
 
 // The score as a poster: a stadium photo under a dark gradient, team colour bars, the huge score,
-// a centre label ("Final", "Q4 7:20", "won at 0:03") and the score by period. The poster is dark
+// a centre label ("Final", "Q4 7:20", "Halftime") and the score by period (baseball: by
+// inning, then R H E). Sports without a photo get a plain dark gradient. The poster is dark
 // in BOTH themes, so its text always uses the dark ("night game") tokens.
 // Reference: the approved demo's .poster, .duel and .linescore (~/Desktop/sportswise-next).
 
@@ -62,6 +63,12 @@ export default function ScorePoster({ header, sport, centerLabel, language, eyeb
   const top = eyebrow ?? (header.attendance ? S.psAttendance.replace('{n}', header.attendance.toLocaleString()) : '');
   const photo = PHOTOS[sport];
   const cols = header.periodLabels;
+  // Baseball ends the table with R H E (runs, hits, errors) instead of one total column.
+  const rhe = away.hits !== undefined && home.hits !== undefined;
+  const totals = (t: SummaryTeam) => (rhe
+    ? [{ k: 'r', v: t.score }, { k: 'h', v: t.hits ?? null }, { k: 'e', v: t.errors ?? null }]
+    : [{ k: 't', v: t.score }]);
+  const totalHeads = rhe ? [S.psRuns, S.psHits, S.psErrors] : [S.psTotal];
 
   const body = (
     <>
@@ -84,11 +91,11 @@ export default function ScorePoster({ header, sport, centerLabel, language, eyeb
 
         {cols.length > 0 && (
           <View style={{ marginTop: 14 }} accessible accessibilityLabel={`${S.psByPeriod}. ${[away, home].map(t =>
-            `${t.abbr} ${t.periods.map(p => p ?? '-').join(', ')}, ${S.psTotal} ${t.score ?? ''}`).join('. ')}`}>
+            `${t.abbr} ${t.periods.map(p => p ?? '-').join(', ')}, ${totals(t).map((x, i) => `${totalHeads[i]} ${x.v ?? ''}`).join(', ')}`).join('. ')}`}>
             <View style={{ flexDirection: 'row', paddingVertical: 4 }}>
               <View style={{ flex: 1.4 }} />
               {cols.map(c => <Cell key={c} head>{c}</Cell>)}
-              <Cell head>{S.psTotal}</Cell>
+              {totalHeads.map(h => <Cell key={`h-${h}`} head>{h}</Cell>)}
             </View>
             {[away, home].map(t => (
               <View key={t.side} style={{ flexDirection: 'row', paddingVertical: 5, borderTopWidth: 1, borderTopColor: withAlpha(D.textPrimary, 0.12) }}>
@@ -96,7 +103,7 @@ export default function ScorePoster({ header, sport, centerLabel, language, eyeb
                 {cols.map((c, i) => (
                   <Cell key={c} hot={highlight?.side === t.side && highlight.period === i + 1}>{t.periods[i] ?? '-'}</Cell>
                 ))}
-                <Cell total>{t.score ?? '-'}</Cell>
+                {totals(t).map(x => <Cell key={x.k} total>{x.v ?? '-'}</Cell>)}
               </View>
             ))}
           </View>

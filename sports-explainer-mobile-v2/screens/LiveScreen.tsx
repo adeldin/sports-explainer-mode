@@ -55,7 +55,7 @@ import { favKey, parseFavKey, isFavTeam, isFavGame, toggledFavorites } from '../
 // 2.0 Today and Game views (docs/DESIGN-2.0.md, "2b. Regroup LiveScreen"). Presentational parts
 // only: every bit of state, fetching, refresh and free-limit logic stays in this screen.
 import { derivePlayHeadline } from '../lib/playHeadline';
-import { fetchGameSummary, GAME_SUMMARY_SPORTS, headerFromGame, swingLabel, clockLabel, flowConfig, type GameSummary } from '../lib/gameSummary';
+import { fetchGameSummary, GAME_SUMMARY_SPORTS, headerFromGame, swingLabel, flowConfig, posterCenterLabel, inningLabel, type GameSummary } from '../lib/gameSummary';
 import { T, Segments, LevelPills, Cta, SPACE } from '../components/ui2';
 import { ScorePoster, GameFlow, NumbersPanel, PlayersPanel } from '../components/live2';
 import TodayHero from '../components/live2/TodayHero';
@@ -104,7 +104,8 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
   // --- 2.0: which of the two views of this screen is showing (not a navigator) ---
   const [view, setView] = useState<LiveView>('today');
   const [gameSeg, setGameSeg] = useState<GameSeg>('story');
-  // The ESPN summary for the selected game (football and basketball, GAME_SUMMARY_SPORTS). Read once
+  // The ESPN summary for the selected game (football, basketball, hockey and baseball,
+  // GAME_SUMMARY_SPORTS). Read once
   // when a game is selected and again on the existing 60s refresh tick while it is live.
   const [summary, setSummary] = useState<GameSummary | null>(null);
   const summaryReqRef = useRef(0);
@@ -1090,7 +1091,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
   }, [autoRefresh, sport, level, selectedGameId, language, selectedDate]);
 
   // --- 2.0 Game view data: the ESPN summary for the selected game ---
-  // Read when a game is selected (football and basketball, GAME_SUMMARY_SPORTS). A superseded read (the
+  // Read when a game is selected (football, basketball, NHL and MLB: GAME_SUMMARY_SPORTS). A superseded read (the
   // user picked another game) writes nothing. Every other sport builds its poster from the game
   // object above (headerFromGame), so nothing is fetched for them.
   const summarySupported = GAME_SUMMARY_SPORTS.has(selectedSport);
@@ -1321,11 +1322,21 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
 
   // --- Game view pieces ---
   const posterHeader = selectedGame ? (gs?.header ?? headerFromGame(selectedGame)) : null;
-  // Period maths for the chart and clock labels: football and basketball (lib/gameSummary.ts).
-  const flow = flowConfig(selectedSport) ?? { regulationPeriods: 4, periodSeconds: 900, periodPrefix: 'Q', timedOvertime: true, cleanPlayText: false };
-  const posterCenter = !selectedGame ? '' : isLive
-    ? (gs?.header?.period ? clockLabel(gs.header.period, gs.header.clock, flow.regulationPeriods, flow.timedOvertime, flow.periodPrefix) : selectedGame.status)
-    : isFinal ? S.gvFinal : selectedGame.status;
+  // Period maths for the chart and clock labels: football, basketball, hockey, baseball (lib/gameSummary.ts).
+  const flowCfg = flowConfig(selectedSport);
+  const flow = flowCfg ?? { regulationPeriods: 4, periodSeconds: 900, periodPrefix: 'Q', timedOvertime: true, cleanPlayText: false, innings: false };
+  // The poster's centre words. The scoreboard decides live or final; the summary header gives the
+  // period, clock and ESPN's status (a break such as "Halftime" or "End of 2nd" shows those words,
+  // not a stopped clock) when it is in the same state, else the scoreboard's own status line does.
+  const boardState = isLive ? 'in' : isFinal ? 'post' : 'pre';
+  const centerSrc = !selectedGame ? null
+    : gs?.header && gs.header.state === boardState ? gs.header
+    : { ...headerFromGame(selectedGame), state: boardState as 'pre' | 'in' | 'post', completed: isFinal };
+  const posterCenter = !selectedGame ? '' : posterCenterLabel(centerSrc, flowCfg, S.gvFinal, selectedGame.status);
+  // Baseball moments read "Top 7th" (translated); every other sport uses period and clock.
+  const momentLabel = flow.innings
+    ? (period: number, _clock: string, half?: 'top' | 'bottom') => inningLabel(period, half, { top: S.inTop, bottom: S.inBot })
+    : undefined;
   const scoreText = useMemo(() => new Map((gs?.scoringChances ?? []).map(s => [s.playId, s.text])), [gs]);
   const winChances = useMemo(
     () => (gs?.scoringChances?.length ? new Map(gs.scoringChances.map(s => [s.playId, { teamAbbr: s.teamAbbr, gain: s.gain }])) : undefined),
@@ -1359,6 +1370,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
       periodSeconds={flow.periodSeconds}
       periodPrefix={flow.periodPrefix}
       timedOvertime={flow.timedOvertime}
+      momentLabel={momentLabel}
       onScrub={handleFlowScrub}
       style={styles.gameBlock}
     />
@@ -2025,7 +2037,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                 />
               )}
 
-              {/* 2.0: win chance through the game (football and basketball, only when the data exists). */}
+              {/* 2.0: win chance through the game (football, basketball and baseball; only when the data exists). */}
               {renderGameFlow()}
 
               {/* Story (scoring plays, play-by-play, soccer's match timeline), Numbers, Players. */}

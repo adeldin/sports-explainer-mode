@@ -16,7 +16,9 @@ import { teamColors } from './teamColor';
 
 // Game flow: each team's chance to win, play by play, as a line you drag across. Home team's
 // chance goes up, away team's goes down; the area is split at 50 percent in the two team colours.
-// A dot marks every score (not in basketball, where every basket scores: series.scoreDots). Up to
+// A dot marks every score (not in basketball, where every basket scores: series.scoreDots).
+// Baseball has no clock: lib/gameSummary lays it out by half-inning (equal widths) and the
+// axis is labelled by inning (periodPrefix ''). Up to
 // three turning points (swings of at least 8 points) are chips that jump the cursor there and draw
 // the marker circle round the moment; with none, there is no chip row. Nothing renders with fewer
 // than 2 points.
@@ -43,6 +45,9 @@ export interface GameFlowProps {
   periodSeconds?: number;
   periodPrefix?: string;
   timedOvertime?: boolean;
+  /** The words on the moment chip and the turning point chips. Default: period and clock
+   *  ("Q4 7:20"). Baseball passes its half-inning label ("Top 7th"). */
+  momentLabel?: (period: number, clock: string, half?: 'top' | 'bottom') => string;
   /** Called whenever the user moves the cursor (drag, tap, turning point chip, screen reader step). */
   onScrub?: () => void;
   style?: StyleProp<ViewStyle>;
@@ -56,8 +61,10 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 export default function GameFlow({
   series, away, home, language, maxSeconds, initialSeconds, momentText, turnLabel,
-  regulationPeriods = 4, periodSeconds = 900, periodPrefix = 'Q', timedOvertime = true, onScrub, style,
+  regulationPeriods = 4, periodSeconds = 900, periodPrefix = 'Q', timedOvertime = true, momentLabel, onScrub, style,
 }: GameFlowProps) {
+  const labelFor = (period: number, clock: string, half?: 'top' | 'bottom') =>
+    (momentLabel ? momentLabel(period, clock, half) : clockLabel(period, clock, regulationPeriods, timedOvertime, periodPrefix));
   const { theme } = useTheme();
   const S = UI_STRINGS[language];
   const reduceMotion = useReducedMotion();
@@ -152,7 +159,7 @@ export default function GameFlow({
   const pct = Math.round(homeLeads ? p.homePct : 100 - p.homePct);
   const leader = homeLeads ? home : away;
   const leaderColor = homeLeads ? colors.home : colors.away;
-  const momentClock = clockLabel(p.period, p.clock, regulationPeriods, timedOvertime, periodPrefix);
+  const momentClock = labelFor(p.period, p.clock, p.half);
   const toWin = S.gfToWin.replace('{team}', leader.shortName || leader.abbr);
   const cursorA11y = S.gfCursorA11y.replace('{clock}', momentClock).replace('{team}', leader.shortName || leader.abbr).replace('{pct}', String(pct));
 
@@ -251,7 +258,7 @@ export default function GameFlow({
           style={{ marginTop: 12, marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
           {swings.map(s => {
             const on = s.playId === turn;
-            const sClock = clockLabel(s.period, s.clock, regulationPeriods, timedOvertime, periodPrefix);
+            const sClock = labelFor(s.period, s.clock, s.half);
             const name = turnLabel?.(s) || sClock;
             const from = Math.round(s.before), to = Math.round(s.after);
             return (
