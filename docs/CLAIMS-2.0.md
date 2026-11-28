@@ -12,9 +12,9 @@ that sends a ready-made question through the app's normal ask flow (same service
 and free limit as a typed question).
 
 Where it says **glossary**, the wording was taken from the app's existing tappable glossary
-(`sports-explainer-mobile-v2/lib/glossary/football.ts`, and for basketball, hockey and baseball
-`basketball.ts`, `hockey.ts` and `baseball.ts` in the same folder), sometimes trimmed to its first
-sentence.
+(`sports-explainer-mobile-v2/lib/glossary/football.ts`, and for basketball, hockey, baseball and
+soccer `basketball.ts`, `hockey.ts`, `baseball.ts` and `soccer.ts` in the same folder), sometimes
+trimmed to its first sentence.
 Where it says **new**, the sentence is written for 2.0. Where it says **mixed**, part of it comes
 from the glossary and part is new; the parts are marked.
 
@@ -22,8 +22,9 @@ Language: these definitions are English only for now, the one exception to "ever
 in every language". They will be translated once the wording is approved. The stat names, buttons
 and labels around them are already in all ten languages in `lib/strings.ts`.
 
-Sports: football (NFL and college), since phase 2c basketball (NBA, WNBA and men's college), and
-since phase 2d hockey (NHL) and baseball (MLB).
+Sports: football (NFL and college), since phase 2c basketball (NBA, WNBA and men's college), since
+phase 2d hockey (NHL) and baseball (MLB), and since phase 2e soccer (MLS, Premier League, LaLiga,
+Serie A, Bundesliga and the World Cup).
 College football games have no "Yards per play", "Times sacked", "TGTS" or "RTG" from ESPN, so
 those notes only appear for NFL games. Men's college basketball has no "+/-" column, so that note
 only appears for NBA and WNBA games.
@@ -196,6 +197,69 @@ Pitchers:
 | K | Strikeouts: batters this pitcher struck out. | new |
 | DEC | Decision: W means credited with the win, L with the loss, and S with the save, which a relief pitcher gets for finishing a win under pressure, usually protecting a small lead late. | mixed: the part after "the save, which" is the glossary entry "save"; the rest is new |
 
+## Soccer
+
+Added in phase 2e (2026-11-28). One set of wording for every soccer league key: MLS, Premier
+League, LaLiga, Serie A, Bundesliga and the World Cup (parked until 2030, its key still works).
+No "he" or "his". Checked on real matches: Premier League 401879226 (Man Utd 0 Brentford 4),
+LaLiga 401882804 (Barcelona 3 Villarreal 2, with an own goal), Serie A 401875008, Bundesliga
+401884732, the 2026 World Cup final 760517 (Spain 1 Argentina 0 after extra time), World Cup
+760489 (Germany 1 Paraguay 1, Paraguay on penalties after extra time), MLS 760067 (straight to
+penalties, no extra time) and MLS 401933723 while it was being played. ESPN sends no win-chance
+series for soccer, so there is no Game flow card and no WIN CHANCE tag.
+
+### Team stats (the Numbers panel), in the order they appear
+
+| Stat | Wording | Source |
+|---|---|---|
+| Possession | Possession is when a team controls the ball and builds an attack. This is each team's share of the time on the ball, so the two numbers add up to about 100. | mixed: first sentence is the glossary entry "possession"; second sentence is new |
+| Shots | A shot is an attempt to score by kicking or heading toward goal. This counts every shot, including ones that went wide, went over or were blocked. | mixed: first sentence is the glossary entry "shot"; second sentence is new |
+| Shots on target | A shot that would score if a defender or keeper didn't stop it. Wide or over doesn't count, and goals count as shots on target too. | mixed: the glossary entry "shot on target"; "and goals count as shots on target too" is new |
+| Corners | A corner kick is a restart from the corner after the defense last touched a ball over their own goal line. This counts the corners each team won. | mixed: first sentence is the glossary entry "corner kick" (with "own" added); second sentence is new |
+| Fouls | A foul is illegal contact like tripping, pushing, or holding, giving the other team a restart. This counts the fouls each team committed. | mixed: first sentence is the glossary entry "foul"; second sentence is new |
+| Offsides | Offside is a rule stopping attackers from waiting too far ahead before the ball is played to them. This counts how often each team was caught offside. | mixed: first sentence is the glossary entry "offside"; second sentence is new |
+| Yellow cards | A yellow card is a formal warning; two in a match means a red. This counts the yellow cards shown to each team's players. | mixed: first sentence is the glossary entry "yellow card"; second sentence is new |
+| Red cards | A red card is a sending-off: the player leaves and isn't replaced. This counts the red cards shown to each team's players. | mixed: first sentence is the glossary entry "red card" with its long dash replaced by a colon; second sentence is new |
+| Saves | A save is when the goalkeeper stops a shot from becoming a goal. This counts the saves each team's goalkeeper made. | mixed: first sentence is the glossary entry "save"; second sentence is new |
+
+Possession is shown as ESPN gives it ("59.2"), with no percent sign, like the basketball
+shooting percentages. Fewer is better for fouls, offsides and cards (the smaller number is the
+bold one). The values are ESPN's; in one match checked (Man Utd 0 Brentford 4) ESPN's saves
+figure for Brentford (5) is lower than Man Utd's shots on target (8), so the two do not always
+match.
+
+### Player stat labels (the Players panel)
+
+ESPN's soccer summary has no player box score, so the Players panel is built from the match
+events and the line-ups: each goal scorer with G (goals), MIN (the minute of each goal, as
+ESPN writes it: "19', 32'", "90'+1'") and A when the scorer also set one up; each player who
+scored an own goal, shown with their own team, with OG and MIN; each player who only set up goals,
+with A; then each goalkeeper who played, with SV and GA. Penalty shootout kicks are not goals here.
+New role names in all ten languages: "Own goal" and "Goalkeeper" ("Goals" and "Assists" are the
+existing ones).
+
+| Label | Wording | Source |
+|---|---|---|
+| G | Goals: times this player scored. A goal is when the whole ball crosses the line between the posts, under the bar. | mixed: second sentence is the glossary entry "goal" without its "Worth one point"; first sentence new |
+| MIN | The minute of the match when each goal went in. 90'+1' means the first minute of stoppage time, the extra minutes added at a half's end for time lost to delays. | mixed: "the extra minutes added at a half's end for time lost to delays" is the glossary entry "stoppage time"; the rest is new |
+| A | Assists: credit for the pass that set up a teammate's goal. | new |
+| OG | Own goal: the ball went into this player's own team's net, so the goal counted for the other team. | new |
+| SV | Saves: times this goalkeeper stopped a shot from becoming a goal. | glossary entry "save", reworded into a count |
+| GA | Goals against: goals the other team scored while this goalkeeper was in goal. | new |
+
+### Poster words (not definitions, listed so you see them)
+
+The centre of the poster reads ESPN's running minute while a match is on ("67'", "45'+2'"),
+then HT at half-time, FT, AET after extra time, or FT (pens) after a shootout. Any other stop
+(for example the break before extra time) shows ESPN's own words, in English, as the other sports
+do. FT, HT, AET and FT (pens) are in all ten languages, written the way each language's football
+coverage writes them (for example Spanish "Final (penaltis)", German "Ende i.E.", Italian "Finale
+(d.c.r.)"). The score table shows the first half, the second half, an ET column only when extra
+time was played (its two halves added together, so the columns add up to the score), the total,
+and a PEN column after the total when there was a shootout. Records under the team names are
+ESPN's league record in wins, draws and losses ("5-5-2"); there are none in MLS playoffs or at the
+World Cup.
+
 ## Points for Anthony to decide
 
 1. "Yards show who moved the ball. Points show who finished the job." is a view, not a
@@ -221,3 +285,13 @@ Pitchers:
 10. Hockey and baseball labels (stat names, roles, R H E, "Top 7th") are in all ten languages. The
     Arabic and Korean R H E columns use the Latin letters R H E (common on Korean broadcasts; for
     Arabic it is a stand-in to check). The definitions are English only, like the others.
+11. Soccer records read wins, draws, losses ("5-5-2", ESPN's order, checked against the league
+    table). American fans may read three numbers as wins, losses, ties. Keep as ESPN gives it, or
+    label it.
+12. Soccer goal minutes are shown without marking penalties ("71'", not "71' pen"). ESPN does say
+    which goals were penalties; say if you want them marked.
+13. The soccer glossary's "red card" and "penalty shootout" entries contain a long dash. The red
+    card note uses the wording without it; the glossary itself was not changed.
+14. The new soccer labels (nine stat names, two roles, PEN column, FT, HT, AET, FT (pens)) are in
+    all ten languages. The short shootout column heads are worth a native check: French TAB,
+    German ELF, Italian RIG, Japanese and Korean PK, Chinese 点球, Arabic ترجيح.

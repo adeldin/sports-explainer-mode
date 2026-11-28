@@ -237,7 +237,7 @@ Sections: 1 App start and frame. 2 Live tab. 3 Coach's Corner tab. 4 Academy tab
 
 ### 2.12 Live game: "Match Timeline" (Soccer only)
 
-- [x] A foldable card "Match Timeline" with a football emoji, open by default, under the play-by-play position. (components/MatchTimeline.tsx:52) [on the Game view inside Story (soccer has no segment control), same place after play-by-play]
+- [x] A foldable card "Match Timeline" with a football emoji, open by default, under the play-by-play position. (components/MatchTimeline.tsx:52) [on the Game view inside Story, same place after play-by-play; since phase 2e soccer also has Numbers and Players beside Story in the segment control, and the timeline stays inside Story]
 - [x] Rows in time order: minute, an icon (goal, yellow card, red card, substitution, missed penalty), the team crest, the player, and a second line with the assist, the player replaced, or the event type. (components/MatchTimeline.tsx:69)
 - [x] Goals are emphasised. (components/MatchTimeline.tsx:73)
 - [x] Empty: "No key events yet, goals, cards and subs will appear here." (components/MatchTimeline.tsx:58)
@@ -439,7 +439,7 @@ Sections: 1 App start and frame. 2 Live tab. 3 Coach's Corner tab. 4 Academy tab
 
 ### 2.28 Live tab states, in one place
 
-- [x] Live game selected: where to watch line, THE PLAY, Coach's Read, scoring plays, play-by-play or timeline (by sport), Share, chips, ask box, Common Questions, Game Info. (screens/LiveScreen.tsx:1536) [split now: Today shows the hero and the rows; the Game view shows this list in this order, plus Numbers / Players on football, basketball (NBA, WNBA, NCAAB), NHL and MLB, and Game flow on those with a win-chance series (not NHL)]
+- [x] Live game selected: where to watch line, THE PLAY, Coach's Read, scoring plays, play-by-play or timeline (by sport), Share, chips, ask box, Common Questions, Game Info. (screens/LiveScreen.tsx:1536) [split now: Today shows the hero and the rows; the Game view shows this list in this order, plus Numbers / Players on football, basketball (NBA, WNBA, NCAAB), NHL, MLB and the soccer leagues (MLS, Premier League, LaLiga, Serie A, Bundesliga, World Cup), and Game flow on those with a win-chance series (not NHL, not soccer)]
 - [x] Scheduled game selected: Up Next card, suggestion card, Common Questions. (screens/LiveScreen.tsx:1669) [Today: Up Next hero with its button, rows, suggestion, Common Questions]
 - [x] Finished game selected: suggestion card, recap, scoring plays (NFL, NHL, MLB), replay list (cricket), Common Questions. (screens/LiveScreen.tsx:1462) [Today: hero with the recap line; the Game view holds the recap, then the suggestion card, then Game flow, scoring plays and replay]
 - [x] No games: empty state with finder button, suggestion card for another sport, Academy button, ask card, Common Questions open. (screens/LiveScreen.tsx:1425)
