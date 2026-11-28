@@ -24,6 +24,7 @@ export const FIXED_FEATURES = [
   'alerts.star-game', 'alerts.follow-team',
   'settings.reminders-on', 'settings.rate', 'settings.share-app', 'settings.feedback-email',
   'settings.restore',
+  'sports.reorder.live', 'sports.reorder.settings',
   'paywall.shown', 'onboarding.complete',
   'update.shown', 'update.tap', 'settings.update',
 ] as const;
