@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, StatusBar } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleSheet, StatusBar } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeIn, SlideInRight } from 'react-native-reanimated';
 import { useNavigation } from '@react-navigation/native';
@@ -9,10 +10,11 @@ import { Sport } from '../lib/api';
 import { useAppState } from '../lib/appState';
 import { UI_STRINGS } from '../lib/strings';
 import { useTheme, Theme } from '../lib/theme';
-import { useTabBarSpace } from '../components/ui2/GlassTabBar';
+import { T, Card, ScreenHeader, SPACE, RADIUS, useTabBarSpace } from '../components/ui2';
+import { IconBadge } from '../components/coachesCorner/parts';
 import SportStrip from '../components/SportStrip';
 import GameHost from '../components/academy/GameHost';
-import CoachesCornerHeader from '../components/CoachesCornerHeader';
+import GameErrorBoundary from '../components/academy/GameErrorBoundary';
 import RankCard from '../components/RankCard';
 import StrategyTipCard from '../components/StrategyTipCard';
 import FormationBrowser from '../components/FormationBrowser';
@@ -67,7 +69,6 @@ import ExitStrategyGame from '../components/academy/ExitStrategyGame';
 import OneMorePhaseGame from '../components/academy/OneMorePhaseGame';
 import HoldShortSideGame from '../components/academy/HoldShortSideGame';
 import { coachesCornerSports, piecesForSport, CCPieceId } from '../lib/coachesCorner';
-import AppIcon from '../components/AppIcon';
 import { askForReviewIfHappy } from '../lib/reviewPrompt';
 import { trackFeature } from '../lib/usage';
 
@@ -133,65 +134,74 @@ const PIECE_GAME = {
 type ExplorerPieceId = 'formations' | 'coach-speak' | 'stat-geek';
 // Component takes ONE optional prop so Stat Geek can open pre-filtered to the tile you came from.
 // Formations and Coach Speak ignore it — a prop-less component is still assignable here.
-const EXPLORER_PIECE: Record<ExplorerPieceId, { title: string; icon: string; Component: React.ComponentType<{ initialSport?: StatGeekSport }> }> = {
-  'formations':   { title: 'Formations', icon: '🗺️', Component: FormationBrowser },
-  'coach-speak':  { title: 'Coach Speak', icon: '🗣️', Component: CoachSpeakBrowser },
-  'stat-geek':    { title: 'Stat Geek', icon: '🤓', Component: StatGeekBrowser },
+const EXPLORER_PIECE: Record<ExplorerPieceId, { title: string; Component: React.ComponentType<{ initialSport?: StatGeekSport }> }> = {
+  'formations':   { title: 'Formations', Component: FormationBrowser },
+  'coach-speak':  { title: 'Coach Speak', Component: CoachSpeakBrowser },
+  'stat-geek':    { title: 'Stat Geek', Component: StatGeekBrowser },
 };
 // A type predicate, not an `in` check inline: this is what lets TS narrow activePiece to the
 // GAME-backed ids after the explorer branch returns, so PIECE_GAME[...] stays fully typed and a
 // piece added to neither table is still a compile error rather than an undefined at runtime.
 const isExplorerPiece = (id: CCPieceId): id is ExplorerPieceId => id in EXPLORER_PIECE;
 
-const PIECE_META: Record<CCPieceId, { icon: string; title: string }> = {
-  'make-the-call': { icon: '📋', title: 'Make the Call' },
-  'formations':    { icon: '🗺️', title: 'Formations' },
-  'coach-speak':   { icon: '🗣️', title: 'Coach Speak' },
-  'stat-geek':     { icon: '🤓', title: 'Stat Geek' },
-  'read-the-play': { icon: '🎯', title: 'Read the Play' },
-  'box-count':     { icon: '🏈', title: 'Box Count' },
-  'onside-or-off': { icon: '🚩', title: 'Onside or Off?' },
-  'wheres-the-play': { icon: '⚾', title: "Where's the Play?" },
-  'find-the-open-man': { icon: '🎯', title: 'Find the Open Man' },
-  'fourth-down-call': { icon: '🏈', title: 'Fourth Down Call' },
-  'count-leverage': { icon: '⚾', title: 'Own the Count' },
-  'steal-or-stay': { icon: '🏃', title: 'Steal or Stay?' },
-  'press-trigger': { icon: '⚽', title: 'Press or Drop' },
-  'counter-or-keep': { icon: '⚡', title: 'Counter or Keep?' },
-  'posts-corner-or-scrum': { icon: '🏉', title: 'Posts, Corner, or Scrum?' },
-  'help-or-stay': { icon: '🏀', title: 'Help or Stay?' },
-  'approach-or-stay': { icon: '🎾', title: 'Approach or Stay?' },
-  'go-or-lay': { icon: '⛳', title: 'Go or Lay?' },
-  'sucker-pin': { icon: '🚩', title: 'Sucker Pin' },
-  'review-or-save': { icon: '🏏', title: 'Review or Save?' },
-  'rpo-give-or-pull': { icon: '🏈', title: 'Give or Pull?' },
-  'motion-man-or-zone': { icon: '🏃', title: 'Man or Zone?' },
-  'read-the-coverage': { icon: '🛡️', title: 'Read the Coverage' },
-  'play-action-freeze': { icon: '🧊', title: 'Play-Action Freeze' },
-  'infield-in-or-back': { icon: '🧤', title: 'Infield In or Back?' },
-  'tag-up': { icon: '⏱️', title: 'Tag and Go' },
-  'switch-the-play': { icon: '🔄', title: 'Switch the Play' },
-  'serve-target': { icon: '🎾', title: 'Serve Target' },
-  'the-pinch': { icon: '⛳', title: 'The Pinch' },
-  'set-the-trap': { icon: '🏏', title: 'Set the Trap' },
-  'numbers-out-wide': { icon: '🏉', title: 'Numbers Out Wide' },
-  'draw-and-pass': { icon: '🤾', title: 'Draw and Pass' },
-  'how-many-in': { icon: '💥', title: 'How Many In?' },
-  'wheres-the-line': { icon: '📏', title: "Where's the Line?" },
-  'pick-your-poison': { icon: '🏀', title: 'Pick Your Poison' },
-  'two-for-one': { icon: '⏱️', title: 'Two-for-One' },
-  'foul-up-three': { icon: '🚨', title: 'Foul Up Three?' },
-  'attack-the-closeout': { icon: '🏀', title: 'Attack the Closeout' },
-  'serve-plus-one': { icon: '🎾', title: 'Serve +1' },
-  'pass-or-lob': { icon: '🎾', title: 'Pass or Lob?' },
-  'escape-or-hero': { icon: '🌲', title: 'Escape or Hero?' },
-  'pace-the-chase': { icon: '🏏', title: 'Pace the Chase' },
-  'bowl-or-change': { icon: '🏏', title: 'Bowl or Change?' },
-  'jam-or-drift': { icon: '🏉', title: 'Jam or Drift?' },
-  'commit-or-fan': { icon: '💥', title: 'Commit or Fan?' },
-  'exit-strategy': { icon: '🥾', title: 'Exit Strategy' },
-  'one-more-phase': { icon: '🎯', title: 'One More Phase?' },
-  'hold-short-side': { icon: '🚧', title: 'Hold the Short Side?' },
+// The one title for a piece: read from the table that mounts it, so the tile, the explorer bar and
+// GameHost can never drift apart (1.12 typed every icon and title twice, in two tables).
+const pieceTitle = (id: CCPieceId): string =>
+  isExplorerPiece(id) ? EXPLORER_PIECE[id].title : PIECE_GAME[id].title;
+
+// 2.0 tile icons. Rule 5 of docs/DESIGN-2.0.md: no emoji as icons in new UI, so the landing tiles
+// and the explorer bar draw an Ionicons glyph, the same set the tab bar and the Live tab use. Sport
+// balls are left out on purpose (sport icons belong to SportIcon); each glyph names the idea of the
+// piece instead. The emoji in PIECE_GAME stay: GameHost (Academy's frame) still reads them.
+const PIECE_ICON: Record<CCPieceId, keyof typeof Ionicons.glyphMap> = {
+  'make-the-call': 'clipboard-outline',
+  'formations': 'grid-outline',
+  'coach-speak': 'chatbubbles-outline',
+  'stat-geek': 'stats-chart-outline',
+  'read-the-play': 'eye-outline',
+  'box-count': 'apps-outline',
+  'onside-or-off': 'flag-outline',
+  'wheres-the-play': 'locate-outline',
+  'find-the-open-man': 'navigate-outline',
+  'fourth-down-call': 'git-branch-outline',
+  'count-leverage': 'speedometer-outline',
+  'steal-or-stay': 'walk-outline',
+  'press-trigger': 'contract-outline',
+  'counter-or-keep': 'flash-outline',
+  'posts-corner-or-scrum': 'trail-sign-outline',
+  'help-or-stay': 'hand-left-outline',
+  'approach-or-stay': 'arrow-up-circle-outline',
+  'go-or-lay': 'trending-up-outline',
+  'sucker-pin': 'pin-outline',
+  'review-or-save': 'tv-outline',
+  'rpo-give-or-pull': 'git-compare-outline',
+  'motion-man-or-zone': 'swap-horizontal-outline',
+  'read-the-coverage': 'shield-outline',
+  'play-action-freeze': 'snow-outline',
+  'infield-in-or-back': 'resize-outline',
+  'tag-up': 'stopwatch-outline',
+  'switch-the-play': 'repeat-outline',
+  'serve-target': 'radio-button-on-outline',
+  'the-pinch': 'options-outline',
+  'set-the-trap': 'magnet-outline',
+  'numbers-out-wide': 'people-outline',
+  'draw-and-pass': 'git-merge-outline',
+  'how-many-in': 'layers-outline',
+  'wheres-the-line': 'reorder-two-outline',
+  'pick-your-poison': 'flask-outline',
+  'two-for-one': 'timer-outline',
+  'foul-up-three': 'warning-outline',
+  'attack-the-closeout': 'enter-outline',
+  'serve-plus-one': 'add-circle-outline',
+  'pass-or-lob': 'arrow-redo-outline',
+  'escape-or-hero': 'leaf-outline',
+  'pace-the-chase': 'analytics-outline',
+  'bowl-or-change': 'refresh-outline',
+  'jam-or-drift': 'shuffle-outline',
+  'commit-or-fan': 'expand-outline',
+  'exit-strategy': 'exit-outline',
+  'one-more-phase': 'play-forward-outline',
+  'hold-short-side': 'lock-closed-outline',
 };
 
 export default function CoachesCornerScreen() {
@@ -234,12 +244,13 @@ export default function CoachesCornerScreen() {
   const activeEntry = ccSports.find(s => s.key === activeSport);
   const pieces = piecesForSport(activeSport, level);
 
+
   // ── Full-screen piece view (mirrors AcademyScreen's activeGame early-return) ──
   if (activePiece) {
     // Explorers mount here rather than through GameHost: they're portrait, scrolling, and have no
     // call to make, so they need none of GameHost's orientation lock, tab-bar hide or verdict
-    // plumbing — just a back bar. Formations was the first and lived here as a hardcoded branch;
-    // Coach Speak is the second, so the branch became a table. A third costs one line.
+    // plumbing, just a back bar. They sit inside the same error card wrapper GameHost gives the
+    // game pieces, so a crash in one shows the error card instead of taking the tab down.
     if (isExplorerPiece(activePiece)) {
       const explorer = EXPLORER_PIECE[activePiece];
       const Explorer = explorer.Component;
@@ -248,13 +259,29 @@ export default function CoachesCornerScreen() {
           <SafeAreaView style={styles.safe} edges={['top']}>
             <StatusBar barStyle={theme.statusBar} />
             <View style={styles.topBar}>
-              <TouchableOpacity onPress={() => setActivePiece(null)} style={styles.backBtn} hitSlop={10} activeOpacity={0.7}>
-                <Text style={styles.backText}>‹ Coach's Corner</Text>
+              <TouchableOpacity
+                onPress={() => setActivePiece(null)}
+                style={[styles.backBtn, { backgroundColor: theme.surface, borderColor: theme.borderStrong }]}
+                hitSlop={10}
+                activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityLabel="Back to Coach's Corner">
+                <Ionicons name="chevron-back" size={20} color={theme.textPrimary} />
+                <T variant="small" weight="bold" tone="primary" numberOfLines={1}>Coach's Corner</T>
               </TouchableOpacity>
-              <Text style={styles.topTitle} numberOfLines={1}>{explorer.icon} {explorer.title}</Text>
-              <View style={styles.backBtn} />
+              <View style={styles.topTitle} accessible accessibilityRole="header" accessibilityLabel={explorer.title}>
+                <Ionicons name={PIECE_ICON[activePiece]} size={18} color={theme.accentText} />
+                <T variant="head" numberOfLines={1} style={{ fontSize: 22, lineHeight: 24, flexShrink: 1 }}>{explorer.title}</T>
+              </View>
+              {/* Invisible twin of the back button so the title stays centred. */}
+              <View style={[styles.backBtn, { opacity: 0 }]} pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+                <Ionicons name="chevron-back" size={20} />
+                <T variant="small" weight="bold" numberOfLines={1}>Coach's Corner</T>
+              </View>
             </View>
-            <Explorer initialSport={SPORT_KEY_TO_STAT_SPORT[activeSport]} />
+            <GameErrorBoundary title={explorer.title}>
+              <Explorer initialSport={SPORT_KEY_TO_STAT_SPORT[activeSport]} />
+            </GameErrorBoundary>
             {/* Explorers scroll inside their own view: end it above the floating tab bar. */}
             <View style={{ height: tabSpace }} pointerEvents="none" />
           </SafeAreaView>
@@ -275,69 +302,76 @@ export default function CoachesCornerScreen() {
     );
   }
 
-  // ── Main view: banner → sport strip → pieces ──
+  // ── Main view: header → sport strip → rank → Today's Call → pieces → strategy tip ──
   const selectedLabel = activeEntry?.label ?? '';
   return (
     <Animated.View style={styles.root} entering={FadeIn.duration(200)}>
       <SafeAreaView style={styles.safe} edges={['top']}>
         <StatusBar barStyle={theme.statusBar} />
-        <CoachesCornerHeader />
+        <ScreenHeader section="Coach's Corner" tagline="The why behind every play." />
         <SportStrip
           items={ccSports.map(s => ({ key: s.key, emoji: s.emoji, label: s.label, disabled: !s.enabled }))}
           selectedKey={activeSport}
           onSelect={(key) => setSelectedSport(key as Sport)}
         />
-        {/* Hint: when a sport is greyed out (no scenarios at this level), name it + point to where it's available. */}
+        {/* Hint: when a sport is greyed out (no pieces at this level), name it + point to where it's
+            available. No sport greys out with today's content, so this does not show at present. */}
         {ccSports.some(s => !s.enabled) && (
-          <Text style={styles.ccLevelHint}>
-            {ccSports.filter(s => !s.enabled).map(s => s.label).join(' & ')}{' '}{S.ccMoreAtLevels}
-          </Text>
+          <T variant="small" tone="muted" style={styles.ccLevelHint}>
+            {`${ccSports.filter(s => !s.enabled).map(s => s.label).join(' & ')} ${S.ccMoreAtLevels}`}
+          </T>
         )}
         <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: 48 + tabSpace }]}>
-          {/* Identity/progress — the shared rank card (global points total). */}
-          <View style={styles.section}>
-            <RankCard kicker="YOUR RANK" />
-          </View>
+          {/* Identity/progress: the shared rank card (global points total). */}
+          <RankCard kicker="YOUR RANK" />
 
-          {/* Today's hook — a featured slot that opens Make the Call. Only when the selected sport has it. */}
+          {/* Today's hook: a featured card that opens Make the Call. Only when the selected sport has
+              it at this level. Marker yellow: the one moment this screen wants the eye on. */}
           {pieces.includes('make-the-call') && (
-            <View style={styles.section}>
-              <TouchableOpacity
-                style={styles.heroCard}
-                activeOpacity={0.85}
-                onPress={() => openPiece('make-the-call')}>
-                <Text style={styles.heroKicker}>FEATURED</Text>
-                <View style={styles.heroRow}>
-                  <Text style={styles.heroIcon}>📋</Text>
-                  <View style={styles.heroTextCol}>
-                    <Text style={styles.heroTitle}>Today's Call</Text>
-                    <Text style={styles.heroBlurb}>One scenario — make the right call</Text>
-                  </View>
-                  <Text style={styles.heroPlay}>▶</Text>
+            <Card
+              hero
+              padding={18}
+              onPress={() => openPiece('make-the-call')}
+              accessibilityLabel="Featured. Today's Call. One scenario, make the right call."
+              style={{ borderColor: theme.marker }}>
+              <T variant="eyebrow" tone="marker" style={{ marginBottom: 12 }}>Featured</T>
+              <View style={styles.heroRow}>
+                <IconBadge name="clipboard-outline" size={24} tone="marker" />
+                <View style={{ flex: 1 }}>
+                  <T variant="head" style={{ fontSize: 28, lineHeight: 29 }}>Today's Call</T>
+                  <T variant="small" tone="secondary" style={{ marginTop: 3 }}>One scenario, make the right call</T>
                 </View>
-              </TouchableOpacity>
-            </View>
+                <View style={[styles.playBtn, { backgroundColor: theme.accent }]}>
+                  <Ionicons name="play" size={20} color={theme.onAccent} style={{ marginLeft: 3 }} />
+                </View>
+              </View>
+            </Card>
           )}
 
-          {/* The full menu — the pieces for this sport. */}
-          <View style={styles.section}>
-            <Text style={styles.sectionLabel}>
-              {selectedLabel.toUpperCase()} · {pieces.length} {pieces.length === 1 ? 'WAY' : 'WAYS'} TO LEARN
-            </Text>
+          {/* The full menu: the pieces for this sport. */}
+          <View>
+            <T variant="head" style={{ marginBottom: 12 }}>
+              {`${selectedLabel} · ${pieces.length} ${pieces.length === 1 ? 'way' : 'ways'} to learn`}
+            </T>
             <View style={styles.pieceGrid}>
               {pieces.map(p => (
-                <TouchableOpacity key={p} style={styles.pieceTile} activeOpacity={0.8} onPress={() => openPiece(p)}>
-                  <AppIcon emoji={PIECE_META[p].icon} size={28} style={styles.pieceIcon} />
-                  <Text style={styles.pieceTitle} numberOfLines={1}>{PIECE_META[p].title}</Text>
-                </TouchableOpacity>
+                <Card
+                  key={p}
+                  padding={14}
+                  onPress={() => openPiece(p)}
+                  accessibilityLabel={pieceTitle(p)}
+                  style={styles.pieceTile}>
+                  <IconBadge name={PIECE_ICON[p]} size={22} />
+                  <T variant="small" weight="bold" tone="primary" numberOfLines={2} style={{ textAlign: 'center' }}>
+                    {pieceTitle(p)}
+                  </T>
+                </Card>
               ))}
             </View>
           </View>
 
-          {/* A teaching nugget — the strategy tip for the selected sport. */}
-          <View style={styles.section}>
-            <StrategyTipCard sport={activeSport} />
-          </View>
+          {/* A teaching nugget: the strategy tip for the selected sport. */}
+          <StrategyTipCard sport={activeSport} />
         </ScrollView>
       </SafeAreaView>
     </Animated.View>
@@ -347,28 +381,18 @@ export default function CoachesCornerScreen() {
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
   safe: { flex: 1, backgroundColor: t.background },
-  // Back bar — values copied from GameHost so the formations view matches the GameHost-mounted pieces.
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 10 },
-  backBtn: { minWidth: 120 },
-  backText: { color: t.accentText, fontSize: 16, fontWeight: '800' },
-  topTitle: { color: t.textPrimary, fontSize: 16, fontWeight: '900', flex: 1, textAlign: 'center' },
+  // Explorer back bar: the same back pill as the Live tab's Game view (components/live2/GameTopBar).
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: SPACE.gutter, paddingVertical: 10 },
+  backBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 6, paddingRight: 12, height: 38,
+    borderRadius: RADIUS.pill, borderWidth: 1, borderColor: 'transparent', maxWidth: 150,
+  },
+  topTitle: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   scroll: { flex: 1 },
-  scrollContent: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 48 },
-  section: { marginBottom: 20 },
-  sectionLabel: { color: t.textMuted, fontSize: 11, fontWeight: '900', letterSpacing: 1.2, marginBottom: 10 },
-  ccLevelHint: { color: t.textMuted, fontSize: 12, fontWeight: '600', textAlign: 'center', marginTop: 8, marginHorizontal: 16 },
-  // Tile grid — copied from AcademyScreen gameGrid/gameTile so pieces match the Academy games visually.
+  scrollContent: { paddingHorizontal: SPACE.gutter, paddingTop: 12, gap: SPACE.block },
+  ccLevelHint: { textAlign: 'center', marginTop: 8, marginHorizontal: SPACE.gutter },
   pieceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  pieceTile: { width: '47%', flexGrow: 1, minHeight: 92, borderRadius: 14, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 12 },
-  pieceIcon: { fontSize: 28 },
-  pieceTitle: { color: t.textPrimary, fontSize: 13, fontWeight: '800', textAlign: 'center' },
-  // "Today's Call" featured hero — copied from AcademyScreen's hero* styles so it matches the Academy FEATURED card.
-  heroCard: { backgroundColor: t.surface, borderRadius: 16, borderWidth: 1, borderColor: t.accent, padding: 16 },
-  heroKicker: { color: t.accent, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 },
+  pieceTile: { width: '47%', flexGrow: 1, minHeight: 112, alignItems: 'center', justifyContent: 'center', gap: 10 },
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  heroIcon: { fontSize: 34 },
-  heroTextCol: { flex: 1 },
-  heroTitle: { color: t.textPrimary, fontSize: 18, fontWeight: '900' },
-  heroBlurb: { color: t.textSecondary, fontSize: 13, fontWeight: '600', marginTop: 2 },
-  heroPlay: { color: t.accent, fontSize: 20, fontWeight: '900' },
+  playBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 });
