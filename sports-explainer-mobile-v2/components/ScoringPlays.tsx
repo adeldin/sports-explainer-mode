@@ -1,7 +1,9 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import {
-  View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Image,
+  View, TouchableOpacity, StyleSheet, ActivityIndicator, Image,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { T, SportIcon, hasSportIcon, SPACE, RADIUS, TILE_WHITE } from './ui2';
 import * as Haptics from 'expo-haptics';
 import { useTheme, Theme } from '../lib/theme';
 import { UI_STRINGS } from '../lib/strings';
@@ -22,8 +24,6 @@ interface Props {
   // without it (or for a play not in it) the row looks exactly as before.
   winChances?: ReadonlyMap<string, { teamAbbr: string; gain: number }>;
 }
-
-const EMOJI: Partial<Record<Sport, string>> = { nfl: '🏈', nhl: '🏒', mlb: '⚾' };
 
 // Every score of the game (RND-58), above Play-by-Play on a live game and under the recap on a
 // finished one. Same card, rows and tap-to-explain as PastPlays so the two lists look and flow the
@@ -114,7 +114,8 @@ export default function ScoringPlays({ sport, gameId, level, language, live, win
   if (unavailable) return null;
 
   const count = plays?.length || 0;
-  const title = `${EMOJI[sport] || '🏅'} ${S.scoringPlays}${count ? ` (${count})` : ''}`;
+  // 2.0: the sport's hand-drawn icon on a small white tile leads the title (was an emoji).
+  const title = `${S.scoringPlays}${count ? ` (${count})` : ''}`;
 
   return (
     <View style={styles.wrap}>
@@ -125,18 +126,23 @@ export default function ScoringPlays({ sport, gameId, level, language, live, win
         accessibilityRole="button"
         accessibilityLabel={`${S.scoringPlays}${count ? `, ${count}` : ''}`}
         accessibilityState={{ expanded: open }}>
-        <Text style={styles.headerText}>{title}</Text>
-        <Text style={styles.headerChevron}>{open ? '▾' : '▸'}</Text>
+        <View style={styles.headerLeft}>
+          {hasSportIcon(sport)
+            ? <View style={styles.sportTile}><SportIcon sport={sport} size={18} /></View>
+            : <Ionicons name="trophy" size={18} color={theme.accentText} />}
+          <T variant="body" weight="bold" tone="accent" style={{ flexShrink: 1 }}>{title}</T>
+        </View>
+        <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={17} color={theme.textSecondary} />
       </TouchableOpacity>
 
       {open && (
         loading && !plays ? (
           <ActivityIndicator color={theme.accent} style={{ marginVertical: 24 }} />
         ) : !plays || plays.length === 0 ? (
-          <Text style={styles.empty}>{S.noScores}</Text>
+          <T variant="small" tone="secondary" style={styles.empty}>{S.noScores}</T>
         ) : (
           <View>
-            <Text style={styles.hint}>{S.scoringHint}</Text>
+            <T variant="small" tone="muted" style={styles.hint}>{S.scoringHint}</T>
             {plays.map(p => {
               const isOpen = expandedId === p.id;
               const expl = explanations[p.id];
@@ -154,42 +160,45 @@ export default function ScoringPlays({ sport, gameId, level, language, live, win
                       {p.teamLogo ? (
                         <Image source={{ uri: p.teamLogo }} style={styles.logo} resizeMode="contain" alt="" />
                       ) : !!p.team ? (
-                        <Text style={styles.badgeText} numberOfLines={1}>{p.team}</Text>
+                        <T variant="eyebrow" style={styles.badgeText} numberOfLines={1}>{p.team}</T>
                       ) : (
                         <View style={styles.dot} />
                       )}
                     </View>
                     <View style={styles.rowText}>
-                      <Text style={styles.playText} numberOfLines={isOpen ? undefined : 3}>{text}</Text>
+                      <T variant="small" weight="bold" tone="primary" style={styles.playText} numberOfLines={isOpen ? undefined : 3}>{text}</T>
                       {/* Period on one side, score on the other. flexWrap lets the score drop to
                           its own line at large text sizes instead of being cut off or overlapping. */}
                       <View style={styles.meta}>
-                        {!!p.period && <Text style={styles.period}>{p.period}</Text>}
-                        {!!p.scoreLine && <Text style={styles.score}>{p.scoreLine}</Text>}
+                        {!!p.period && <T variant="small" weight="semi" tone="muted" style={styles.period}>{p.period}</T>}
+                        {!!p.scoreLine && <T variant="small" weight="bold" tone="primary" style={styles.score}>{p.scoreLine}</T>}
                       </View>
                     </View>
                     {winChances?.has(p.id) && (
                       <WinChanceTag teamAbbr={winChances.get(p.id)!.teamAbbr} change={winChances.get(p.id)!.gain} language={language} />
                     )}
-                    <Text style={styles.rowChevron}>{isOpen ? '−' : '+'}</Text>
+                    <Ionicons name={isOpen ? 'remove' : 'add'} size={18} color={theme.accentText} style={styles.rowChevron} />
                   </TouchableOpacity>
 
                   {isOpen && (
                     <View style={styles.explBox}>
                       {explLoadingId === p.id ? (
-                        <Text style={styles.thinking}>{S.thinking}</Text>
+                        <T variant="small" tone="muted" style={styles.thinking}>{S.thinking}</T>
                       ) : expl ? (
                         <>
-                          <Text style={styles.explText}>{expl.simple}</Text>
+                          <T variant="body" style={styles.explText}>{expl.simple}</T>
                           {!!expl.whyItMatters && (
                             <>
-                              <Text style={styles.explWhyLabel}>💡 {S.whyItMatters}</Text>
-                              <Text style={styles.explWhy}>{expl.whyItMatters}</Text>
+                              <View style={styles.explWhyRow}>
+                                <Ionicons name="bulb" size={12} color={theme.insightLabel} />
+                                <T variant="eyebrow" style={styles.explWhyLabel}>{S.whyItMatters}</T>
+                              </View>
+                              <T variant="small" style={styles.explWhy}>{expl.whyItMatters}</T>
                             </>
                           )}
                         </>
                       ) : (
-                        <Text style={styles.explError}>{S.answerError}</Text>
+                        <T variant="small" tone="secondary" style={styles.explError}>{S.answerError}</T>
                       )}
                     </View>
                   )}
@@ -205,28 +214,29 @@ export default function ScoringPlays({ sport, gameId, level, language, live, win
 
 // Same values as PastPlays wherever the two share a part, so both cards match.
 const makeStyles = (t: Theme) => StyleSheet.create({
-  wrap: { marginHorizontal: 16, marginBottom: 12, backgroundColor: t.surface, borderRadius: 12, borderWidth: 1, borderColor: t.border, overflow: 'hidden' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
-  headerText: { flex: 1, color: t.accentText, fontSize: 15, fontWeight: '700' },
-  headerChevron: { color: t.textSecondary, fontSize: 13, fontWeight: '800' },
-  hint: { color: t.textMuted, fontSize: 12, paddingHorizontal: 16, paddingBottom: 8 },
-  empty: { color: t.textSecondary, fontSize: 14, textAlign: 'center', paddingVertical: 24, paddingHorizontal: 16 },
+  wrap: { marginHorizontal: SPACE.gutter, marginBottom: 12, backgroundColor: t.surface, borderRadius: RADIUS.card, borderWidth: 1, borderColor: t.border, overflow: 'hidden' },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
+  sportTile: { width: 26, height: 26, borderRadius: 8, backgroundColor: TILE_WHITE, alignItems: 'center', justifyContent: 'center' },
+  hint: { fontSize: 12, lineHeight: 16, paddingHorizontal: 16, paddingBottom: 8 },
+  empty: { fontSize: 14, textAlign: 'center', paddingVertical: 24, paddingHorizontal: 16 },
   item: { borderTopWidth: 1, borderTopColor: t.border },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  rowText: { flex: 1 },
+  rowChevron: { width: 18, marginTop: 1 },
+  explBox: { paddingHorizontal: 16, paddingBottom: 14, paddingTop: 2, backgroundColor: t.surfaceAlt },
+  thinking: { fontSize: 13, fontStyle: 'italic', paddingTop: 8 },
+  explText: { paddingTop: 8 },
+  explWhyRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 12, marginBottom: 6 },
+  explWhyLabel: { color: t.insightLabel, fontSize: 10, letterSpacing: 1.5 },
+  explWhy: { color: t.insightText, fontSize: 14, lineHeight: 21 },
+  explError: { fontSize: 14, paddingTop: 8 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
   badge: { width: 24, minHeight: 20, alignItems: 'center', justifyContent: 'center' },
   logo: { width: 22, height: 22 },
-  badgeText: { color: t.textSecondary, fontSize: 9, fontWeight: '800' },
+  badgeText: { fontSize: 9, lineHeight: 11, letterSpacing: 0 },
   dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: t.border },
-  rowText: { flex: 1 },
-  playText: { color: t.textPrimary, fontSize: 14, lineHeight: 20, fontWeight: '700' },
+  playText: { fontSize: 14, lineHeight: 20 },
   meta: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 12, rowGap: 2, marginTop: 3 },
-  period: { color: t.textMuted, fontSize: 11, fontWeight: '600' },
-  score: { color: t.textPrimary, fontSize: 11, fontWeight: '800' },
-  rowChevron: { color: t.accentText, fontSize: 18, fontWeight: '800', width: 18, textAlign: 'center' },
-  explBox: { paddingHorizontal: 16, paddingBottom: 14, paddingTop: 2, backgroundColor: t.surfaceAlt },
-  thinking: { color: t.textMuted, fontSize: 13, fontStyle: 'italic', paddingTop: 8 },
-  explText: { color: t.textPrimary, fontSize: 15, lineHeight: 22, paddingTop: 8 },
-  explWhyLabel: { color: t.insightLabel, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginTop: 12, marginBottom: 6 },
-  explWhy: { color: t.insightText, fontSize: 14, lineHeight: 21 },
-  explError: { color: t.textSecondary, fontSize: 14, paddingTop: 8 },
+  period: { fontSize: 11, lineHeight: 14 },
+  score: { fontSize: 11, lineHeight: 14 },
 });
