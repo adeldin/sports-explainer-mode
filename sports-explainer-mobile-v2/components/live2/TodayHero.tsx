@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View, Image, Text, StyleProp, ViewStyle } from 'react-native';
 import { useTheme } from '../../lib/theme';
 import { UI_STRINGS } from '../../lib/strings';
@@ -33,8 +33,30 @@ export interface TodayHeroProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export function TeamMark({ logo, flag, size = 22 }: { logo?: string; flag?: string; size?: number }) {
-  if (logo) return <Image source={{ uri: logo }} style={{ width: size, height: size }} resizeMode="contain" alt="" />;
+// ESPN keeps a second copy of many crests drawn for dark backgrounds (Scotland's navy thistle and
+// the Rays' navy "TB" turn light). On a dark surface that copy is tried first; where ESPN has none
+// the picture fails to load and the ordinary crest is used. `onDark` defaults to the app theme;
+// the score poster, dark in both themes, passes true.
+function darkCopy(logo: string): string | undefined {
+  return /\/i\/teamlogos\/.+\/500\//.test(logo) ? logo.replace('/500/', '/500-dark/') : undefined;
+}
+
+export function TeamMark({ logo, flag, size = 22, onDark }: { logo?: string; flag?: string; size?: number; onDark?: boolean }) {
+  const { theme } = useTheme();
+  // Remembers the crest whose dark copy failed, so a row reused for another team tries again.
+  const [darkFailedFor, setDarkFailedFor] = useState<string | null>(null);
+  if (logo) {
+    const dark = (onDark ?? theme.mode === 'dark') && darkFailedFor !== logo ? darkCopy(logo) : undefined;
+    return (
+      <Image
+        source={{ uri: dark ?? logo }}
+        onError={dark ? () => setDarkFailedFor(logo) : undefined}
+        style={{ width: size, height: size }}
+        resizeMode="contain"
+        alt=""
+      />
+    );
+  }
   if (flag) {
     return flag.startsWith('http')
       ? <Image source={{ uri: flag }} style={{ width: size, height: size }} resizeMode="contain" alt="" />
@@ -48,7 +70,8 @@ export default function TodayHero({ game, language, children, onOpen, style }: T
   const S = UI_STRINGS[language];
   const live = game.state === 'in';
   const final = game.state === 'post';
-  const eyebrow = live ? `${S.gvLive} · ${game.status}` : final ? S.gvFinal : game.status;
+  // A live game whose feed has no usable clock (status '') reads just "Live".
+  const eyebrow = live ? (game.status ? `${S.gvLive} · ${game.status}` : S.gvLive) : final ? S.gvFinal : game.status;
 
   return (
     <Card hero style={[{ marginHorizontal: SPACE.gutter, marginBottom: SPACE.block }, style]}>

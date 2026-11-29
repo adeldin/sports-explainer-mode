@@ -111,6 +111,8 @@ export interface SummaryTeam {
   name: string;
   /** "Bears" */
   shortName: string;
+  /** The team's crest (a picture address), when the data has one. Drawn by the score poster. */
+  logo?: string;
   /** '#RRGGBB' or null. Use components/live2/teamColor.ts before drawing it. */
   color: string | null;
   altColor: string | null;
@@ -635,6 +637,7 @@ function team(c: any, side: Side): SummaryTeam {
     abbr: t.abbreviation || t.shortDisplayName || '',
     name: t.displayName || t.name || t.abbreviation || '',
     shortName: t.shortDisplayName || t.name || t.abbreviation || '',
+    logo: t.logo || t.logos?.[0]?.href || undefined,
     color: hex(t.color),
     altColor: hex(t.alternateColor),
     score: num(c?.score),

@@ -7,17 +7,39 @@ import type { Language, Sport } from '../../lib/api';
 import type { ScoreHeader, SummaryTeam } from '../../lib/gameSummary';
 import { T, RADIUS, withAlpha } from '../ui2';
 import { teamColors } from './teamColor';
+import { TeamMark } from './TodayHero';
 
 // The score as a poster: a stadium photo under a dark gradient, team colour bars, the huge score,
 // a centre label ("Final", "Q4 7:20", "Halftime", soccer's "67'" or "FT (pens)") and the score by
 // period (baseball: by inning, then R H E; soccer: by half, then the penalty shootout after the
-// total when there was one). Sports without a photo get a plain dark gradient. The poster is dark
+// total when there was one). Each team's crest sits large and faint behind its score. Sports
+// without a photo get a plain dark gradient. The poster is dark
 // in BOTH themes, so its text always uses the dark ("night game") tokens.
 // Reference: the approved demo's .poster, .duel and .linescore (~/Desktop/sportswise-next).
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const FOOTBALL_PHOTO: ImageSourcePropType = require('../../assets/posters/football.jpg');
-const PHOTOS: Partial<Record<Sport, ImageSourcePropType>> = { nfl: FOOTBALL_PHOTO, cfb: FOOTBALL_PHOTO };
+// One night-stadium photo per kind of sport, all made in the same style (empty ground, floodlights,
+// dark navy sky, no people, words or logos). Tennis and golf have no Game view, so no photo.
+/* eslint-disable @typescript-eslint/no-require-imports */
+const PHOTO = {
+  football: require('../../assets/posters/football.jpg') as ImageSourcePropType,
+  basketball: require('../../assets/posters/basketball.jpg') as ImageSourcePropType,
+  hockey: require('../../assets/posters/hockey.jpg') as ImageSourcePropType,
+  baseball: require('../../assets/posters/baseball.jpg') as ImageSourcePropType,
+  soccer: require('../../assets/posters/soccer.jpg') as ImageSourcePropType,
+  rugby: require('../../assets/posters/rugby.jpg') as ImageSourcePropType,
+  cricket: require('../../assets/posters/cricket.jpg') as ImageSourcePropType,
+};
+/* eslint-enable @typescript-eslint/no-require-imports */
+const PHOTOS: Partial<Record<Sport, ImageSourcePropType>> = {
+  nfl: PHOTO.football, cfb: PHOTO.football,
+  nba: PHOTO.basketball, wnba: PHOTO.basketball, cbb: PHOTO.basketball,
+  nhl: PHOTO.hockey,
+  mlb: PHOTO.baseball,
+  soccer: PHOTO.soccer, worldcup: PHOTO.soccer, epl: PHOTO.soccer, laliga: PHOTO.soccer, seriea: PHOTO.soccer, bundesliga: PHOTO.soccer,
+  rugby: PHOTO.rugby, mlr: PHOTO.rugby, nationscup: PHOTO.rugby, sixnations: PHOTO.rugby, nationschamp: PHOTO.rugby,
+  superrugby: PHOTO.rugby, championscup: PHOTO.rugby, challengecup: PHOTO.rugby,
+  cricket: PHOTO.cricket,
+};
 
 export interface ScorePosterProps {
   header: ScoreHeader;
@@ -27,17 +49,37 @@ export interface ScorePosterProps {
   language: Language;
   /** Small line at the top. Default: attendance when known. */
   eyebrow?: string;
+  /** Each team's crest or flag, from the day's game list (the same marks the Today rows show).
+   *  Falls back to the crest in the summary data. Drawn large and faint behind the score. */
+  marks?: { away?: TeamMarkSource; home?: TeamMarkSource };
   /** Draw one cell of the score table in marker yellow (the period that decided it). */
   highlight?: { side: 'away' | 'home'; period: number };
   style?: StyleProp<ViewStyle>;
 }
 
-const D = darkTheme; // the poster is always dark
+export interface TeamMarkSource { logo?: string; flag?: string }
 
-function Side({ team, color, align, losing }: { team: SummaryTeam; color: string; align: 'left' | 'right'; losing: boolean }) {
+const D = darkTheme; // the poster is always dark
+// The crest behind the score: big, faint, and pushed in from the edge so part of it shows beside
+// the digits. Faint enough that a white or grey score on top of it still reads at a glance.
+const MARK_SIZE = 128;
+const MARK_OPACITY = 0.22;
+
+function Side({ team, color, align, losing, mark }: { team: SummaryTeam; color: string; align: 'left' | 'right'; losing: boolean; mark?: TeamMarkSource }) {
   const right = align === 'right';
+  const logo = mark?.logo ?? team.logo;
+  const flag = mark?.flag;
   return (
     <View style={{ flex: 1, minWidth: 0, alignItems: right ? 'flex-end' : 'flex-start', gap: 2 }}>
+      {logo || flag ? (
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[{ position: 'absolute', top: 8, opacity: MARK_OPACITY }, right ? { right: 34 } : { left: 34 }]}>
+          <TeamMark logo={logo} flag={flag} size={MARK_SIZE} onDark />
+        </View>
+      ) : null}
       <View style={{ flexDirection: right ? 'row-reverse' : 'row', alignItems: 'center', gap: 8 }}>
         <View style={{ width: 10, height: 22, borderRadius: 3, backgroundColor: color }} />
         <T variant="head" style={{ color: D.textPrimary, fontSize: 26, lineHeight: 28, letterSpacing: 1 }}>{team.abbr}</T>
@@ -57,7 +99,7 @@ function Side({ team, color, align, losing }: { team: SummaryTeam; color: string
   );
 }
 
-export default function ScorePoster({ header, sport, centerLabel, language, eyebrow, highlight, style }: ScorePosterProps) {
+export default function ScorePoster({ header, sport, centerLabel, language, eyebrow, marks, highlight, style }: ScorePosterProps) {
   const S = UI_STRINGS[language];
   const { away, home } = header;
   const colors = teamColors(away, home, 'dark', { away: D.textSecondary, home: D.textMuted });
@@ -91,11 +133,11 @@ export default function ScorePoster({ header, sport, centerLabel, language, eyeb
           style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: 10 }}
           accessible
           accessibilityLabel={`${away.name} ${away.scoreText ?? away.score ?? ''}, ${home.name} ${home.scoreText ?? home.score ?? ''}. ${centerLabel}`}>
-          <Side team={away} color={colors.away} align="left" losing={awayLoses} />
+          <Side team={away} color={colors.away} align="left" losing={awayLoses} mark={marks?.away} />
           <T variant="head" numberOfLines={2} style={{ color: D.markerText, fontSize: 15, lineHeight: 17, letterSpacing: 1.5, paddingBottom: 30, textAlign: 'center', maxWidth: 96 }}>
             {centerLabel}
           </T>
-          <Side team={home} color={colors.home} align="right" losing={homeLoses} />
+          <Side team={home} color={colors.home} align="right" losing={homeLoses} mark={marks?.home} />
         </View>
 
         {cols.length > 0 && (

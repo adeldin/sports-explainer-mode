@@ -80,7 +80,7 @@ export default function ScoreRows<G extends RowGame>({ games, selectedId, isFavo
                     <T variant="eyebrow" tone="live" style={{ fontSize: 10.5 }}>{S.gvLive}</T>
                   </View>
                 ) : null}
-                <T variant="small" numberOfLines={2} style={{ fontSize: 12.5, lineHeight: 16, textAlign: 'right' }}>{status}</T>
+                {status ? <T variant="small" numberOfLines={2} style={{ fontSize: 12.5, lineHeight: 16, textAlign: 'right' }}>{status}</T> : null}
               </View>
             </TouchableOpacity>
             <TouchableOpacity

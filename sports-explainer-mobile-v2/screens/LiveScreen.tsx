@@ -1393,7 +1393,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
   const soccerWords = { ft: S.scFullTime, ht: S.scHalfTime, aet: S.scAfterExtra, pens: S.scAfterPens };
   const posterCenter = !selectedGame ? ''
     : boardState === 'pre' ? preStatus(selectedGame)
-    : posterCenterLabel(centerSrc, flowCfg, S.gvFinal, selectedGame.status, soccerWords);
+    : (posterCenterLabel(centerSrc, flowCfg, S.gvFinal, selectedGame.status, soccerWords) || (isLive ? S.gvLive : ''));
   // Baseball moments read "Top 7th" (translated); every other sport uses period and clock.
   const momentLabel = flow.innings
     ? (period: number, _clock: string, half?: 'top' | 'bottom') => inningLabel(period, half, { top: S.inTop, bottom: S.inBot })
@@ -2045,7 +2045,17 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
           {/* 2.0 Game view: the poster, then everything the Live page showed for this one game,
               in the same order and under the same conditions as before. */}
           {posterHeader && (
-            <ScorePoster header={posterHeader} sport={selectedSport} centerLabel={posterCenter} language={language} style={styles.gameBlock} />
+            <ScorePoster
+              header={posterHeader}
+              sport={selectedSport}
+              centerLabel={posterCenter}
+              language={language}
+              marks={{
+                away: { logo: selectedGame.awayLogo, flag: selectedGame.awayFlag },
+                home: { logo: selectedGame.homeLogo, flag: selectedGame.homeFlag },
+              }}
+              style={styles.gameBlock}
+            />
           )}
 
           {/* Watch Next for a live game, high on the page (its old place). A finished game's goes

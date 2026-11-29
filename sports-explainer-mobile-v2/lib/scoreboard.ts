@@ -301,6 +301,13 @@ export async function fetchScoreboard(
     // Core events carry status on competitions[0].status (resolved in expandEvent);
     // site events carry it on the event. Prefer whichever is present.
     const st = comp?.status?.type ? comp.status : e.status;
+    // ESPN's clock for some rugby competitions never moves: it reads "1'" (clock 0) for the whole
+    // match (seen 2026-11-29, Argentina v Scotland: "1'" while the scoring log was at 11' and still
+    // "1'" at about 37'). A minute that is plainly wrong is worse than none, so once the match is
+    // more than five minutes old a live "1'" is dropped and the screens say just "Live".
+    const stuckClock = st?.type?.state === 'in' && Number(st?.clock) === 0
+      && String(st?.type?.shortDetail || '').trim() === "1'"
+      && !!e.date && Date.now() - Date.parse(e.date) > 5 * 60000;
     return {
       id: String(e.id),
       homeTeam: teamName(home),
@@ -311,7 +318,7 @@ export async function fetchScoreboard(
       awayScore: scoreOf(away),
       homeLogo: logoOf(home),
       awayLogo: logoOf(away),
-      status: st?.type?.shortDetail || st?.type?.description || '',
+      status: stuckClock ? '' : (st?.type?.shortDetail || st?.type?.description || ''),
       isLive: st?.type?.state === 'in',
       state: st?.type?.state,                          // ADDITIVE
       startTime: e.date ? Date.parse(e.date) : undefined, // ADDITIVE
