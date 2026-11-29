@@ -6,7 +6,7 @@ import { T, TextLink } from './ui2';
 import { useTheme, Theme } from '../lib/theme';
 import { Language } from '../lib/api';
 import { UI_STRINGS } from '../lib/strings';
-import { groupBroadcasts, storeUrls, tvServiceFor, isLinearChannel, type WatchApp } from '../lib/watchApps';
+import { groupBroadcasts, storeUrls, tvServiceFor, anyServiceTakes, type WatchApp } from '../lib/watchApps';
 import { useTvService } from '../lib/tvService';
 import TvServiceSheet from './TvServiceSheet';
 import { trackFeature } from '../lib/usage';
@@ -60,8 +60,8 @@ export default function WatchOn({ broadcasts, language, variant = 'prominent' }:
     );
   }
   const groups = groupBroadcasts(broadcasts, service);
-  // Only a game on an ordinary TV channel can be watched through a TV service.
-  const onTv = broadcasts.some(isLinearChannel);
+  // Only a game on an ordinary TV channel (or an ESPN one) can be watched through a service.
+  const onTv = broadcasts.some(anyServiceTakes);
   const buttons = groups.filter(g => g.app);
   const plain = groups.find(g => !g.app);
   return (

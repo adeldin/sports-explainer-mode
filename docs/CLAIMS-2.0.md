@@ -356,3 +356,33 @@ Things to know:
    App Store. The other apps (ESPN, Apple TV, NFL, MLB, NBA, Hulu, Sling, DIRECTV) use the app's
    link name and fall back to the App Store page. Android always uses the link name, then Google
    Play.
+10. Regional sports networks (added after Anthony named Marquee, and the Yankees' and Dodgers'
+    own networks). Each opens its own app, never the chosen TV service, because which regional
+    channels a service carries differs by service and by city. These apps only play the games
+    inside the team's home area.
+
+    | Channel as ESPN writes it | Team examples | Opens |
+    | --- | --- | --- |
+    | Marquee Sports Net | Cubs | Marquee Sports Network |
+    | SportsNet LA, Spectrum Sports Net | Dodgers, Lakers | Spectrum SportsNet |
+    | YES, MSG, MSGSN, MSG2, MSGB, "DAZN (YES)", "DAZN MIN" and other "DAZN ..." names | Yankees, Nets, Knicks, Rangers | DAZN |
+    | MLB.TV and any team name ending in .TV (Padres.TV, DBACKS.TV, Tigers.TV ...) | many | MLB |
+    | NESN | Red Sox, Bruins | NESN 360 |
+    | MASN | Orioles | MASN |
+    | CHSN | White Sox, Bulls, Blackhawks | CHSN |
+    | MNMT, MNMT2 | Wizards, Capitals | Monumental+ |
+    | Altitude Sports | Nuggets, Avalanche | Altitude+ |
+
+    To check: (a) YES and MSG. Reports from July and November 2026 say their streaming moved from
+    the Gotham Sports app to DAZN for the 2026-27 seasons, and ESPN's own data now writes
+    "DAZN (YES)". Whether Yankees baseball in 2027 is on DAZN too was not confirmed. (b) The team
+    .TV services are read as "inside the MLB app" from their names; true for the ones I know
+    (Padres, Diamondbacks, Rockies, Guardians, Twins), assumed for the newer ones.
+    Not given a button, shown as plain text: SNY (no app found), NBC Sports regional channels,
+    Space City Home Network, BravesVision, Rangers Sports Network, team services such as Jazz+,
+    ClipperVision, BlazerVision, MavsTV, and local stations.
+11. Disney+ (ESPN) is a sixth choice under "How do you watch live TV?". With it, ESPN's channels
+    (ESPN, ESPN2, ESPNU, ESPN+, ABC, SEC Network, ACC Network) open Disney+; everything else opens
+    its own app. This assumes the person's Disney+ plan includes ESPN. Disney's live TV service is
+    Hulu + Live TV, which was already on the list.
+
