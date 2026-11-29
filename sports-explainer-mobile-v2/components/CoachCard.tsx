@@ -7,6 +7,7 @@ import { UI_STRINGS } from '../lib/strings';
 import { hasSufficientState, deriveSituationTag, hasCoachContent } from '../lib/coach';
 import { summarizeSoccerPulse } from '../lib/soccerPulse';
 import GlossaryText from './GlossaryText';
+import { Cta } from './ui2';
 
 // Coach's Corner (premium #3) — the live strategic-insight layer BELOW the PlayCard. Collapsible,
 // Weather-app glanceable. Three render states keyed on the normalized situation + isPro:
@@ -199,10 +200,7 @@ export default function CoachCard({ sport, gameId, level, language, isPro, onUnl
         // FREE — factual hook + locked payoff. No Groq call fires.
         <>
           <Text style={styles.hook}>{S.coachHook}</Text>
-          <TouchableOpacity style={styles.unlockBtn} activeOpacity={0.85}
-            onPress={() => { Haptics.selectionAsync(); onUnlock(); }}>
-            <Text style={styles.unlockBtnText}>{S.coachUnlock}</Text>
-          </TouchableOpacity>
+          <Cta label={S.coachUnlock} icon="sparkles" size="lg" onPress={onUnlock} style={{ marginTop: 14 }} />
         </>
       ) : !expanded ? (
         // PRO collapsed — the Groq read fires only on this tap.
@@ -237,8 +235,6 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   capPillText: { color: '#F5A623', fontSize: 11, fontWeight: '800', letterSpacing: 0.2 },
   comingSoon: { color: t.textSecondary, fontSize: 14, lineHeight: 21, marginTop: 8 },
   hook: { color: t.textPrimary, fontSize: 15, fontWeight: '600', lineHeight: 22, marginTop: 10 },
-  unlockBtn: { marginTop: 14, backgroundColor: t.accent, borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
-  unlockBtnText: { color: '#ffffff', fontSize: 15, fontWeight: '800' },
   expandRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 },
   expandText: { color: t.accentCoolLight, fontSize: 14, fontWeight: '700' },
   chevron: { color: t.accentCoolLight, fontSize: 14, fontWeight: '800' },

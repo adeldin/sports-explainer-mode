@@ -7,6 +7,7 @@ import { UI_STRINGS } from '../lib/strings';
 import { RecapResponse, visibleProSections, RecapSectionKey } from '../lib/recap';
 import GlossaryText from './GlossaryText';
 import LockedSection from './LockedSection';
+import { Cta } from './ui2';
 
 // Post-Game Recap card (premium #1) — replaces the PlayCard on a FINAL game. Score + story
 // are visible to everyone (the hook); the three narrative sections are full for Pro/trial and
@@ -80,10 +81,7 @@ export default function RecapCard({ recap, isPro, sport, language, onUnlock }: P
 
       {/* Unlock CTA — free users only. */}
       {!isPro && (
-        <TouchableOpacity style={styles.unlockBtn} activeOpacity={0.85}
-          onPress={() => { Haptics.selectionAsync(); onUnlock(); }}>
-          <Text style={styles.unlockBtnText}>{S.recapUnlock}</Text>
-        </TouchableOpacity>
+        <Cta label={S.recapUnlock} icon="sparkles" size="lg" onPress={onUnlock} style={{ marginTop: 18 }} />
       )}
 
       {/* Shared glossary definition box. */}
@@ -116,8 +114,6 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // Subtle "Read on ESPN" link-out (text only — no third-party imagery). Sits under THE STORY.
   readOnEspn: { marginTop: 12, paddingVertical: 4 },
   readOnEspnText: { color: t.accent, fontSize: 13, fontWeight: '700' },
-  unlockBtn: { marginTop: 18, backgroundColor: t.accent, borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
-  unlockBtnText: { color: '#ffffff', fontSize: 15, fontWeight: '800' },
   // Glossary (mirrors PlayCard).
   glossaryTerm: { color: t.accent, textDecorationLine: 'underline', textDecorationStyle: 'solid' },
   glossaryDefBox: { marginTop: 14, padding: 14, backgroundColor: t.surface, borderRadius: 12, borderWidth: 1, borderColor: t.border, borderLeftWidth: 4, borderLeftColor: t.accent },
