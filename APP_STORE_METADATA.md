@@ -31,7 +31,7 @@ SportsWise 2.0 is a new look built around the game.
 ```
 New in 2.0: scores, stats and win chance that explain themselves. Watch any game and ask why, at your level, from rookie to expert.
 ```
-132/170 characters.
+131/170 characters.
 
 **Screenshots** (to be made; the store pages still show the old look). Plan, in this order, from
 real screens with made-up or public game data only, in the dark theme:
