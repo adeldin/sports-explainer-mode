@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { View, Text, TouchableOpacity, Pressable, StyleSheet } from 'react-native';
+import { View, TouchableOpacity, Pressable, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import Animated, {
   useSharedValue, useAnimatedStyle, withTiming, withSequence, interpolateColor, runOnJS, Easing,
 } from 'react-native-reanimated';
@@ -8,6 +9,9 @@ import { Sport } from '../lib/api';
 import { useTheme, Theme } from '../lib/theme';
 import { useAppState } from '../lib/appState';
 import { QUIZ, QuizQuestion } from '../lib/facts';
+import { T, LevelPills, FONT, RADIUS } from './ui2';
+import { MarkerCircle } from './ui2/CoachNote';
+import { GOOD, BAD } from './academy/kit/badges';
 
 interface Props {
   sportKeys: Sport[]; // one or more league keys; questions are pooled across them
@@ -16,28 +20,23 @@ interface Props {
   onWrong: () => void;
 }
 
-const CORRECT = '#34C759';
-const WRONG = '#FF3B30';
+const CORRECT = GOOD;
+const WRONG = BAD;
 
+// 2.0: the praise and consolation lines lost their emoji (no emoji as icons); the tick or cross
+// beside the line now says right or wrong.
 const ENCOURAGEMENT = [
-  "Nice work! 🎯",
-  "You got it! 🏆",
-  "That's right! ⭐",
-  "Correct! 🔥",
-  "Nailed it! 🎉",
+  "Nice work!",
+  "You got it!",
+  "That's right!",
+  "Correct!",
+  "Nailed it!",
 ];
 const WRONG_MESSAGES = [
-  "So close! 📚",
-  "Not quite — but now you know! 🎓",
-  "Good try! 💪",
-  "Almost! Check below 👇",
-];
-
-const LEVELS: Array<{ key: 'kid' | 'beginner' | 'intermediate' | 'expert'; label: string }> = [
-  { key: 'kid', label: 'Rookie' },
-  { key: 'beginner', label: 'Beginner' },
-  { key: 'intermediate', label: 'Intermediate' },
-  { key: 'expert', label: 'Expert' },
+  "So close!",
+  "Not quite, but now you know!",
+  "Good try!",
+  "Almost! Check below.",
 ];
 
 function pick<T>(arr: T[]): T {
@@ -125,10 +124,16 @@ function QuizOption({ label, mode, bounce, shake, disabled, onPress, theme, styl
   const revealed = mode === 'green' || mode === 'red';
   return (
     <Animated.View style={[styles.option, aStyle]}>
-      <Pressable style={styles.optionPress} onPress={onPress} disabled={disabled}>
-        <Text style={[styles.optionText, revealed && styles.optionTextRevealed]}>{label}</Text>
-        {mode === 'green' && <Text style={styles.mark}>✓</Text>}
-        {mode === 'red' && <Text style={styles.mark}>✕</Text>}
+      <Pressable
+        style={styles.optionPress}
+        onPress={onPress}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled, selected: revealed }}>
+        <T variant="body" weight="semi" style={[styles.optionText, revealed && styles.optionTextRevealed]}>{label}</T>
+        {mode === 'green' && <Ionicons name="checkmark" size={20} color="#FFFFFF" style={styles.mark} />}
+        {mode === 'red' && <Ionicons name="close" size={20} color="#FFFFFF" style={styles.mark} />}
       </Pressable>
     </Animated.View>
   );
@@ -250,31 +255,13 @@ export default function QuizCard({ sportKeys, streak, onCorrect, onWrong }: Prop
 
   return (
     <Animated.View style={[styles.card, cardStyle]}>
-      {/* Level picker — tapping re-pools/re-picks via the level-dependent reset effect.
-          The highlighted pill doubles as the "what level am I on" indicator. */}
-      <View style={styles.levelRow}>
-        {LEVELS.map(l => {
-          const active = level === l.key;
-          return (
-            <TouchableOpacity
-              key={l.key}
-              style={[styles.levelPill, active && styles.levelPillActive]}
-              onPress={async () => { await Haptics.selectionAsync(); setLevel(l.key); }}
-              activeOpacity={0.7}>
-              <Text
-                style={[styles.levelPillText, active && styles.levelPillTextActive]}
-                numberOfLines={1}
-                adjustsFontSizeToFit>
-                {l.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      {/* Level picker: the app-wide level (the same one Settings and the Live tab use). Game content
+          is English only, so the names are the English ones. Tapping re-pools via the reset effect. */}
+      <LevelPills value={level} onChange={setLevel} language="en" style={styles.levelRow} />
 
       {question ? (
         <>
-          <Text style={styles.question}>{question.q}</Text>
+          <T variant="title" style={styles.question}>{question.q}</T>
 
           <View style={styles.options}>
             {view.options.map((opt, i) => (
@@ -294,48 +281,62 @@ export default function QuizCard({ sportKeys, streak, onCorrect, onWrong }: Prop
 
           {answered && (
             <Animated.View style={revealStyle}>
-              {message && <Text style={styles.message}>{message}</Text>}
-              <Text style={styles.explanation}>{question.explanation}</Text>
+              {/* The explanation, in the coach's marker style: the praise or consolation line as the
+                  lead, then the one-sentence explanation. */}
+              <View style={styles.explainRow} accessible accessibilityLabel={`${message ?? ''} ${question.explanation}`}>
+                <MarkerCircle size={30} />
+                <View style={{ flex: 1 }}>
+                  {message && (
+                    <View style={styles.messageRow}>
+                      <Ionicons name={selected === view.answer ? 'checkmark-circle' : 'close-circle'} size={18} color={selected === view.answer ? CORRECT : WRONG} />
+                      <T variant="body" style={styles.message}>{message}</T>
+                    </View>
+                  )}
+                  <T variant="body" tone="secondary" style={styles.explanation}>{question.explanation}</T>
+                </View>
+              </View>
               {questions.length > 1 && (
-                <TouchableOpacity onPress={next} activeOpacity={0.7} style={styles.nextRow}>
-                  <Text style={styles.nextText}>Next question →</Text>
+                <TouchableOpacity
+                  onPress={next}
+                  activeOpacity={0.7}
+                  style={styles.nextRow}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Next question">
+                  <T variant="body" tone="accent" style={styles.nextText}>Next question</T>
+                  <Ionicons name="arrow-forward" size={16} color={theme.accentText} />
                 </TouchableOpacity>
               )}
             </Animated.View>
           )}
         </>
       ) : (
-        <Text style={styles.emptyText}>No questions at this level yet — try another level.</Text>
+        <T variant="body" tone="secondary">No questions at this level yet. Try another level.</T>
       )}
     </Animated.View>
   );
 }
 
 const makeStyles = (t: Theme) => StyleSheet.create({
-  // Elevated "game card" feel.
+  // The quiz card: a hero Card (surface, 1px border, radius 26) with a soft lift.
   card: {
     backgroundColor: t.surface,
-    borderRadius: 18,
+    borderRadius: RADIUS.poster,
     padding: 18,
     borderWidth: 1,
     borderColor: t.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.18,
+    shadowOpacity: t.mode === 'dark' ? 0.25 : 0.08,
     shadowRadius: 12,
-    elevation: 5,
+    elevation: 3,
   },
-  // Level picker — four equal-width pills forced onto a single row (no wrap).
-  levelRow: { flexDirection: 'row', gap: 6, marginBottom: 12 },
-  levelPill: { flex: 1, minHeight: 34, paddingHorizontal: 4, paddingVertical: 6, borderRadius: 8, backgroundColor: t.surfaceAlt, borderWidth: 1, borderColor: t.border, alignItems: 'center', justifyContent: 'center' },
-  levelPillActive: { backgroundColor: t.accent, borderColor: t.accent },
-  levelPillText: { color: t.textSecondary, fontSize: 11, fontWeight: '700', textAlign: 'center' },
-  levelPillTextActive: { color: t.onAccent },
-  question: { color: t.textPrimary, fontSize: 17, fontWeight: '800', lineHeight: 24, marginBottom: 16 },
+  levelRow: { marginBottom: 16 },
+  question: { fontSize: 20, lineHeight: 26, marginBottom: 16 },
   options: { gap: 10 },
   option: {
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: 16,
+    borderWidth: 1.5,
     minHeight: 52,
     overflow: 'hidden',
   },
@@ -346,14 +347,15 @@ const makeStyles = (t: Theme) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingVertical: 13,
   },
-  optionText: { color: t.textPrimary, fontSize: 16, fontWeight: '600', flex: 1 },
-  optionTextRevealed: { color: '#ffffff', fontWeight: '800' },
-  mark: { color: '#ffffff', fontSize: 17, fontWeight: '900', marginLeft: 10 },
-  emptyText: { color: t.textSecondary, fontSize: 15, lineHeight: 22 },
-  message: { color: t.accentText, fontSize: 15, fontWeight: '800', marginTop: 16 },
-  explanation: { color: t.textSecondary, fontSize: 14, lineHeight: 21, marginTop: 8 },
-  nextRow: { marginTop: 16, alignSelf: 'flex-end' },
-  nextText: { color: t.accentText, fontSize: 14, fontWeight: '700' },
+  optionText: { fontSize: 16, flex: 1 },
+  optionTextRevealed: { color: '#ffffff', fontFamily: FONT.textBold },
+  mark: { marginLeft: 10 },
+  explainRow: { flexDirection: 'row', gap: 12, marginTop: 18 },
+  messageRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  message: { fontFamily: FONT.textBold },
+  explanation: { marginTop: 4 },
+  nextRow: { marginTop: 16, alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 5 },
+  nextText: { fontFamily: FONT.textBold, fontSize: 14.5 },
 });
