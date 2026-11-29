@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
 import { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { SoccerPitch, ScenarioPills, DifficultyTabs, NextButton, LandscapeGameShell, SOCCER_PITCH_RATIO, FE } from './kit';
+import { SoccerPitch, ScenarioPills, DifficultyTabs, NextButton, LandscapeGameShell, SOCCER_PITCH_RATIO, CallButton, ToolButton, ResultTag } from './kit';
+import { T, RADIUS, FONT } from '../ui2';
 import {
   SCENARIOS, BUILD, WIDX, themPosAt, usPosAt, ballAt, breadcrumbTimes,
   type Pt, type StpOption, type Depth, type Grade,
@@ -43,10 +44,10 @@ function Prompt({ text, hint, styles, compact }: { text: string; hint?: string; 
   const parts = text.split('**');
   return (
     <View style={[styles.prompt, compact && styles.promptLs]}>
-      <Text style={[styles.promptTxt, compact && styles.promptTxtLs]}>
-        {parts.map((p, i) => (i % 2 ? <Text key={i} style={styles.promptB}>{p}</Text> : p))}
-      </Text>
-      {!!hint && <Text style={[styles.hintTxt, compact && styles.hintTxtLs]}>{hint}</Text>}
+      <T variant="body" weight="semi" style={[styles.promptTxt, compact && styles.promptTxtLs]}>
+        {parts.map((p, i) => (i % 2 ? <T key={i} variant="body" style={[styles.promptTxt, compact && styles.promptTxtLs, styles.promptB]}>{p}</T> : p))}
+      </T>
+      {!!hint && <T variant="small" tone="secondary" style={[styles.hintTxt, compact && styles.hintTxtLs]}>{hint}</T>}
     </View>
   );
 }
@@ -317,23 +318,23 @@ export default function SwitchThePlayGame(_props: AcademyGameProps) {
 
   // ── controls ──
   const promptText = phase === 'idle'
-    ? 'Tap **▶ Play the build-up** — watch the ball travel, and watch the block move **because** of it.'
+    ? 'Tap **Play the build-up**: watch the ball travel, and watch the block move **because** of it.'
     : phase === 'playing'
-      ? 'The ball travels — **watch them slide with it…**'
+      ? 'The ball travels: **watch them slide with it…**'
       : phase === 'ready'
-        ? "⏸ **The tape stops here.** They've slid over — line, pivot, or switch?"
+        ? "**The tape stops here.** They've slid over: line, pivot, or switch?"
         : phase === 'done'
-          ? "The switch attacks **where the defense isn't** — when it's on, and only then."
+          ? "The switch attacks **where the defense isn't**, when it's on, and only then."
           : chosen === 'switch'
-            ? (grade?.k === 'good' ? 'Back to the pivot — **and the driven diagonal!**' : 'The fifty-yard ball — **hangs…**')
+            ? (grade?.k === 'good' ? 'Back to the pivot, **and the driven diagonal!**' : 'The fifty-yard ball: **hangs…**')
             : chosen === 'line'
-              ? (grade?.k === 'good' ? 'One touch past him — **into the channel!**' : 'Down the line — **into bodies.**')
-              : 'Back to the six — **keep it moving.**';
+              ? (grade?.k === 'good' ? 'One touch past him, **into the channel!**' : 'Down the line, **into bodies.**')
+              : 'Back to the six: **keep it moving.**';
   const promptBlock = <Prompt text={promptText} hint={answered ? HINT_DONE : HINT_LIVE} styles={styles} compact={landscape} />;
   const legend = (
     <View style={[styles.legend, landscape && styles.legendLs]}>
-      {([['Your team (attacking right)', ATT], ['Their block — sliding to the ball', DEF], ['Keepers', GK_C]] as [string, string][]).map(([lbl, c]) => (
-        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</Text></View>
+      {([['Your team (attacking right)', ATT], ['Their block, sliding to the ball', DEF], ['Keepers', GK_C]] as [string, string][]).map(([lbl, c]) => (
+        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</T></View>
       ))}
     </View>
   );
@@ -344,43 +345,60 @@ export default function SwitchThePlayGame(_props: AcademyGameProps) {
     <View style={styles.controls}>
       {/* Colour follows the LIVE action: Play carries the accent until it is pressed, then the three
           calls take it and Play drops to muted blue. Enablement is untouched. */}
-      <TouchableOpacity style={[styles.filmBtn, phase !== 'idle' && styles.btnMuted, landscape && styles.filmBtnLs]} activeOpacity={0.85} disabled={phase !== 'idle'} onPress={play}>
-        <Text style={[styles.filmTxt, phase !== 'idle' && styles.btnMutedTxt, landscape && styles.filmTxtLs]}>▶ Play the build-up</Text>
-      </TouchableOpacity>
-      <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={resetPlay}>
-        <Text style={styles.ghostTxt}>↺ Reset</Text>
-      </TouchableOpacity>
+      <CallButton
+        label="Play the build-up"
+        icon={phase === 'idle' ? 'play' : undefined}
+        disabled={phase !== 'idle'}
+        dim={false}
+        onPress={play}
+        style={[styles.filmBtn, phase !== 'idle' && styles.btnMuted]}
+        textStyle={[styles.filmTxt, phase !== 'idle' && styles.btnMutedTxt, landscape && styles.filmTxtLs]}
+      />
+      <ToolButton label="Reset" icon="refresh" style={styles.resetBtn} onPress={resetPlay} />
     </View>
   ) : null;
   const judgeBtn = (o: StpOption, main: string, sub: string, alt: boolean) => (
-    <TouchableOpacity key={o} style={[styles.judgeBtn, phase !== 'ready' && styles.btnMuted, landscape && styles.judgeBtnLs]} activeOpacity={0.85} disabled={phase !== 'ready'} onPress={() => choose(o)}>
-      <Text style={[styles.judgeTxt, phase !== 'ready' && styles.btnMutedTxt, landscape && styles.judgeTxtLs]}>{main}</Text>
-      <Text style={[styles.judgeSub, phase !== 'ready' && styles.btnMutedTxt, landscape && styles.judgeSubLs]}>{sub}</Text>
+    <TouchableOpacity
+      key={o}
+      style={[styles.judgeBtn, phase !== 'ready' && styles.btnMuted, landscape && styles.judgeBtnLs]}
+      activeOpacity={0.85}
+      disabled={phase !== 'ready'}
+      accessibilityRole="button"
+      accessibilityLabel={`${main}, ${sub}`}
+      accessibilityState={{ disabled: phase !== 'ready' }}
+      onPress={() => choose(o)}>
+      <T variant="body" tone="onAccent" style={[styles.judgeTxt, phase !== 'ready' && styles.btnMutedTxt, landscape && styles.judgeTxtLs]}>{main}</T>
+      <T variant="small" tone="onAccent" style={[styles.judgeSub, phase !== 'ready' && styles.btnMutedTxt, landscape && styles.judgeSubLs]}>{sub}</T>
     </TouchableOpacity>
   );
   // the three balls — UNMOUNT on reveal so the verdict takes their space (Reset + Next stay, in the footer)
   const judge = !answered ? (
     <View style={landscape ? styles.judgeCol : styles.judgeRow}>
       {judgeBtn('line', 'Down the LINE', 'take them on at the touchline', false)}
-      {judgeBtn('pivot', 'PIVOT — recycle', 'backwards to go forwards', true)}
-      {judgeBtn('switch', 'SWITCH — long diagonal', 'attack the far side', true)}
+      {judgeBtn('pivot', 'PIVOT: recycle', 'backwards to go forwards', true)}
+      {judgeBtn('switch', 'SWITCH: long diagonal', 'attack the far side', true)}
     </View>
   ) : null;
   const verdictCard = answered && grade ? (
     <View style={styles.verdict}>
-      <Text style={[styles.vtag, grade.k === 'good' ? styles.vtagGood : grade.k === 'ok' ? styles.vtagOk : styles.vtagBad]}>
-        {grade.k === 'good' ? 'Right ball' : grade.k === 'ok' ? 'Defensible' : 'Wrong ball'}
-      </Text>
-      <Text style={styles.vtitle}>{grade.t}</Text>
-      <Text style={styles.vbody}>{grade.b}</Text>
-      <Text style={styles.readLbl}>COACH'S READ</Text>
+      <View style={styles.vtag}>
+        {grade.k === 'ok' ? (
+          // Defensible: this piece's own amber chip (between right and wrong), in the ResultTag shape.
+          <View style={styles.okChip}><T variant="eyebrow" style={styles.okChipTxt} numberOfLines={1}>Defensible</T></View>
+        ) : (
+          <ResultTag text={grade.k === 'good' ? 'Right ball' : 'Wrong ball'} kind={grade.k === 'good' ? 'good' : 'bad'} />
+        )}
+      </View>
+      <T variant="body" weight="bold" style={styles.vtitle}>{grade.t}</T>
+      <T variant="body" tone="secondary" style={styles.vbody}>{grade.b}</T>
+      <T variant="eyebrow" tone="secondary" style={styles.readLbl}>COACH'S READ</T>
       <DifficultyTabs level={level} onSelect={setLevel} compact={landscape} />
-      <Text style={styles.vbody}>{s.why[depth]}</Text>
+      <T variant="body" tone="secondary" style={styles.vbody}>{s.why[depth]}</T>
     </View>
   ) : null;
   const postRow = (
     <View style={landscape ? styles.lsPostRow : styles.postRow}>
-      <TouchableOpacity style={styles.ghostBtnC} activeOpacity={0.8} onPress={resetPlay}><Text style={styles.ghostTxt} numberOfLines={1}>↺ Reset</Text></TouchableOpacity>
+      <ToolButton label="Reset" icon="refresh" style={styles.ghostBtnC} onPress={resetPlay} />
       <NextButton visible variant="filled" style={landscape ? styles.lsNextFill : undefined} label={landscape ? 'Next →' : 'Next scenario →'} onPress={nextScenario} />
     </View>
   );
@@ -424,53 +442,49 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   legendLs: { gap: 7, marginTop: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
-  // Prompt.
-  legendTxtLs: { fontSize: 10 },
+  legendTxt: { fontSize: 11.5, lineHeight: 15 },
+  legendTxtLs: { fontSize: 10, lineHeight: 13 },
   lsLegendUnder: { minHeight: LS_LEGEND_RESERVE, paddingTop: 4, justifyContent: 'center' },
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
+  // Prompt.
+  prompt: { backgroundColor: t.surface, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: t.border },
   promptLs: { padding: 9 },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
+  promptTxt: { fontSize: 14, lineHeight: 20 },
   promptTxtLs: { fontSize: 12.5, lineHeight: 17 },
-  promptB: { color: AMBER, fontWeight: '800' },
-  hintTxt: { color: t.textSecondaryOnDark, fontSize: 12, fontWeight: '600', marginTop: 6 },
+  promptB: { color: AMBER, fontFamily: FONT.textBold },
+  hintTxt: { fontFamily: FONT.textSemi, fontSize: 12, lineHeight: 16, marginTop: 6 },
+  hintTxtLs: { fontSize: 10.5, lineHeight: 14, marginTop: 4 },
   // Film row.
-  hintTxtLs: { fontSize: 10.5, marginTop: 4 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' },
   // Border on the BASE (transparent) so the muted state can show one without a 1pt size jump.
-  filmBtn: { flex: 1, minWidth: 150, backgroundColor: t.accent, borderWidth: 1, borderColor: 'transparent', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
-  filmBtnLs: { minHeight: 44, paddingVertical: 9 },
-  filmTxt: { color: '#fff', fontSize: 14, fontWeight: '800' },
+  filmBtn: { flex: 1, minWidth: 150, borderWidth: 1, borderColor: 'transparent' },
+  filmTxt: { fontSize: 14 },
   filmTxtLs: { fontSize: 13 },
-  // Not-yet-live control: muted blue (the module's own surface), NOT a dimmed accent — the accent
-  // belongs to whichever button is actually pressable right now.
-  // A dark button always carries a visible border, so it never reads as an unoutlined floating block.
-  btnMuted: { backgroundColor: t.surface, borderColor: t.border },
-  btnMutedTxt: { color: t.textSecondaryOnDark },
-  // Choice buttons.
+  resetBtn: { alignSelf: 'center' },
+  // Not-yet-live control: muted (the module's own surface), NOT a dimmed accent: the accent
+  // belongs to whichever button is actually pressable right now. It always carries a visible border.
+  btnMuted: { backgroundColor: t.surface, borderColor: t.borderStrong },
+  btnMutedTxt: { color: t.textSecondary },
+  // Choice buttons: the CallButton shape (fully round, accent) with a second line under the call.
   judgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   judgeCol: { gap: 8, marginTop: 4, flexWrap: 'nowrap' },
-  judgeBtn: { flex: 1, minWidth: 150, backgroundColor: t.accent, borderWidth: 1, borderColor: 'transparent', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center' },
+  judgeBtn: { flex: 1, minWidth: 150, minHeight: 44, backgroundColor: t.accent, borderWidth: 1, borderColor: 'transparent', borderRadius: RADIUS.pill, paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   judgeBtnLs: { alignSelf: 'stretch', flexGrow: 0, flexShrink: 0, flexBasis: 'auto', minWidth: 0, minHeight: 44, paddingVertical: 9 },
-  // Peer CHOICE buttons share ONE style (accent) — a colour difference would leak the answer key.
-  judgeTxt: { color: '#fff', fontSize: 13.5, fontWeight: '800' },
-  judgeTxtLs: { fontSize: 13 },
-  judgeSub: { color: '#fff', fontSize: 10.5, fontWeight: '600', opacity: 0.85, marginTop: 2 },
+  // Peer CHOICE buttons share ONE style (accent): a colour difference would leak the answer key.
+  judgeTxt: { fontFamily: FONT.textBold, fontSize: 14, lineHeight: 18, textAlign: 'center' },
+  judgeTxtLs: { fontSize: 13, lineHeight: 17 },
+  judgeSub: { fontSize: 11, lineHeight: 14, opacity: 0.85, marginTop: 1, textAlign: 'center' },
+  judgeSubLs: { fontSize: 10, lineHeight: 13 },
   // Verdict.
-  judgeSubLs: { fontSize: 10 },
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: t.border },
-  vtag: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 8 },
-  vtagGood: { backgroundColor: FE.goodBg, color: FE.good },
-  vtagOk: { backgroundColor: '#fef3e2', color: '#8a5a1c' },
-  vtagBad: { backgroundColor: FE.badBg, color: FE.bad },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
-  readLbl: { color: t.textSecondaryOnDark, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, marginTop: 8 },
+  verdict: { backgroundColor: t.surface, borderRadius: RADIUS.card, padding: 16, borderWidth: 1, borderColor: t.border },
+  vtag: { flexDirection: 'row', marginBottom: 10 },
+  okChip: { backgroundColor: '#fef3e2', borderRadius: RADIUS.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  okChipTxt: { color: '#8a5a1c', letterSpacing: 0.8 },
+  vtitle: { fontSize: 16, lineHeight: 21, marginBottom: 4 },
+  vbody: { fontSize: 14, lineHeight: 21 },
+  readLbl: { marginTop: 10 },
   // Post-call rows + shared buttons.
   postRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', paddingVertical: 10 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 14 },
-  ghostBtnC: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
+  ghostBtnC: { alignSelf: 'center', paddingHorizontal: 12 },
 });

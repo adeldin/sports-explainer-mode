@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
 import { Line, Circle, Ellipse, Path, G, Text as SvgText } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { FootballField, LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FOOTBALL_FIELD_RATIO, FIELD, FE } from './kit';
+import { FootballField, LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FOOTBALL_FIELD_RATIO, FIELD, FE, ResultTag, CallButton, ToolButton } from './kit';
+import { T, RADIUS } from '../ui2';
 import {
   SCEN, motionPos, M0, M1, OLINE, DLINE, QB, RB, WR_TOP, WR_BOT, BALL_AT,
   WR_REL, MOT_REL, LOCK_CORNERS, LOCK_NICKEL, ZONE_LANDMARKS, DROP_BK0, DROP_BK1, DROP_NICKEL,
@@ -235,9 +236,7 @@ export default function MotionManOrZoneGame(_props: AcademyGameProps) {
     <View style={styles.stageWrap}>
       <FootballField players={[]} overlay={dyn} showLos={false} />
       {phase === 'decide' && (
-        <TouchableOpacity style={styles.replay} activeOpacity={0.8} hitSlop={10} onPress={resetPlay}>
-          <Text style={styles.replayTxt}>↺ run the motion again</Text>
-        </TouchableOpacity>
+        <ToolButton label="Run the motion again" icon="refresh" style={styles.replay} onPress={resetPlay} />
       )}
     </View>
   );
@@ -246,28 +245,30 @@ export default function MotionManOrZoneGame(_props: AcademyGameProps) {
   const pills = <ScenarioPills wrap={landscape} items={SCEN.map((sc, i) => ({ key: String(i), name: sc.tab }))} currentKey={String(idx)} onSelect={k => selectScenario(Number(k))} />;
   const promptNode = (
     <View style={[styles.prompt, landscape && styles.promptLs]}>
-      <Text style={[styles.promptTxt, landscape && styles.promptTxtLs]}>
+      <T variant="body" weight="semi" style={[styles.promptTxt, landscape && styles.promptTxtLs]}>
         {phase === 'preMotion'
-          ? <>Same formation, same defense. <Text style={styles.promptB}>Send the ringed man across and watch what they do about it.</Text></>
+          ? <>Same formation, same defense. <T variant="body" tone="accent" weight="bold" style={[styles.promptTxt, landscape && styles.promptTxtLs]}>Send the ringed man across and watch what they do about it.</T></>
           : phase === 'motion'
-            ? <>He's moving — <Text style={styles.promptB}>who goes with him?</Text></>
+            ? <>He's moving. <T variant="body" tone="accent" weight="bold" style={[styles.promptTxt, landscape && styles.promptTxtLs]}>Who goes with him?</T></>
             : phase === 'decide'
-              ? <>Motion's done. <Text style={styles.promptB}>Man coverage or zone?</Text></>
+              ? <>Motion's done. <T variant="body" tone="accent" weight="bold" style={[styles.promptTxt, landscape && styles.promptTxtLs]}>Man coverage or zone?</T></>
               : <>The snap answers it: people, or patches of grass.</>}
-      </Text>
-      <Text style={[styles.hintTxt, landscape && styles.hintTxtLs]}>
+      </T>
+      <T variant="small" tone="secondary" weight="semi" style={[styles.hintTxt, landscape && styles.hintTxtLs]}>
         {phase === 'preMotion' ? 'Grass doesn\'t travel. People do.'
           : phase === 'decide' ? 'Chased across = man. Everyone bumps one spot = zone. Half-chase then a handoff is its own answer.' : ''}
-      </Text>
+      </T>
     </View>
   );
   const motionBtn = phase === 'preMotion'
-    ? <TouchableOpacity style={[styles.goBtn, landscape && styles.goBtnLs]} activeOpacity={0.85} onPress={sendMotion}><Text style={[styles.goTxt, landscape && styles.goTxtLs]}>Send him in motion</Text></TouchableOpacity>
+    ? <CallButton label="Send him in motion" style={landscape ? undefined : styles.goBtn} onPress={sendMotion} />
     : null;
+  // Two-line call buttons (title + meaning), so CallButton's one label does not fit; same round
+  // accent look by hand.
   const callBtn = (opt: CoverageCall, title: string, sub: string, alt?: boolean) => (
-    <TouchableOpacity key={opt} style={[styles.callBtn, landscape && styles.callBtnLs]} activeOpacity={0.85} onPress={() => choose(opt)}>
-      <Text style={[styles.callTitle, landscape && styles.callTitleLs]}>{title}</Text>
-      <Text style={[styles.callSub, landscape && styles.callSubLs]}>{sub}</Text>
+    <TouchableOpacity key={opt} style={[styles.callBtn, landscape && styles.callBtnLs]} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`${title}, ${sub}`} onPress={() => choose(opt)}>
+      <T variant="body" tone="onAccent" weight="bold" style={[styles.callTitle, landscape && styles.callTitleLs]}>{title}</T>
+      <T variant="small" tone="onAccent" weight="semi" style={[styles.callSub, landscape && styles.callSubLs]}>{sub}</T>
     </TouchableOpacity>
   );
   const callButtons = phase === 'decide' ? (
@@ -279,36 +280,36 @@ export default function MotionManOrZoneGame(_props: AcademyGameProps) {
   const legend = (
     <View style={[styles.legend, landscape && styles.legendLs]}>
       {([['Offense', FE.orange], ['Defense', FE.blue], ['Ball', BALL_BROWN]] as [string, string][]).map(([lbl, c]) => (
-        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</Text></View>
+        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</T></View>
       ))}
-      <View style={styles.legendItem}><View style={styles.legendRing} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>the man in motion</Text></View>
+      <View style={styles.legendItem}><View style={styles.legendRing} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>the man in motion</T></View>
     </View>
   );
-  // The legend, in the shell's under-field strip — a compact wrap row sized to the field width.
+  // The legend, in the shell's under-field strip: a compact wrap row sized to the field width.
   const lsLegendUnder = <View style={styles.lsLegendUnder}>{legend}</View>;
   const verdictCard = answered && v ? (
     <View style={[styles.verdict, landscape && styles.verdictCompact]}>
       <View style={styles.tagRow}>
-        <Text style={[styles.tag, correct ? styles.tagGood : styles.tagBad]}>{correct ? 'Called it' : 'Missed it'}</Text>
-        <Text style={[styles.tag, styles.tagMode]}>{called === 'man' ? 'You said man' : 'You said zone'}</Text>
+        <ResultTag text={correct ? 'Called it' : 'Missed it'} kind={correct ? 'good' : 'bad'} />
+        <ResultTag text={called === 'man' ? 'You said man' : 'You said zone'} kind="neutral" />
       </View>
-      <Text style={styles.vtitle} numberOfLines={landscape ? 2 : undefined}>{v.t}</Text>
-      <Text style={styles.vbody}>{v.b}</Text>
-      <Text style={styles.readLbl}>COACH'S READ</Text>
+      <T variant="body" weight="bold" style={styles.vtitle} numberOfLines={landscape ? 2 : undefined}>{v.t}</T>
+      <T variant="small" tone="secondary" style={styles.vbody}>{v.b}</T>
+      <T variant="eyebrow" tone="secondary" style={styles.readLbl}>COACH'S READ</T>
       <DifficultyTabs level={level} onSelect={setLevel} compact={landscape} />
-      <Text style={styles.vbody}>{s.why[depth]}</Text>
+      <T variant="small" tone="secondary" style={styles.vbody}>{s.why[depth]}</T>
     </View>
   ) : null;
   const foot = (
-    <Text style={styles.foot}>Motion doesn't just move a player — <Text style={styles.footB}>it buys information</Text>. Watch who answers it.</Text>
+    <T variant="small" tone="secondary" style={styles.foot}>Motion doesn't just move a player, <T variant="small" tone="secondary" weight="bold" style={styles.foot}>it buys information</T>. Watch who answers it.</T>
   );
-  const resetBtnC = <TouchableOpacity style={styles.ghostBtnC} activeOpacity={0.8} onPress={resetPlay}><Text style={styles.ghostTxt} numberOfLines={1}>↺ Reset</Text></TouchableOpacity>;
+  const resetBtnC = <ToolButton label="Reset" icon="refresh" style={styles.ghostBtnC} onPress={resetPlay} />;
   const lsFooter = (
     <View style={styles.lsPostRow}>
       {resetBtnC}
       {answered
         ? <NextButton visible variant="filled" style={styles.lsNextFill} label="Next →" onPress={nextScenario} />
-        : <Text style={[styles.hintTxt, landscape && styles.hintTxtLs, { flex: 1 }]} numberOfLines={2}>Three looks, one question.</Text>}
+        : <T variant="small" tone="secondary" weight="semi" style={[styles.hintTxt, landscape && styles.hintTxtLs, { flex: 1 }]} numberOfLines={2}>Three looks, one question.</T>}
     </View>
   );
 
@@ -337,7 +338,7 @@ export default function MotionManOrZoneGame(_props: AcademyGameProps) {
       {motionBtn}
       {callButtons}
       <View style={styles.controls}>
-        <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={resetPlay}><Text style={styles.ghostTxt}>↺ Reset</Text></TouchableOpacity>
+        <ToolButton label="Reset" icon="refresh" onPress={resetPlay} />
         {answered && <NextButton visible variant="filled" label="Next look →" onPress={nextScenario} />}
       </View>
       {foot}
@@ -349,52 +350,40 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
   content: { padding: 16, paddingBottom: 40, gap: 10 },
   stageWrap: { position: 'relative' },
-  replay: { position: 'absolute', top: 10, right: 10, borderWidth: 1.5, borderColor: 'rgba(244,244,238,.75)', backgroundColor: 'rgba(13,27,62,.6)', paddingHorizontal: 11, paddingVertical: 8, borderRadius: 9 },
-  replayTxt: { color: '#F4F4EE', fontSize: 11.5, fontWeight: '700' },
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
+  replay: { position: 'absolute', top: 10, right: 10, paddingHorizontal: 11 },
+  prompt: { backgroundColor: t.surface, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: t.border },
   promptLs: { padding: 9 },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
+  promptTxt: { fontSize: 13.5, lineHeight: 20 },
   promptTxtLs: { fontSize: 12.5, lineHeight: 17 },
-  promptB: { color: t.accentText, fontWeight: '800' },
-  hintTxt: { color: t.textSecondaryOnDark, fontSize: 12, fontWeight: '600', marginTop: 6 },
-  hintTxtLs: { fontSize: 10.5, marginTop: 4 },
-  goBtn: { backgroundColor: t.accent, borderRadius: 12, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', minHeight: 48 },
-  goBtnLs: { minHeight: 44, paddingVertical: 9 },
-  goTxt: { color: '#fff', fontSize: 15, fontWeight: '800' },
-  goTxtLs: { fontSize: 14 },
+  hintTxt: { fontSize: 12, lineHeight: 16, marginTop: 6 },
+  hintTxtLs: { fontSize: 10.5, lineHeight: 14, marginTop: 4 },
+  goBtn: { minHeight: 48 },
   callRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   callCol: { gap: 8, flexWrap: 'nowrap' },
-  callBtn: { flexGrow: 1, minWidth: 140, minHeight: 48, backgroundColor: t.accent, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+  callBtn: { flexGrow: 1, minWidth: 140, minHeight: 48, backgroundColor: t.accent, borderRadius: RADIUS.pill, paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
   callBtnLs: { alignSelf: 'stretch', flexGrow: 0, flexShrink: 0, flexBasis: 'auto', minWidth: 0, minHeight: 44, paddingVertical: 9 },
-  // Peer CHOICE buttons share ONE style (accent) — a colour difference would leak the answer key.
-  callTitle: { color: '#fff', fontSize: 13.5, fontWeight: '800' },
-  callTitleLs: { fontSize: 13 },
-  callSub: { color: '#fff', fontSize: 10.5, fontWeight: '600', opacity: 0.85, marginTop: 2 },
-  callSubLs: { fontSize: 10 },
+  // Peer CHOICE buttons share ONE style (accent): a colour difference would leak the answer key.
+  callTitle: { fontSize: 13.5, lineHeight: 18 },
+  callTitleLs: { fontSize: 13, lineHeight: 17 },
+  callSub: { fontSize: 10.5, lineHeight: 14, opacity: 0.85, marginTop: 2 },
+  callSubLs: { fontSize: 10, lineHeight: 13 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 6 },
   legendLs: { gap: 7, marginTop: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
   legendRing: { width: 11, height: 11, borderRadius: 6, borderWidth: 2, borderColor: AMBER },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
-  legendTxtLs: { fontSize: 10 },
+  legendTxt: { fontSize: 11, lineHeight: 14 },
+  legendTxtLs: { fontSize: 10, lineHeight: 13 },
   lsLegendUnder: { minHeight: LS_LEGEND_RESERVE, paddingTop: 4, justifyContent: 'center' },
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 16, borderWidth: 1, borderColor: t.border },
-  verdictCompact: { padding: 12 },
+  verdict: { backgroundColor: t.surface, borderRadius: RADIUS.card, padding: 16, borderWidth: 1, borderColor: t.border },
+  verdictCompact: { padding: 12, borderRadius: 18 },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8 },
-  tag: { fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden' },
-  tagGood: { backgroundColor: FE.goodBg, color: FE.good },
-  tagBad: { backgroundColor: FE.badBg, color: FE.bad },
-  tagMode: { backgroundColor: FE.modeBg, color: FE.mode },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
-  readLbl: { color: t.textSecondaryOnDark, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, marginTop: 8 },
+  vtitle: { fontSize: 15, lineHeight: 20, marginBottom: 4 },
+  vbody: { fontSize: 13, lineHeight: 20 },
+  readLbl: { marginTop: 8 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 14 },
-  ghostBtnC: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
-  foot: { color: t.textSecondaryOnDark, fontSize: 11, lineHeight: 16, textAlign: 'center' },
-  footB: { fontWeight: '800' },
+  ghostBtnC: { alignSelf: 'center', paddingHorizontal: 12 },
+  foot: { fontSize: 11, lineHeight: 16, textAlign: 'center' },
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', paddingVertical: 10 },
 });

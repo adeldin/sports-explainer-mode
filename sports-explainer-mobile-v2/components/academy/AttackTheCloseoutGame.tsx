@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, AccessibilityInfo } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, AccessibilityInfo } from 'react-native';
 import { Circle, Line, Polygon } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
-import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton } from './kit';
+import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, ToolButton, Readout, ResultTag } from './kit';
+import { T, Card, RADIUS, FONT } from '../ui2';
 import {
   BasketballCourt, Basketball, OutlinedLabel, boldSegments, BASKETBALL_COURT_RATIO, RIM, HOOPS,
 } from './fields/BasketballCourt';
@@ -335,35 +336,36 @@ export default function AttackTheCloseoutGame() {
     <View style={styles.stageWrap} accessible accessibilityRole="image" accessibilityLabel={COURT_A11Y}>
       <BasketballCourt fill="width">{dyn}</BasketballCourt>
       {phase === 'idle' && (
-        <TouchableOpacity style={styles.replay} activeOpacity={0.8} hitSlop={10} onPress={reset} accessibilityLabel="Watch the play again">
-          <Text style={styles.replayTxt}>↺ watch the play again</Text>
-        </TouchableOpacity>
+        <ToolButton label="Watch the play again" icon="refresh" onPress={reset} accessibilityLabel="Watch the play again" style={styles.replay} />
       )}
     </View>
   );
 
-  const rich = (text: string, boldColor: string, base: object, bold: object) => (
-    <Text style={base}>
-      {boldSegments(text).map((seg, i) => seg.bold
-        ? <Text key={i} style={[bold, { color: boldColor }]}>{seg.text}</Text>
-        : <Text key={i}>{seg.text}</Text>)}
-    </Text>
-  );
+  // Plain segments stay as strings inside the parent <T>; **bold** segments become a bold <T> in the call hue.
+  const spans = (text: string, boldColor: string, boldSize: object) => boldSegments(text).map((seg, i) => seg.bold
+    ? <T key={i} variant="body" weight="bold" style={[boldSize, { color: boldColor }]}>{seg.text}</T>
+    : seg.text);
   const pills = <ScenarioPills wrap={landscape} items={[{ key: '0', name: TAB }]} currentKey="0" onSelect={reset} />;
   const chips = (
     <View style={styles.hud}>
-      {CHIPS.map((c, i) => <View key={i} style={styles.chip}>{rich(c, HOOPS.orange, styles.chipTxt, styles.chipBold)}</View>)}
+      {CHIPS.map((c, i) => <Readout key={i}>{spans(c, HOOPS.orange, styles.chipBold)}</Readout>)}
     </View>
   );
-  const promptBlock = <View style={[styles.prompt, landscape && styles.promptLs]}>{rich(prompt, AMBER, landscape ? [styles.promptTxt, styles.promptTxtLs] : styles.promptTxt, styles.promptBold)}</View>;
+  const promptBlock = (
+    <View style={[styles.prompt, landscape && styles.promptLs]}>
+      <T variant="body" weight="semi" style={landscape ? [styles.promptTxt, styles.promptTxtLs] : styles.promptTxt}>
+        {spans(prompt, AMBER, landscape ? styles.promptTxtLs : styles.promptTxt)}
+      </T>
+    </View>
+  );
   const judge = (
     <View style={[styles.judge, landscape && styles.judgeCol]}>
       {OPTIONS.map(o => (
         <TouchableOpacity key={o.key} disabled={phase !== 'idle'} activeOpacity={0.85} onPress={() => choose(o.key)}
-          accessibilityRole="button" accessibilityLabel={o.label}
+          accessibilityRole="button" accessibilityLabel={o.label} accessibilityState={{ disabled: phase !== 'idle' }}
           style={[styles.judgeBtn, phase !== 'idle' && styles.judgeBtnOff, landscape && styles.judgeBtnLs]}>
-          <Text style={[styles.judgeTxt, landscape && styles.judgeTxtLs]}>{o.label}</Text>
-          <Text style={[styles.judgeSub, landscape && styles.judgeSubLs]}>{o.sub}</Text>
+          <T variant="body" tone="onAccent" weight="bold" style={[styles.judgeTxt, landscape && styles.judgeTxtLs]}>{o.label}</T>
+          <T variant="small" tone="onAccent" style={[styles.judgeSub, landscape && styles.judgeSubLs]}>{o.sub}</T>
         </TouchableOpacity>
       ))}
     </View>
@@ -371,32 +373,30 @@ export default function AttackTheCloseoutGame() {
   const legend = (
     <View style={styles.legend}>
       {([['Your team', HOOPS.orange], ['Defense', HOOPS.def], ['YOU (with the ball)', HOOPS.you]] as [string, string][]).map(([lbl, c]) => (
-        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><Text style={styles.legendTxt}>{lbl}</Text></View>
+        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><T variant="small" tone="secondary" style={styles.legendTxt}>{lbl}</T></View>
       ))}
-      <View style={styles.legendItem}><View style={[styles.legendSwatch, { backgroundColor: 'rgba(20,184,166,.35)' }]} /><Text style={styles.legendTxt}>open lane</Text></View>
+      <View style={styles.legendItem}><View style={[styles.legendSwatch, { backgroundColor: 'rgba(20,184,166,.35)' }]} /><T variant="small" tone="secondary" style={styles.legendTxt}>open lane</T></View>
     </View>
   );
   const verdict = answered && chosen ? (
-    <View style={styles.verdict}>
-      <Text style={[styles.vtag, right ? styles.vtagGood : styles.vtagBad]}>{right ? TAG_TEXT.right : TAG_TEXT.wrong}</Text>
-      <Text style={styles.vtitle}>{GRADE[chosen].t}</Text>
-      <Text style={styles.vbody}>{GRADE[chosen].b}</Text>
-      <Text style={styles.readLbl}>{"COACH'S READ"}</Text>
+    <Card padding={landscape ? 12 : 14}>
+      <View style={styles.tagRow}>
+        <ResultTag text={right ? TAG_TEXT.right : TAG_TEXT.wrong} kind={right ? 'good' : 'bad'} />
+      </View>
+      <T variant="body" weight="bold" style={styles.vtitle}>{GRADE[chosen].t}</T>
+      <T variant="small" tone="secondary" style={styles.vbody}>{GRADE[chosen].b}</T>
+      <T variant="eyebrow" tone="secondary" style={styles.readLbl}>{"COACH'S READ"}</T>
       <DifficultyTabs level={level} onSelect={setLevel} compact={landscape} />
-      <Text style={styles.vread}>{WHY[depth]}</Text>
-    </View>
+      <T variant="small" tone="secondary" style={styles.vread}>{WHY[depth]}</T>
+    </Card>
   ) : null;
-  const resetBtn = (
-    <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={reset} accessibilityLabel="Replay">
-      <Text style={styles.ghostTxt} numberOfLines={1}>↺ Replay</Text>
-    </TouchableOpacity>
-  );
+  const resetBtn = <ToolButton label="Replay" icon="play" onPress={reset} accessibilityLabel="Replay" />;
   const lsFooter = (
     <View style={styles.lsPostRow}>
       {resetBtn}
       {answered
         ? <NextButton visible variant="filled" style={styles.lsNextFill} label="Try again →" onPress={reset} />
-        : <Text style={[styles.hintTxt, styles.hintTxtLs, { flex: 1 }]} numberOfLines={2}>{hint}</Text>}
+        : <T variant="small" tone="secondary" style={[styles.hintTxt, styles.hintTxtLs, { flex: 1 }]} numberOfLines={2}>{hint}</T>}
     </View>
   );
 
@@ -424,7 +424,7 @@ export default function AttackTheCloseoutGame() {
       <View style={styles.controls}>
         {resetBtn}
         {answered && <NextButton visible variant="filled" label="Try again →" onPress={reset} />}
-        <Text style={[styles.hintTxt, styles.hintFlex]}>{hint}</Text>
+        <T variant="small" tone="secondary" style={[styles.hintTxt, styles.hintFlex]}>{hint}</T>
       </View>
     </ScrollView>
   );
@@ -434,45 +434,36 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
   content: { padding: 16, paddingBottom: 40, gap: 10 },
   stageWrap: { position: 'relative' },
-  replay: { position: 'absolute', top: 10, right: 10, borderWidth: 1.5, borderColor: 'rgba(244,244,238,.75)', backgroundColor: 'rgba(13,27,62,.6)', paddingHorizontal: 11, paddingVertical: 8, borderRadius: 9 },
-  replayTxt: { color: '#F4F4EE', fontSize: 11.5, fontWeight: '700' },
+  replay: { position: 'absolute', top: 10, right: 10 },
   hud: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6 },
-  chipTxt: { color: t.textPrimary, fontSize: 12, fontWeight: '700' },
-  chipBold: { fontWeight: '800' },
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
+  chipBold: { fontSize: 12.5, lineHeight: 17 },
+  prompt: { backgroundColor: t.surfaceAlt, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: t.border },
   promptLs: { padding: 9 },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
+  promptTxt: { fontSize: 13.5, lineHeight: 20 },
   promptTxtLs: { fontSize: 12.5, lineHeight: 17 },
-  promptBold: { fontWeight: '800' },
   judge: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   judgeCol: { flexDirection: 'column', flexWrap: 'nowrap' },
-  judgeBtn: { flexGrow: 1, minWidth: 140, backgroundColor: t.accent, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center', minHeight: 48 },
+  // Peer CHOICE buttons share ONE style (accent): a colour difference would leak the answer key.
+  judgeBtn: { flexGrow: 1, minWidth: 140, backgroundColor: t.accent, borderRadius: RADIUS.pill, paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', minHeight: 48 },
   judgeBtnLs: { alignSelf: 'stretch', flexGrow: 0, flexShrink: 0, flexBasis: 'auto', minWidth: 0, minHeight: 44, paddingVertical: 7 },
-  // Peer CHOICE buttons share ONE style (accent) — a colour difference would leak the answer key.
   judgeBtnOff: { opacity: 0.4 },
-  judgeTxt: { color: '#fff', fontSize: 13.5, fontWeight: '800' },
-  judgeTxtLs: { fontSize: 13 },
-  judgeSub: { color: '#fff', fontSize: 10.5, fontWeight: '600', opacity: 0.85, marginTop: 2 },
-  judgeSubLs: { fontSize: 10 },
+  judgeTxt: { fontSize: 13.5, lineHeight: 18, textAlign: 'center' },
+  judgeTxtLs: { fontSize: 13, lineHeight: 17 },
+  judgeSub: { fontSize: 10.5, lineHeight: 13, opacity: 0.85, marginTop: 1, textAlign: 'center' },
+  judgeSubLs: { fontSize: 10, lineHeight: 12 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6, justifyContent: 'center' },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
   legendSwatch: { width: 14, height: 8, borderRadius: 2 },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: t.border },
-  vtag: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 8 },
-  vtagGood: { backgroundColor: '#e7f7f1', color: '#0c7a5e' },
-  vtagBad: { backgroundColor: '#fdecec', color: '#b3261e' },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20, marginBottom: 8 },
-  readLbl: { fontSize: 11, fontWeight: '800', letterSpacing: 0.4, color: t.textSecondaryOnDark, marginTop: 2 },
-  vread: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
+  legendTxt: { fontSize: 11, lineHeight: 15 },
+  tagRow: { flexDirection: 'row', marginBottom: 8 },
+  vtitle: { fontSize: 15, lineHeight: 20, marginBottom: 4 },
+  vbody: { fontSize: 13, lineHeight: 20, marginBottom: 8 },
+  readLbl: { marginTop: 2 },
+  vread: { fontSize: 13, lineHeight: 20 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
-  hintTxt: { color: t.textSecondaryOnDark, fontSize: 12, fontWeight: '600' },
-  hintTxtLs: { fontSize: 10.5, marginTop: 4 },
+  hintTxt: { fontSize: 12, lineHeight: 17, fontFamily: FONT.textSemi },
+  hintTxtLs: { fontSize: 10.5, lineHeight: 14, marginTop: 4 },
   hintFlex: { flex: 1, textAlign: 'right' },
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', paddingVertical: 10 },

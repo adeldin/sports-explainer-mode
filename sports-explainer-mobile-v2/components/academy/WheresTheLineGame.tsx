@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import type { StyleProp, TextStyle } from 'react-native';
 import { Circle, Ellipse, Line, Text as SvgText } from 'react-native-svg';
 import Slider from '@react-native-community/slider';
@@ -8,7 +8,8 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton } from './kit';
+import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, CallButton, ToolButton } from './kit';
+import { T, RADIUS, FONT } from '../ui2';
 import { RugbyPitch, PitchLabel, RUGBY, RUGBY_TAG, RUGBY_PITCH_RATIO } from './fields/RugbyPitch';
 import {
   SCENARIOS, R, GUESS_MIN, GUESS_MAX, GUESS_START, LINE_COL,
@@ -34,7 +35,7 @@ const LS_SLIDER_RESERVE = 62;   // reserved height UNDER the pitch for the slide
 
 function Rich({ text, style, boldStyle }: { text: string; style: StyleProp<TextStyle>; boldStyle: StyleProp<TextStyle> }) {
   const parts = text.split(/<\/?b>/);
-  return <Text style={style}>{parts.map((p, i) => (i % 2 ? <Text key={i} style={boldStyle}>{p}</Text> : p))}</Text>;
+  return <T variant="body" weight="semi" style={style}>{parts.map((p, i) => (i % 2 ? <T key={i} variant="body" style={[style, boldStyle]}>{p}</T> : p))}</T>;
 }
 
 export default function WheresTheLineGame(_props: AcademyGameProps) {
@@ -119,9 +120,9 @@ export default function WheresTheLineGame(_props: AcademyGameProps) {
         disabled={locked} onValueChange={setGuessX}
         minimumTrackTintColor={RUGBY.att} maximumTrackTintColor={theme.border} thumbTintColor={RUGBY.att}
       />
-      <Text style={styles.dragHint} numberOfLines={1}>
-        {locked ? (truth == null ? 'No ruck — no line to draw' : 'Yellow = the real line') : '◀ slide your line ▶'}
-      </Text>
+      <T variant="small" tone="secondary" style={styles.dragHint} numberOfLines={1}>
+        {locked ? (truth == null ? 'No ruck, so no line to draw' : 'Yellow = the real line') : '◀ slide your line ▶'}
+      </T>
     </View>
   );
 
@@ -135,40 +136,37 @@ export default function WheresTheLineGame(_props: AcademyGameProps) {
   const pills = <ScenarioPills wrap={landscape} items={SCENARIOS.map((x, i) => ({ key: String(i), name: x.tab }))} currentKey={String(idx)} onSelect={k => resetTo(Number(k))} />;
   const legend = (
     <View style={[styles.legend, landscape && styles.legendLs]}>
-      <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: RUGBY.att }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Attack (going right) — circles are on their feet</Text></View>
-      <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: RUGBY.def }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Defense</Text></View>
-      <View style={styles.legendItem}><View style={styles.legendBall} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Ball</Text></View>
-      <View style={styles.legendItem}><View style={[styles.legendPill, { backgroundColor: RUGBY.def }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>On the ground (out of the contest)</Text></View>
-      <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: LINE_COL }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>True offside line</Text></View>
+      <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: RUGBY.att }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Attack (going right): circles are on their feet</T></View>
+      <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: RUGBY.def }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Defense</T></View>
+      <View style={styles.legendItem}><View style={styles.legendBall} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Ball</T></View>
+      <View style={styles.legendItem}><View style={[styles.legendPill, { backgroundColor: RUGBY.def }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>On the ground (out of the contest)</T></View>
+      <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: LINE_COL }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>True offside line</T></View>
     </View>
   );
   // PRE-CALL actions only — both UNMOUNT on reveal so the verdict takes their space.
   const callButtons = (
     <View style={styles.callWrap}>
-      <TouchableOpacity style={[styles.lockBtn, landscape && styles.lockBtnLs]} activeOpacity={0.85} onPress={() => call('lock')}>
-        <Text style={[styles.lockTxt, landscape && styles.lockTxtLs]}>Lock it in</Text>
-      </TouchableOpacity>
-      <TouchableOpacity style={[styles.noLineBtn, landscape && styles.noLineBtnLs]} activeOpacity={0.85} onPress={() => call('no-line')}>
-        <Text style={[styles.noLineTxt, landscape && styles.noLineTxtLs]}>There's no line yet</Text>
-      </TouchableOpacity>
+      <CallButton label="Lock it in" style={[styles.callBtn, landscape && styles.callBtnLs]} textStyle={landscape && styles.callTxtLs} onPress={() => call('lock')} />
+      <CallButton label="There's no line yet" style={[styles.callBtn, landscape && styles.callBtnLs]} textStyle={landscape && styles.callTxtLs} onPress={() => call('no-line')} />
     </View>
   );
   const verdictCard = verdict ? (
     <View style={styles.verdict}>
-      <Text style={[styles.vtag, verdict.k === 'good' ? styles.vtagGood : styles.vtagBad]}>{verdict.tag}</Text>
-      <Text style={styles.vtitle}>{verdict.title}</Text>
-      <Text style={styles.vbody}>{verdict.body}</Text>
-      <Text style={styles.readLbl}>COACH'S READ</Text>
+      {/* Result chip in the kit ResultTag shape, keeping the rugby set's own tag colours. */}
+      <View style={styles.vtagRow}>
+        <View style={[styles.vtag, verdict.k === 'good' ? styles.vtagGood : styles.vtagBad]}>
+          <T variant="eyebrow" numberOfLines={1} style={[styles.vtagTxt, verdict.k === 'good' ? styles.vtagGoodTxt : styles.vtagBadTxt]}>{verdict.tag}</T>
+        </View>
+      </View>
+      <T variant="body" weight="bold" style={styles.vtitle}>{verdict.title}</T>
+      <T variant="body" tone="secondary" style={styles.vbody}>{verdict.body}</T>
+      <T variant="eyebrow" tone="muted" style={styles.readLbl}>COACH'S READ</T>
       <DifficultyTabs level={level} onSelect={setLevel} compact={landscape} />
-      <Text style={styles.vread}>{s.why[depth]}</Text>
+      <T variant="body" tone="secondary" style={styles.vread}>{s.why[depth]}</T>
     </View>
   ) : null;
-  const hint = <Text style={[styles.hint, landscape && styles.hintLs]}>{hintText}</Text>;
-  const resetBtn = (
-    <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={() => resetTo(idx)}>
-      <Text style={styles.ghostTxt} numberOfLines={1}>↺ Reset</Text>
-    </TouchableOpacity>
-  );
+  const hint = <T variant="small" tone="secondary" style={[styles.hint, landscape && styles.hintLs]}>{hintText}</T>;
+  const resetBtn = <ToolButton label="Reset" icon="refresh" style={styles.ghostBtn} onPress={() => resetTo(idx)} />;
   const lsFooter = locked ? (
     <View style={styles.lsPostRow}>
       {resetBtn}
@@ -218,43 +216,41 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   content: { padding: 16, paddingBottom: 40, gap: 10 },
   dragRow: { marginTop: 4 },
   slider: { width: '100%', height: 34 },
-  dragHint: { color: t.textSecondaryOnDark, fontSize: 11.5, fontWeight: '600', textAlign: 'center', marginTop: 2 },
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
+  dragHint: { fontFamily: FONT.textSemi, fontSize: 11.5, lineHeight: 15, textAlign: 'center', marginTop: 2 },
+  prompt: { backgroundColor: t.surface, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: t.border },
   promptLs: { padding: 9 },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
+  promptTxt: { fontSize: 14, lineHeight: 20 },
   promptTxtLs: { fontSize: 12.5, lineHeight: 17 },
-  promptBold: { color: t.accentText, fontWeight: '800' },
+  promptBold: { color: t.accentText, fontFamily: FONT.textBold },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6 },
   legendLs: { gap: 7, marginTop: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
   legendPill: { width: 16, height: 8, borderRadius: 6 },
   legendBall: { width: 14, height: 9, borderRadius: 5, backgroundColor: '#f3ead8', borderWidth: 1, borderColor: '#b39c6b' },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
-  legendTxtLs: { fontSize: 10 },
+  legendTxt: { fontSize: 11.5, lineHeight: 15 },
+  legendTxtLs: { fontSize: 10, lineHeight: 13 },
   callWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
-  lockBtn: { flexGrow: 1, flexBasis: '45%', minHeight: 48, backgroundColor: t.accent, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 8 },
-  lockBtnLs: { minHeight: 46, paddingVertical: 8 },
-  lockTxt: { color: '#fff', fontSize: 14, fontWeight: '800' },
-  lockTxtLs: { fontSize: 13 },
-  // "Lock it in" and "There's no line yet" are PEER answers — same accent, no visual privilege.
-  noLineBtn: { flexGrow: 1, flexBasis: '45%', minHeight: 48, backgroundColor: t.accent, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 8 },
-  noLineBtnLs: { minHeight: 46, paddingVertical: 8 },
-  noLineTxt: { color: '#fff', fontSize: 13.5, fontWeight: '700', textAlign: 'center' },
-  noLineTxtLs: { fontSize: 13 },
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: t.border },
-  vtag: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 8 },
-  vtagGood: { backgroundColor: RUGBY_TAG.goodBg, color: RUGBY_TAG.good },
-  vtagBad: { backgroundColor: RUGBY_TAG.badBg, color: RUGBY_TAG.bad },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20, marginBottom: 6 },
-  readLbl: { color: t.textMuted, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, marginTop: 2 },
-  vread: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
-  hint: { color: t.textSecondaryOnDark, fontSize: 12, marginTop: 4, flexShrink: 1 },
-  hintLs: { fontSize: 10.5, marginTop: 2 },
+  // "Lock it in" and "There's no line yet" are PEER answers: same accent, no visual privilege.
+  callBtn: { flexGrow: 1, flexBasis: '45%', minHeight: 48, paddingHorizontal: 12 },
+  callBtnLs: { minHeight: 46, paddingVertical: 8 },
+  callTxtLs: { fontSize: 13, lineHeight: 17 },
+  verdict: { backgroundColor: t.surface, borderRadius: RADIUS.card, padding: 16, borderWidth: 1, borderColor: t.border },
+  vtagRow: { flexDirection: 'row', marginBottom: 10 },
+  vtag: { borderRadius: RADIUS.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  vtagTxt: { letterSpacing: 0.8 },
+  vtagGood: { backgroundColor: RUGBY_TAG.goodBg },
+  vtagGoodTxt: { color: RUGBY_TAG.good },
+  vtagBad: { backgroundColor: RUGBY_TAG.badBg },
+  vtagBadTxt: { color: RUGBY_TAG.bad },
+  vtitle: { fontSize: 16, lineHeight: 21, marginBottom: 4 },
+  vbody: { fontSize: 14, lineHeight: 21, marginBottom: 6 },
+  readLbl: { marginTop: 4 },
+  vread: { fontSize: 14, lineHeight: 21 },
+  hint: { fontSize: 12, lineHeight: 16, marginTop: 4, flexShrink: 1 },
+  hintLs: { fontSize: 10.5, lineHeight: 14, marginTop: 2 },
   controlsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, minHeight: 44, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
+  ghostBtn: { alignSelf: 'center', minHeight: 44, paddingHorizontal: 12 },
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', minHeight: 44, justifyContent: 'center', paddingVertical: 10 },
 });

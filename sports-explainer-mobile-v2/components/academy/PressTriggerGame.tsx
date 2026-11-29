@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { Circle, Line, Rect, Path, Text as SvgText } from 'react-native-svg';
 import Slider from '@react-native-community/slider';
 import * as Haptics from 'expo-haptics';
@@ -8,7 +8,8 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { SoccerPitch, ScenarioPills, DifficultyTabs, NextButton, LandscapeGameShell, SOCCER_PITCH_RATIO, FE } from './kit';
+import { SoccerPitch, ScenarioPills, DifficultyTabs, NextButton, LandscapeGameShell, SOCCER_PITCH_RATIO, CallButton, ToolButton, ResultTag } from './kit';
+import { T, RADIUS, FONT } from '../ui2';
 import {
   SCENARIOS, ROLE, themPosAt, usPosAt, ballLiveAt, classifyPress, scrubMessage, resolvedStateLine,
   timelineBands, type Pt, type PressKind, type Depth, type PressScenario,
@@ -39,9 +40,9 @@ function Prompt({ text, styles, compact }: { text: string; styles: ReturnType<ty
   const parts = text.split('**');
   return (
     <View style={[styles.prompt, compact && styles.promptLs]}>
-      <Text style={[styles.promptTxt, compact && styles.promptTxtLs]}>
-        {parts.map((p, i) => (i % 2 ? <Text key={i} style={styles.promptB}>{p}</Text> : p))}
-      </Text>
+      <T variant="body" weight="semi" style={[styles.promptTxt, compact && styles.promptTxtLs]}>
+        {parts.map((p, i) => (i % 2 ? <T key={i} variant="body" style={[styles.promptTxt, compact && styles.promptTxtLs, styles.promptB]}>{p}</T> : p))}
+      </T>
     </View>
   );
 }
@@ -305,7 +306,7 @@ export default function PressTriggerGame(_props: AcademyGameProps) {
   const bands = phase === 'done' ? timelineBands(s) : [];
   const sm = scrubbed ? scrubMessage(s, t) : null;
   const tstate = phase === 'idle' ? 'Press play, then pick your moment'
-    : phase === 'running' || phase === 'resolving' ? 'Live — pick your moment'
+    : phase === 'running' || phase === 'resolving' ? 'Live: pick your moment'
       : sm ? sm.text : kind ? resolvedStateLine(kind) : '';
   const timeline = (
     <View style={styles.tline}>
@@ -321,9 +322,9 @@ export default function PressTriggerGame(_props: AcademyGameProps) {
         minimumTrackTintColor={theme.accent} maximumTrackTintColor={theme.border} thumbTintColor={theme.accent}
       />
       <View style={styles.tinfoRow}>
-        <Text style={[styles.tinfo, sm?.emph && styles.tinfoEmph]} numberOfLines={1}>{tstate}</Text>
+        <T variant="small" tone="secondary" style={[styles.tinfo, sm?.emph && styles.tinfoEmph]} numberOfLines={1}>{tstate}</T>
         {phase === 'done' && (
-          <Text style={styles.winInfo} numberOfLines={1}>{s.window ? 'greens = the trigger (light = cut the pass)' : 'no trigger existed'}</Text>
+          <T variant="small" style={styles.winInfo} numberOfLines={1}>{s.window ? 'greens = the trigger (light = cut the pass)' : 'no trigger existed'}</T>
         )}
       </View>
     </View>
@@ -331,14 +332,14 @@ export default function PressTriggerGame(_props: AcademyGameProps) {
 
   // ── controls ──
   const promptText = phase === 'idle'
-    ? 'Tap **Play**. The PRESS button is live the whole sequence — but a bad jump is worse than no jump.'
+    ? 'Tap **Play**. The PRESS button is live the whole sequence, but a bad jump is worse than no jump.'
     : phase === 'done'
-      ? 'A press is a **decision**, not an effort level. **Drag the slider** back to the green band — see the picture at the trigger.'
+      ? 'A press is a **decision**, not an effort level. **Drag the slider** back to the green band: see the picture at the trigger.'
       : "They're building… **wait for the weakness.**";
   const legend = (
     <View style={[styles.legend, landscape && styles.legendLs]}>
       {([['Them (building out)', DEF], ['Keepers', GK_C], ['Your press', ATT]] as [string, string][]).map(([lbl, c]) => (
-        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</Text></View>
+        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</T></View>
       ))}
     </View>
   );
@@ -346,30 +347,34 @@ export default function PressTriggerGame(_props: AcademyGameProps) {
     <View style={styles.controls}>
       {/* Colour follows the LIVE action, not the loudest word: Play is primary until it is pressed,
           then PRESS! takes the accent and Play drops back to muted. Enablement is untouched. */}
-      <TouchableOpacity style={[styles.ghostBtn, phase === 'idle' && styles.playHot]} activeOpacity={0.8} disabled={phase !== 'idle'} onPress={play}>
-        <Text style={[styles.ghostTxt, phase === 'idle' && styles.playHotTxt, phase !== 'idle' && styles.disabledTxt]}>▶ Play</Text>
-      </TouchableOpacity>
-      <TouchableOpacity style={[styles.pressBtn, phase !== 'running' && styles.pressBtnOff, landscape && styles.pressBtnLs]} activeOpacity={0.85} disabled={phase !== 'running'} onPress={pressNow}>
-        <Text style={[styles.pressTxt, phase !== 'running' && styles.pressTxtOff, landscape && styles.pressTxtLs]}>PRESS!</Text>
-      </TouchableOpacity>
-      <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={() => resetScenario()}>
-        <Text style={styles.ghostTxt}>↺ Reset</Text>
-      </TouchableOpacity>
+      {phase === 'idle'
+        ? <CallButton label="Play" icon="play" onPress={play} />
+        : <ToolButton label="Play" icon="play" disabled onPress={play} style={styles.playOff} />}
+      <CallButton
+        label="PRESS!"
+        accessibilityLabel="Press"
+        disabled={phase !== 'running'}
+        dim={false}
+        onPress={pressNow}
+        style={[styles.pressBtn, phase !== 'running' && styles.pressBtnOff]}
+        textStyle={[styles.pressTxt, phase !== 'running' && styles.pressTxtOff, landscape && styles.pressTxtLs]}
+      />
+      <ToolButton label="Reset" icon="refresh" onPress={() => resetScenario()} />
     </View>
   );
   const verdict = phase === 'done' && vv ? (
     <View style={styles.verdict}>
-      <Text style={[styles.vtag, correct ? styles.vtagGood : styles.vtagBad]}>{correct ? 'Right moment' : 'Not this time'}</Text>
-      <Text style={styles.vtitle}>{vv.t}</Text>
-      <Text style={styles.vbody}>{vv.b}</Text>
-      <Text style={styles.readlbl}>COACH'S READ</Text>
+      <View style={styles.vtag}><ResultTag text={correct ? 'Right moment' : 'Not this time'} kind={correct ? 'good' : 'bad'} /></View>
+      <T variant="body" weight="bold" style={styles.vtitle}>{vv.t}</T>
+      <T variant="body" tone="secondary" style={styles.vbody}>{vv.b}</T>
+      <T variant="eyebrow" tone="secondary" style={styles.readlbl}>COACH'S READ</T>
       <DifficultyTabs level={level} onSelect={setLevel} compact={landscape} />
-      <Text style={styles.vbody}>{s.why[depth]}</Text>
+      <T variant="body" tone="secondary" style={styles.vbody}>{s.why[depth]}</T>
     </View>
   ) : null;
   const postRow = (
     <View style={landscape ? styles.lsPostRow : styles.postRow}>
-      <TouchableOpacity style={styles.ghostBtnC} activeOpacity={0.8} onPress={() => resetScenario()}><Text style={styles.ghostTxt} numberOfLines={1}>↺ Reset</Text></TouchableOpacity>
+      <ToolButton label="Reset" icon="refresh" style={styles.ghostBtnC} onPress={() => resetScenario()} />
       <NextButton visible variant="filled" style={landscape ? styles.lsNextFill : undefined} label="Next scenario →" onPress={nextScenario} />
     </View>
   );
@@ -419,49 +424,41 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   mk: { position: 'absolute', top: -2, width: 3, height: 16, backgroundColor: t.textPrimary, borderRadius: 2 },
   slider: { height: 32, marginTop: 2 },
   tinfoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  tinfo: { flex: 1, color: t.textSecondaryOnDark, fontSize: 11, fontWeight: '600' },
-  tinfoEmph: { color: '#14B8A6', fontWeight: '800' },
-  winInfo: { color: AMBER, fontSize: 10.5, fontWeight: '700' },
+  tinfo: { flex: 1, fontFamily: FONT.textSemi, fontSize: 11.5, lineHeight: 15 },
+  tinfoEmph: { color: '#14B8A6', fontFamily: FONT.textBold },
+  winInfo: { color: AMBER, fontFamily: FONT.textBold, fontSize: 10.5, lineHeight: 14 },
   // Legend.
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 6 },
   legendLs: { gap: 7, marginTop: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
+  legendTxt: { fontSize: 11.5, lineHeight: 15 },
+  legendTxtLs: { fontSize: 10, lineHeight: 13 },
   // Prompt.
-  legendTxtLs: { fontSize: 10 },
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
+  prompt: { backgroundColor: t.surface, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: t.border },
   promptLs: { padding: 9 },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
+  promptTxt: { fontSize: 14, lineHeight: 20 },
   promptTxtLs: { fontSize: 12.5, lineHeight: 17 },
-  promptB: { color: AMBER, fontWeight: '800' },
+  promptB: { color: AMBER, fontFamily: FONT.textBold },
   // Actions.
   controls: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' },
   // The border is on the BASE (transparent) so the muted state can show one without a 1pt size jump.
-  pressBtn: { flex: 1, minWidth: 120, backgroundColor: t.accent, borderWidth: 1, borderColor: 'transparent', borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
-  pressBtnLs: { minHeight: 44, paddingVertical: 9 },
-  // Not-yet-live PRESS!: muted blue (the module's own surface), NOT a dimmed accent — the accent
-  // belongs to whichever button is actually pressable right now. A dark button always carries a
-  // visible border, so it never reads as a floating unoutlined block.
-  pressBtnOff: { backgroundColor: t.surface, borderColor: t.border },
-  pressTxtOff: { color: t.textSecondaryOnDark },
-  // Play carries the accent until it is pressed.
-  playHot: { backgroundColor: t.accent, borderColor: t.accent },
-  playHotTxt: { color: '#fff', fontWeight: '800' },
-  pressTxt: { color: '#fff', fontSize: 15, fontWeight: '800', letterSpacing: 0.5 },
+  pressBtn: { flex: 1, minWidth: 120, borderWidth: 1, borderColor: 'transparent' },
+  // Not-yet-live PRESS!: muted (the module's own surface), NOT a dimmed accent: the accent belongs
+  // to whichever button is actually pressable right now. It always carries a visible border.
+  pressBtnOff: { backgroundColor: t.surface, borderColor: t.borderStrong },
+  pressTxtOff: { color: t.textSecondary },
+  pressTxt: { letterSpacing: 0.5, fontSize: 15 },
   pressTxtLs: { fontSize: 14 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 14 },
-  ghostBtnC: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
-  disabledTxt: { opacity: 0.4 },
+  // Play after it is pressed: the quiet tool look at the same height as the live buttons.
+  playOff: { alignSelf: 'center', minHeight: 44 },
+  ghostBtnC: { alignSelf: 'center', paddingHorizontal: 12 },
   // Verdict.
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: t.border },
-  vtag: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 8 },
-  vtagGood: { backgroundColor: FE.goodBg, color: FE.good },
-  vtagBad: { backgroundColor: FE.badBg, color: FE.bad },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
-  readlbl: { color: t.textSecondaryOnDark, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, marginTop: 8 },
+  verdict: { backgroundColor: t.surface, borderRadius: RADIUS.card, padding: 16, borderWidth: 1, borderColor: t.border },
+  vtag: { flexDirection: 'row', marginBottom: 10 },
+  vtitle: { fontSize: 16, lineHeight: 21, marginBottom: 4 },
+  vbody: { fontSize: 14, lineHeight: 21 },
+  readlbl: { marginTop: 10 },
   // Post-call rows.
   postRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },

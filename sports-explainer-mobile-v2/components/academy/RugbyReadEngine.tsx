@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
-import { Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Circle, G, Line } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { ScenarioPills, VerdictCard, NextButton, LandscapeGameShell } from './kit';
+import { ScenarioPills, VerdictCard, NextButton, LandscapeGameShell, ToolButton, Hint } from './kit';
+import { T, RADIUS, FONT } from '../ui2';
 import { RugbyPitch, RugbyBall, PitchLabel, RUGBY, RUGBY_PITCH_RATIO } from './fields/RugbyPitch';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -37,7 +38,7 @@ export interface ReadScenario {
 export interface RugbyReadConfig {
   options: ReadOption[];
   scenarios: ReadScenario[];
-  hintEmoji: string;                                   // leads the situation line under the field
+  hintEmoji: string;                                   // kept for the data contract; 2.0 leads the line with a drawn icon instead
 }
 
 const LS_HINT_RESERVE = 34;
@@ -119,17 +120,16 @@ export function makeRugbyReadGame(config: RugbyReadConfig) {
       <TouchableOpacity
         key={o.key}
         style={[styles.callBtn, { backgroundColor: o.color }, landscape && styles.callBtnLs, answered && styles.callDisabled]}
-        activeOpacity={0.85} disabled={answered} onPress={() => call(o.key)}>
-        <Text style={styles.callText}>{o.title}</Text>
-        <Text style={styles.callSub}>{o.sub}</Text>
+        activeOpacity={0.85} disabled={answered} onPress={() => call(o.key)}
+        accessibilityRole="button"
+        accessibilityLabel={`${o.title}, ${o.sub}`}
+        accessibilityState={{ disabled: answered }}>
+        <T variant="body" style={styles.callText}>{o.title}</T>
+        <T variant="small" style={styles.callSub}>{o.sub}</T>
       </TouchableOpacity>
     ));
 
-    const resetBtn = (
-      <TouchableOpacity style={styles.resetBtn} activeOpacity={0.8} onPress={reset}>
-        <Text style={styles.resetText}>↺ Reset</Text>
-      </TouchableOpacity>
-    );
+    const resetBtn = <ToolButton label="Reset" icon="refresh" onPress={reset} />;
     const nextBtn = <NextButton visible={answered} label="Next scenario →" onPress={nextScenario} />;
     const verdict = (
       <VerdictCard
@@ -153,7 +153,7 @@ export function makeRugbyReadGame(config: RugbyReadConfig) {
           pills={pills}
           field={field}
           belowField={!answered
-            ? <Text style={styles.lsHintUnder}>{config.hintEmoji} {scenario.situation}</Text>
+            ? <Hint icon="eye-outline" style={styles.lsHintUnder}>{scenario.situation}</Hint>
             : undefined}
           controls={
             <>
@@ -168,7 +168,7 @@ export function makeRugbyReadGame(config: RugbyReadConfig) {
 
     return (
       <ScrollView style={styles.root} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.prompt}>{scenario.situation}</Text>
+        <T variant="body" tone="secondary" style={styles.prompt}>{scenario.situation}</T>
         {pills}
         {field}
         <View style={styles.controls}>{optionButtons}{resetBtn}{nextBtn}</View>
@@ -181,15 +181,15 @@ export function makeRugbyReadGame(config: RugbyReadConfig) {
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
   content: { padding: 16, paddingBottom: 40 },
-  prompt: { color: t.textSecondaryOnDark, fontSize: 13.5, lineHeight: 20, marginBottom: 12 },
+  prompt: { fontSize: 14, lineHeight: 20, marginBottom: 12 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 12 },
-  callBtn: { borderRadius: 10, paddingVertical: 10, paddingHorizontal: 16, alignItems: 'center' },
-  callBtnLs: { alignSelf: 'stretch', minHeight: 48, justifyContent: 'center' },
+  // Option buttons: the CallButton shape (fully round, each option keeps its own hue) with a second
+  // line under the title.
+  callBtn: { minHeight: 44, borderRadius: RADIUS.pill, paddingVertical: 9, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
+  callBtnLs: { alignSelf: 'stretch', minHeight: 48 },
   callDisabled: { opacity: 0.4 },
-  callText: { color: '#ffffff', fontSize: 14, fontWeight: '700' },
-  callSub: { color: 'rgba(255,255,255,0.85)', fontSize: 11.5, marginTop: 1 },
-  resetBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 14 },
-  resetText: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
-  lsHintUnder: { marginTop: 8, color: t.textSecondaryOnDark, fontSize: 12.5, fontWeight: '600' },
+  callText: { color: '#FFFFFF', fontFamily: FONT.textBold, fontSize: 14.5, lineHeight: 19, textAlign: 'center' },
+  callSub: { color: 'rgba(255,255,255,0.85)', fontSize: 11.5, lineHeight: 15, marginTop: 1, textAlign: 'center' },
+  lsHintUnder: { marginTop: 8 },
   lsResetRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
 });

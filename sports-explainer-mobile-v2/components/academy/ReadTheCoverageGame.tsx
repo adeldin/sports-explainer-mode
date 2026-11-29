@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
 import { Rect, Line, Circle, G, Text as SvgText } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { FootballField, LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FOOTBALL_FIELD_RATIO, FIELD, FE } from './kit';
+import { FootballField, LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FOOTBALL_FIELD_RATIO, FIELD, FE, ResultTag, ToolButton, Readout } from './kit';
+import { T, RADIUS } from '../ui2';
 import {
   COVERAGES, MOF_ZONE, OFFENSE, verdictTitleFor, verdictBodyFor,
   type Coverage, type Depth,
@@ -26,7 +27,7 @@ import {
 const F_BOLD = 'SpaceGrotesk_700Bold';
 const TEAL = '#14B8A6', RED = '#e24b4a', AMBER = '#F5A623';
 const HIT_R = 36;                 // viewBox hit radius → ~44px on-screen at football scale
-const LS_HINT_RESERVE = 34;       // navy room reserved UNDER the field for the 👆 hint (never reflows)
+const LS_HINT_RESERVE = 34;       // navy room reserved UNDER the field for the tap hint (never reflows)
 // The explanation key rides UNDER the field too (one compact row at the field width), below the hint.
 // This gridiron is WIDTH-bound in landscape, so the shell leaves unused navy height beneath the art;
 // both strips are reserved ALWAYS so the art size never jumps, and the key's height comes back to the
@@ -34,7 +35,7 @@ const LS_HINT_RESERVE = 34;       // navy room reserved UNDER the field for the 
 const LS_LEGEND_RESERVE = 42;
 const LS_BELOW_RESERVE = LS_HINT_RESERVE + LS_LEGEND_RESERVE;
 const PRESS_MAX = 32;             // a corner within this of the LOS is pressing (computed, not declared)
-const HINT_PRE = '👆 Optional: tap the deep safeties to count them';
+const HINT_PRE = 'Optional: tap the deep safeties to count them';
 
 type Call = 'open' | 'closed';
 
@@ -143,10 +144,10 @@ export default function ReadTheCoverageGame(_props: AcademyGameProps) {
     ? `${deep} deep safet${deep === 1 ? 'y' : 'ies'} · ${cov.name}`
     : `You've marked ${tapped.size}`;
   const countPill = answered || tapped.size > 0
-    ? <View style={styles.countPill}><Text style={styles.countPillTxt} numberOfLines={1}>{countText}</Text></View>
+    ? <Readout oneLine style={styles.countPill}>{countText}</Readout>
     : null;
   const hintUnderField = !answered && tapped.size === 0
-    ? <Text style={styles.underHint} numberOfLines={1}>{HINT_PRE}</Text>
+    ? <T variant="small" tone="secondary" weight="semi" style={styles.underHint} numberOfLines={1}>{HINT_PRE}</T>
     : null;
 
   // ── control fragments ──
@@ -154,60 +155,60 @@ export default function ReadTheCoverageGame(_props: AcademyGameProps) {
   const pills = <ScenarioPills wrap={landscape} items={COVERAGES.map((_c, i) => ({ key: String(i), name: `Shell ${i + 1}` }))} currentKey={String(idx)} onSelect={k => selectShell(Number(k))} />;
   const promptNode = (
     <View style={[styles.prompt, landscape && styles.promptLs]}>
-      <Text style={[styles.promptTxt, landscape && styles.promptTxtLs]}>
+      <T variant="body" weight="semi" style={[styles.promptTxt, landscape && styles.promptTxtLs]}>
         {answered
-          ? <>The safeties told you before the ball moved. <Text style={styles.promptB}>Count the deep men first, every time.</Text></>
-          : <>Pre-snap. <Text style={styles.promptB}>How many safeties are deep — and what does that say about the middle?</Text></>}
-      </Text>
-      <Text style={[styles.hintTxt, landscape && styles.hintTxtLs]}>{answered ? 'Reset, or take another shell.' : 'Two deep = the middle is soft. One deep = it\'s shut.'}</Text>
+          ? <>The safeties told you before the ball moved. <T variant="body" tone="accent" weight="bold" style={[styles.promptTxt, landscape && styles.promptTxtLs]}>Count the deep men first, every time.</T></>
+          : <>Pre-snap. <T variant="body" tone="accent" weight="bold" style={[styles.promptTxt, landscape && styles.promptTxtLs]}>How many safeties are deep, and what does that say about the middle?</T></>}
+      </T>
+      <T variant="small" tone="secondary" weight="semi" style={[styles.hintTxt, landscape && styles.hintTxtLs]}>{answered ? 'Reset, or take another shell.' : 'Two deep = the middle is soft. One deep = it\'s shut.'}</T>
     </View>
   );
   const callBtn = (opt: Call, title: string, sub: string, alt?: boolean) => (
-    <TouchableOpacity key={opt} style={[styles.callBtn, landscape && styles.callBtnLs]} activeOpacity={0.85} onPress={() => call(opt)}>
-      <Text style={[styles.callTitle, landscape && styles.callTitleLs]}>{title}</Text>
-      <Text style={[styles.callSub, landscape && styles.callSubLs]}>{sub}</Text>
+    <TouchableOpacity key={opt} style={[styles.callBtn, landscape && styles.callBtnLs]} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`${title}, ${sub}`} onPress={() => call(opt)}>
+      <T variant="body" tone="onAccent" weight="bold" style={[styles.callTitle, landscape && styles.callTitleLs]}>{title}</T>
+      <T variant="small" tone="onAccent" weight="semi" style={[styles.callSub, landscape && styles.callSubLs]}>{sub}</T>
     </TouchableOpacity>
   );
   const callButtons = !answered ? (
     <View style={landscape ? styles.callCol : styles.callRow}>
-      {callBtn('open', 'Middle OPEN', 'two-high — throw it up the middle')}
-      {callBtn('closed', 'Middle CLOSED', 'one-high — work outside', true)}
+      {callBtn('open', 'Middle OPEN', 'two-high: throw it up the middle')}
+      {callBtn('closed', 'Middle CLOSED', 'one-high: work outside', true)}
     </View>
   ) : null;
   const legend = (
     <View style={[styles.legend, landscape && styles.legendLs]}>
       {([['Offense', FE.orange], ['Defense', FE.blue]] as [string, string][]).map(([lbl, c]) => (
-        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</Text></View>
+        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</T></View>
       ))}
-      <View style={styles.legendItem}><View style={styles.legendRing} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>tap to count the deep men</Text></View>
+      <View style={styles.legendItem}><View style={styles.legendRing} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>tap to count the deep men</T></View>
     </View>
   );
   const verdictCard = answered ? (
     <View style={[styles.verdict, landscape && styles.verdictCompact]}>
       <View style={styles.tagRow}>
-        <Text style={[styles.tag, correct ? styles.tagGood : styles.tagBad]}>{correct ? 'Good read' : 'Rethink it'}</Text>
-        <Text style={[styles.tag, styles.tagMode]}>{cov.name}</Text>
+        <ResultTag text={correct ? 'Good read' : 'Rethink it'} kind={correct ? 'good' : 'bad'} />
+        <ResultTag text={cov.name} kind="neutral" />
       </View>
-      <Text style={styles.vtitle} numberOfLines={landscape ? 2 : undefined}>{verdictTitleFor(cov, depth)}</Text>
-      <Text style={styles.readLbl}>COACH'S READ</Text>
+      <T variant="body" weight="bold" style={styles.vtitle} numberOfLines={landscape ? 2 : undefined}>{verdictTitleFor(cov, depth)}</T>
+      <T variant="eyebrow" tone="secondary" style={styles.readLbl}>COACH'S READ</T>
       <DifficultyTabs level={level} onSelect={setLevel} compact={landscape} />
-      <Text style={styles.vbody}>{verdictBodyFor(cov, depth)}</Text>
+      <T variant="small" tone="secondary" style={styles.vbody}>{verdictBodyFor(cov, depth)}</T>
     </View>
   ) : null;
   const foot = (
-    <Text style={styles.foot}>Everything else is disguise. <Text style={styles.footB}>Count the deep safeties</Text> — one number, and the middle of the field opens or shuts.</Text>
+    <T variant="small" tone="secondary" style={styles.foot}>Everything else is disguise. <T variant="small" tone="secondary" weight="bold" style={styles.foot}>Count the deep safeties</T>: one number, and the middle of the field opens or shuts.</T>
   );
-  const resetBtnC = <TouchableOpacity style={styles.ghostBtnC} activeOpacity={0.8} onPress={resetShell}><Text style={styles.ghostTxt} numberOfLines={1}>↺ Reset</Text></TouchableOpacity>;
+  const resetBtnC = <ToolButton label="Reset" icon="refresh" style={styles.ghostBtnC} onPress={resetShell} />;
   const lsFooter = (
     <View style={styles.lsPostRow}>
       {resetBtnC}
       {answered
         ? <NextButton visible variant="filled" style={styles.lsNextFill} label="Next →" onPress={nextShell} />
-        : <Text style={[styles.hintTxt, landscape && styles.hintTxtLs, { flex: 1 }]} numberOfLines={2}>Four shells. One question.</Text>}
+        : <T variant="small" tone="secondary" weight="semi" style={[styles.hintTxt, landscape && styles.hintTxtLs, { flex: 1 }]} numberOfLines={2}>Four shells. One question.</T>}
     </View>
   );
 
-  // ── LANDSCAPE: field-left via the shell; the 👆 hint lives UNDER the field (pointing up at the
+  // ── LANDSCAPE: field-left via the shell; the tap hint lives UNDER the field (pointing up at the
   // safeties), the count readout rides the top-right slot, calls (pre) / verdict (post) go right. ──
   if (landscape) {
     return (
@@ -237,7 +238,7 @@ export default function ReadTheCoverageGame(_props: AcademyGameProps) {
       {answered ? verdictCard : promptNode}
       {callButtons}
       <View style={styles.controls}>
-        <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={resetShell}><Text style={styles.ghostTxt}>↺ Reset</Text></TouchableOpacity>
+        <ToolButton label="Reset" icon="refresh" onPress={resetShell} />
         {answered && <NextButton visible variant="filled" label="Next shell →" onPress={nextShell} />}
       </View>
       {foot}
@@ -250,49 +251,41 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   content: { padding: 16, paddingBottom: 40, gap: 10 },
   underWrap: { height: LS_HINT_RESERVE, justifyContent: 'center' },
   lsLegendUnder: { minHeight: LS_LEGEND_RESERVE, justifyContent: 'center' },
-  underHint: { color: t.textSecondaryOnDark, fontSize: 12, fontWeight: '600' },
+  underHint: { fontSize: 12, lineHeight: 16 },
   readoutRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  countPill: { backgroundColor: FE.modeBg, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6 },
-  countPillTxt: { color: FE.mode, fontSize: 12, fontWeight: '700' },
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
+  countPill: { flexShrink: 0 },
+  prompt: { backgroundColor: t.surface, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: t.border },
   promptLs: { padding: 9 },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
+  promptTxt: { fontSize: 13.5, lineHeight: 20 },
   promptTxtLs: { fontSize: 12.5, lineHeight: 17 },
-  promptB: { color: t.accentText, fontWeight: '800' },
-  hintTxt: { color: t.textSecondaryOnDark, fontSize: 12, fontWeight: '600', marginTop: 6 },
-  hintTxtLs: { fontSize: 10.5, marginTop: 4 },
+  hintTxt: { fontSize: 12, lineHeight: 16, marginTop: 6 },
+  hintTxtLs: { fontSize: 10.5, lineHeight: 14, marginTop: 4 },
   callRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   callCol: { gap: 8, flexWrap: 'nowrap' },
-  callBtn: { flexGrow: 1, minWidth: 140, minHeight: 48, backgroundColor: t.accent, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+  // Two-line call buttons (title + meaning), so CallButton's one label does not fit; same round accent look.
+  callBtn: { flexGrow: 1, minWidth: 140, minHeight: 48, backgroundColor: t.accent, borderRadius: RADIUS.pill, paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
   callBtnLs: { alignSelf: 'stretch', flexGrow: 0, flexShrink: 0, flexBasis: 'auto', minWidth: 0, minHeight: 44, paddingVertical: 9 },
-  // Peer CHOICE buttons share ONE style (accent) — a colour difference would leak the answer key.
-  callTitle: { color: '#fff', fontSize: 13.5, fontWeight: '800' },
-  callTitleLs: { fontSize: 13 },
-  callSub: { color: '#fff', fontSize: 10.5, fontWeight: '600', opacity: 0.85, marginTop: 2 },
-  callSubLs: { fontSize: 10 },
+  // Peer CHOICE buttons share ONE style (accent): a colour difference would leak the answer key.
+  callTitle: { fontSize: 13.5, lineHeight: 18 },
+  callTitleLs: { fontSize: 13, lineHeight: 17 },
+  callSub: { fontSize: 10.5, lineHeight: 14, opacity: 0.85, marginTop: 2 },
+  callSubLs: { fontSize: 10, lineHeight: 13 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 6 },
   legendLs: { gap: 7, marginTop: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
   legendRing: { width: 11, height: 11, borderRadius: 6, borderWidth: 2, borderColor: AMBER },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
-  legendTxtLs: { fontSize: 10 },
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 16, borderWidth: 1, borderColor: t.border },
-  verdictCompact: { padding: 12 },
+  legendTxt: { fontSize: 11, lineHeight: 14 },
+  legendTxtLs: { fontSize: 10, lineHeight: 13 },
+  verdict: { backgroundColor: t.surface, borderRadius: RADIUS.card, padding: 16, borderWidth: 1, borderColor: t.border },
+  verdictCompact: { padding: 12, borderRadius: 18 },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8 },
-  tag: { fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden' },
-  tagGood: { backgroundColor: FE.goodBg, color: FE.good },
-  tagBad: { backgroundColor: FE.badBg, color: FE.bad },
-  tagMode: { backgroundColor: FE.modeBg, color: FE.mode },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
-  readLbl: { color: t.textSecondaryOnDark, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, marginTop: 8 },
+  vtitle: { fontSize: 15, lineHeight: 20, marginBottom: 4 },
+  vbody: { fontSize: 13, lineHeight: 20 },
+  readLbl: { marginTop: 8 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 14 },
-  ghostBtnC: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
-  foot: { color: t.textSecondaryOnDark, fontSize: 11, lineHeight: 16, textAlign: 'center' },
-  footB: { fontWeight: '800' },
+  ghostBtnC: { alignSelf: 'center', paddingHorizontal: 12 },
+  foot: { fontSize: 11, lineHeight: 16, textAlign: 'center' },
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', paddingVertical: 10 },
 });

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import type { StyleProp, TextStyle } from 'react-native';
 import { Circle, Line } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
@@ -7,7 +7,8 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton } from './kit';
+import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, CallButton, ToolButton } from './kit';
+import { T, RADIUS, FONT } from '../ui2';
 import { RugbyPitch, RugbyBall, PitchLabel, BurstRing, RUGBY, RUGBY_TAG, RUGBY_PITCH_RATIO } from './fields/RugbyPitch';
 import {
   SCENARIOS, T_RATE, R_ACTOR, bandsFor, outcomeFor, STATE_LINE,
@@ -121,7 +122,7 @@ function buildResolve(s: DPScenario, tAt: number, kind: Outcome): Script {
 
 function Rich({ text, style, boldStyle }: { text: string; style: StyleProp<TextStyle>; boldStyle: StyleProp<TextStyle> }) {
   const parts = text.split(/<\/?b>/);
-  return <Text style={style}>{parts.map((p, i) => (i % 2 ? <Text key={i} style={boldStyle}>{p}</Text> : p))}</Text>;
+  return <T variant="body" weight="semi" style={style}>{parts.map((p, i) => (i % 2 ? <T key={i} variant="body" style={[style, boldStyle]}>{p}</T> : p))}</T>;
 }
 
 export default function DrawAndPassGame(_props: AcademyGameProps) {
@@ -260,7 +261,7 @@ export default function DrawAndPassGame(_props: AcademyGameProps) {
   // you time it by watching the defender, not by reading a green stripe. ──
   const markPct = phase === 'idle' ? 0 : resolved ? (passT ?? s.lateT) : t;
   const tstate = phase === 'idle' ? 'Press play, then time the pass'
-    : phase === 'running' ? 'Live — make the call'
+    : phase === 'running' ? 'Live: make the call'
       : outcome ? STATE_LINE[outcome] : '';
   const timeline = (
     <View style={styles.tline}>
@@ -271,8 +272,8 @@ export default function DrawAndPassGame(_props: AcademyGameProps) {
         <View style={[styles.mk, { left: `${markPct}%` }]} />
       </View>
       <View style={styles.tinfoRow}>
-        <Text style={styles.tinfo} numberOfLines={1}>{tstate}</Text>
-        {showVerdict && <Text style={styles.winInfo} numberOfLines={1}>green = the fix moment</Text>}
+        <T variant="small" tone="secondary" style={styles.tinfo} numberOfLines={1}>{tstate}</T>
+        {showVerdict && <T variant="small" style={styles.winInfo} numberOfLines={1}>green = the fix moment</T>}
       </View>
     </View>
   );
@@ -281,14 +282,14 @@ export default function DrawAndPassGame(_props: AcademyGameProps) {
   const promptText = phase === 'idle'
     ? 'Tap <b>Play</b> to start the break. The PASS button goes live while the carrier runs.'
     : showVerdict
-      ? 'Check the timeline — <b>the green band is when he was fixed.</b> Reset to try again.'
+      ? 'Check the timeline: <b>the green band is when he was fixed.</b> Reset to try again.'
       : s.runPrompt;
   const prompt = <View style={[styles.prompt, landscape && styles.promptLs]}><Rich text={promptText} style={[styles.promptTxt, landscape && styles.promptTxtLs]} boldStyle={styles.promptBold} /></View>;
   const pills = <ScenarioPills wrap={landscape} items={SCENARIOS.map((x, i) => ({ key: String(i), name: x.tab }))} currentKey={String(idx)} onSelect={k => resetTo(Number(k))} />;
   const legend = (
     <View style={[styles.legend, landscape && styles.legendLs]}>
       {([['Carrier (13) + support (11)', RUGBY.att], ['Defense', RUGBY.def], ['Fullback (last line)', RUGBY.fb]] as [string, string][]).map(([lbl, c]) => (
-        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</Text></View>
+        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</T></View>
       ))}
     </View>
   );
@@ -296,34 +297,31 @@ export default function DrawAndPassGame(_props: AcademyGameProps) {
   const actions = (
     <>
       {phase === 'idle' && (
-        <TouchableOpacity style={[styles.playBtn, landscape && styles.playBtnLs]} activeOpacity={0.85} onPress={play}>
-          <Text style={[styles.playTxt, landscape && styles.playTxtLs]}>▶ Play</Text>
-        </TouchableOpacity>
+        <CallButton label="Play" icon="play" stretch style={[styles.playBtn, landscape && styles.playBtnLs]} textStyle={[styles.playTxt, landscape && styles.playTxtLs]} onPress={play} />
       )}
       {phase === 'running' && (
-        <TouchableOpacity style={styles.passBtn} activeOpacity={0.8} onPress={pass}>
-          <Text style={styles.passTxt}>PASS!</Text>
-        </TouchableOpacity>
+        <CallButton label="PASS!" accessibilityLabel="Pass" stretch style={styles.passBtn} textStyle={styles.passTxt} onPress={pass} />
       )}
     </>
   );
   const verdictCard = showVerdict && verd ? (
     <View style={styles.verdict}>
-      <Text style={[styles.vtag, outcome === 'good' ? styles.vtagGood : styles.vtagBad]}>
-        {outcome === 'good' ? 'Perfect timing' : 'Not this time'}
-      </Text>
-      <Text style={styles.vtitle}>{verd.t}</Text>
-      <Text style={styles.vbody}>{verd.b}</Text>
-      <Text style={styles.readLbl}>COACH'S READ</Text>
+      {/* Result chip in the kit ResultTag shape, keeping the rugby set's own tag colours. */}
+      <View style={styles.vtagRow}>
+        <View style={[styles.vtag, outcome === 'good' ? styles.vtagGood : styles.vtagBad]}>
+          <T variant="eyebrow" numberOfLines={1} style={[styles.vtagTxt, outcome === 'good' ? styles.vtagGoodTxt : styles.vtagBadTxt]}>
+            {outcome === 'good' ? 'Perfect timing' : 'Not this time'}
+          </T>
+        </View>
+      </View>
+      <T variant="body" weight="bold" style={styles.vtitle}>{verd.t}</T>
+      <T variant="body" tone="secondary" style={styles.vbody}>{verd.b}</T>
+      <T variant="eyebrow" tone="muted" style={styles.readLbl}>COACH'S READ</T>
       <DifficultyTabs level={level} onSelect={setLevel} compact={landscape} />
-      <Text style={styles.vread}>{s.why[depth]}</Text>
+      <T variant="body" tone="secondary" style={styles.vread}>{s.why[depth]}</T>
     </View>
   ) : null;
-  const resetBtn = (
-    <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={() => resetTo(idx)}>
-      <Text style={styles.ghostTxt} numberOfLines={1}>↺ Reset</Text>
-    </TouchableOpacity>
-  );
+  const resetBtn = <ToolButton label="Reset" icon="refresh" style={styles.ghostBtn} onPress={() => resetTo(idx)} />;
   const lsFooter = showVerdict ? (
     <View style={styles.lsPostRow}>
       {resetBtn}
@@ -376,40 +374,43 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   band: { position: 'absolute', top: 0, bottom: 0 },
   mk: { position: 'absolute', top: -3, width: 3, height: 18, borderRadius: 2, backgroundColor: t.textPrimary },
   tinfoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 6 },
-  tinfo: { color: t.textSecondaryOnDark, fontSize: 11.5, fontWeight: '600', flexShrink: 1 },
-  winInfo: { color: RUGBY.amber, fontSize: 11.5, fontWeight: '700' },
+  tinfo: { fontFamily: FONT.textSemi, fontSize: 11.5, lineHeight: 15, flexShrink: 1 },
+  winInfo: { color: RUGBY.amber, fontFamily: FONT.textBold, fontSize: 11.5, lineHeight: 15 },
   // Chrome.
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
+  prompt: { backgroundColor: t.surface, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: t.border },
   promptLs: { padding: 9 },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
+  promptTxt: { fontSize: 14, lineHeight: 20 },
   promptTxtLs: { fontSize: 12.5, lineHeight: 17 },
-  promptBold: { color: t.accentText, fontWeight: '800' },
+  promptBold: { color: t.accentText, fontFamily: FONT.textBold },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 6 },
   legendLs: { gap: 7, marginTop: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
-  legendTxtLs: { fontSize: 10 },
+  legendTxt: { fontSize: 11.5, lineHeight: 15 },
+  legendTxtLs: { fontSize: 10, lineHeight: 13 },
   // Play is the ONLY pressable control pre-run, so it carries the accent; PASS! (below) takes it
   // over once the play is live. The eye should land on the button you can actually press.
-  playBtn: { marginTop: 10, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: t.accent, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center', paddingVertical: 12 },
-  playBtnLs: { minHeight: 44, paddingVertical: 10, marginTop: 6 },
-  playTxt: { color: '#fff', fontSize: 15, fontWeight: '800' },
-  // The live control — deliberately the biggest target on screen; it is tapped under time pressure.
+  playBtn: { marginTop: 10, minHeight: 48 },
+  playBtnLs: { minHeight: 44, marginTop: 6 },
+  playTxt: { fontSize: 15 },
   playTxtLs: { fontSize: 14 },
-  passBtn: { marginTop: 10, minHeight: 60, borderRadius: 12, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center', paddingVertical: 14 },
-  passTxt: { color: '#fff', fontSize: 20, fontWeight: '800', letterSpacing: 0.5 },
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: t.border },
-  vtag: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 8 },
-  vtagGood: { backgroundColor: RUGBY_TAG.goodBg, color: RUGBY_TAG.good },
-  vtagBad: { backgroundColor: RUGBY_TAG.badBg, color: RUGBY_TAG.bad },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20, marginBottom: 6 },
-  readLbl: { color: t.textMuted, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, marginTop: 2 },
-  vread: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
+  // The live control: deliberately the biggest target on screen; it is tapped under time pressure.
+  passBtn: { marginTop: 10, minHeight: 60 },
+  passTxt: { fontSize: 20, lineHeight: 24, letterSpacing: 0.5 },
+  verdict: { backgroundColor: t.surface, borderRadius: RADIUS.card, padding: 16, borderWidth: 1, borderColor: t.border },
+  vtagRow: { flexDirection: 'row', marginBottom: 10 },
+  vtag: { borderRadius: RADIUS.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  vtagTxt: { letterSpacing: 0.8 },
+  vtagGood: { backgroundColor: RUGBY_TAG.goodBg },
+  vtagGoodTxt: { color: RUGBY_TAG.good },
+  vtagBad: { backgroundColor: RUGBY_TAG.badBg },
+  vtagBadTxt: { color: RUGBY_TAG.bad },
+  vtitle: { fontSize: 16, lineHeight: 21, marginBottom: 4 },
+  vbody: { fontSize: 14, lineHeight: 21, marginBottom: 6 },
+  readLbl: { marginTop: 4 },
+  vread: { fontSize: 14, lineHeight: 21 },
   controlsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, minHeight: 44, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
+  ghostBtn: { alignSelf: 'center', minHeight: 44, paddingHorizontal: 12 },
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', minHeight: 44, justifyContent: 'center', paddingVertical: 10 },
 });

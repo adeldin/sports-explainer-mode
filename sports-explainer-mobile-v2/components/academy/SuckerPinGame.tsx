@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, StyleProp, TextStyle } from 'react-native';
 import Svg, { Rect, Circle, Ellipse, Line, Path, Text as SvgText } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FE } from './kit';
+import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FE, ResultTag, ToolButton } from './kit';
+import { T, Card, FONT, RADIUS } from '../ui2';
 import {
   SCENARIOS, OPTIONS, OTHER_DAYS, NARR_PICKED, NARR_OVAL, NARR_SWING, PROMPT_DONE, HINT_IDLE, HINT_DONE,
   VB, GC, GRX, GRY, BALL, STOCK_AIM, onGreen, feet,
@@ -57,9 +58,13 @@ function treeClump(key: string, cx: number, cy: number, r: number, i: number): R
     <Circle key={`${key}h`} cx={cx - r * 0.3} cy={cy - r * 0.35} r={r * 0.32} fill="#4d8f45" opacity={0.85} />,
   ];
 }
-function BoldText({ text, style }: { text: string; style: object }) {
+function BoldText({ text, style }: { text: string; style: StyleProp<TextStyle> }) {
   const parts = text.split(/<\/?b>/);
-  return <Text style={style}>{parts.map((p, i) => (i % 2 ? <Text key={i} style={{ color: AMBER, fontWeight: '800' }}>{p}</Text> : p))}</Text>;
+  return (
+    <T variant="body" weight="semi" style={style}>
+      {parts.map((p, i) => (i % 2 ? <T key={i} variant="body" style={[style, { color: AMBER, fontFamily: FONT.textBold }]}>{p}</T> : p))}
+    </T>
+  );
 }
 
 type Phase = 'idle' | 'run' | 'done';
@@ -243,7 +248,7 @@ export default function SuckerPinGame(_props: AcademyGameProps) {
     <View style={styles.hud}>
       {s.hud.map((c, i) => (
         <View key={i} style={styles.chip}>
-          <Text style={styles.chipTxt}>{c.label}: <Text style={[styles.chipVal, c.warn && styles.chipValWarn]}>{c.value}</Text></Text>
+          <T variant="small" tone="primary" weight="bold" style={styles.chipTxt}>{c.label}: <T variant="small" tone="accent" weight="bold" style={[styles.chipTxt, c.warn && styles.chipValWarn]}>{c.value}</T></T>
         </View>
       ))}
     </View>
@@ -256,45 +261,46 @@ export default function SuckerPinGame(_props: AcademyGameProps) {
   const promptBlock = (
     <View style={[styles.prompt, landscape && styles.promptLs]}>
       <BoldText text={promptText} style={[styles.promptTxt, landscape && styles.promptTxtLs]} />
-      <Text style={[styles.hintTxt, landscape && styles.hintTxtLs]}>{answered ? HINT_DONE : HINT_IDLE}</Text>
+      <T variant="small" tone="secondary" weight="semi" style={[styles.hintTxt, landscape && styles.hintTxtLs]}>{answered ? HINT_DONE : HINT_IDLE}</T>
     </View>
   );
   const judgeBtns = (
     <View style={styles.judgeCol}>
       {OPTIONS.map(ob => (
         <TouchableOpacity key={ob.key} style={[styles.judgeBtn, phase === 'run' && styles.judgeBtnDim, landscape && styles.judgeBtnLs]}
-          activeOpacity={0.85} disabled={phase !== 'idle'} onPress={() => choose(ob.key)}>
-          <Text style={[styles.judgeTitle, landscape && styles.judgeTitleLs]}>{ob.title}</Text>
-          <Text style={[styles.judgeSub, landscape && styles.judgeSubLs]}>{ob.sub}</Text>
+          activeOpacity={0.85} disabled={phase !== 'idle'} onPress={() => choose(ob.key)}
+          accessibilityRole="button" accessibilityLabel={`${ob.title}, ${ob.sub}`}>
+          <T variant="body" tone="onAccent" weight="bold" style={[styles.judgeTitle, landscape && styles.judgeTitleLs]}>{ob.title}</T>
+          <T variant="small" tone="onAccent" weight="semi" style={[styles.judgeSub, landscape && styles.judgeSubLs]}>{ob.sub}</T>
         </TouchableOpacity>
       ))}
     </View>
   );
   const legend = (
     <View style={[styles.legend, landscape && styles.legendLs]}>
-      <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#fff', borderWidth: 1, borderColor: '#999' }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Your ball</Text></View>
-      <Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>⌖ Aim — moves first</Text>
-      <View style={styles.legendItem}><View style={[styles.legendSq, styles.legendDashed, { borderColor: '#F4F4EE' }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Oval — re-centers on aim</Text></View>
-      <View style={styles.legendItem}><View style={[styles.legendSq, { backgroundColor: SAND }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Sand</Text></View>
-      <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: WATER }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Water</Text></View>
-      <View style={styles.legendItem}><View style={[styles.legendSq, styles.legendDashed, { borderColor: TEAL }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Ghost = the better aim</Text></View>
+      <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#fff', borderWidth: 1, borderColor: '#999' }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Your ball</T></View>
+      <T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>⌖ Aim: moves first</T>
+      <View style={styles.legendItem}><View style={[styles.legendSq, styles.legendDashed, { borderColor: '#F4F4EE' }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Oval: re-centers on aim</T></View>
+      <View style={styles.legendItem}><View style={[styles.legendSq, { backgroundColor: SAND }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Sand</T></View>
+      <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: WATER }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Water</T></View>
+      <View style={styles.legendItem}><View style={[styles.legendSq, styles.legendDashed, { borderColor: TEAL }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Ghost = the better aim</T></View>
     </View>
   );
-  // The legend, in the shell's under-field strip — a compact wrap row sized to the field width.
+  // The legend, in the shell's under-field strip: a compact wrap row sized to the field width.
   const lsLegendUnder = <View style={styles.lsLegendUnder}>{legend}</View>;
   const verdictCard = answered && o ? (
-    <View style={styles.verdict}>
-      <Text style={[styles.vtag, o.k === 'good' ? styles.vtagGood : o.k === 'ok' ? styles.vtagOk : styles.vtagBad]}>
-        {o.k === 'good' ? 'Right call' : o.k === 'ok' ? 'Defensible' : 'Wrong call'}
-      </Text>
-      <Text style={styles.vtitle}>{o.t}</Text>
-      <Text style={styles.vbody}>{o.b}</Text>
-      <Text style={styles.readLbl}>COACH'S READ</Text>
+    <Card padding={landscape ? 12 : 14} style={landscape && styles.verdictLs}>
+      <View style={styles.vtagRow}>
+        <VerdictTag k={o.k} text={o.k === 'good' ? 'Right call' : o.k === 'ok' ? 'Defensible' : 'Wrong call'} />
+      </View>
+      <T variant="body" weight="bold" style={styles.vtitle}>{o.t}</T>
+      <T variant="body" tone="secondary" style={styles.vbody}>{o.b}</T>
+      <T variant="eyebrow" tone="secondary" style={styles.readLbl}>Coach's read</T>
       <DifficultyTabs level={level} onSelect={setLevel} compact={landscape} />
-      <Text style={styles.vbody}>{s.why[depth]}</Text>
-    </View>
+      <T variant="body" tone="secondary" style={styles.vbody}>{s.why[depth]}</T>
+    </Card>
   ) : null;
-  const resetBtnC = <TouchableOpacity style={styles.ghostBtnC} activeOpacity={0.8} onPress={resetPlay}><Text style={styles.ghostTxt} numberOfLines={1}>↺ Reset</Text></TouchableOpacity>;
+  const resetBtnC = <ToolButton label="Reset" icon="refresh" onPress={resetPlay} style={styles.resetC} />;
   const lsFooter = answered ? (
     <View style={styles.lsPostRow}>{resetBtnC}<NextButton visible variant="filled" style={styles.lsNextFill} label="Next →" onPress={nextScenario} /></View>
   ) : undefined;
@@ -323,12 +329,25 @@ export default function SuckerPinGame(_props: AcademyGameProps) {
       {answered ? verdictCard : judgeBtns}
       {answered && (
         <View style={styles.controls}>
-          <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={resetPlay}><Text style={styles.ghostTxt}>↺ Reset</Text></TouchableOpacity>
+          <ToolButton label="Reset" icon="refresh" onPress={resetPlay} />
           <NextButton visible variant="filled" label="Next pin →" onPress={nextScenario} />
         </View>
       )}
     </ScrollView>
   );
+}
+
+// The verdict chip: the kit's green and red tags, and this piece's own amber chip for "Defensible"
+// (the kit tag has only right, wrong and neutral).
+function VerdictTag({ k, text }: { k: string; text: string }) {
+  if (k === 'ok') {
+    return (
+      <View style={{ backgroundColor: '#fef3e2', borderRadius: RADIUS.pill, paddingHorizontal: 10, paddingVertical: 4 }}>
+        <T variant="eyebrow" style={{ color: '#8a5a1c', letterSpacing: 0.8 }} numberOfLines={1}>{text}</T>
+      </View>
+    );
+  }
+  return <ResultTag text={text} kind={k === 'good' ? 'good' : 'bad'} />;
 }
 
 const makeStyles = (t: Theme) => StyleSheet.create({
@@ -337,46 +356,40 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   canvasWrap: { borderRadius: 14, overflow: 'hidden' },
   svg: { width: '100%', aspectRatio: SUCKER_PIN_RATIO, backgroundColor: '#24512f' },
   hud: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: 20, paddingHorizontal: 11, paddingVertical: 5 },
-  chipTxt: { color: t.textPrimary, fontSize: 11, fontWeight: '700' },
-  chipVal: { color: t.accentText },
-  chipValWarn: { color: '#e24b4a' },
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
+  chip: { backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: RADIUS.pill, paddingHorizontal: 11, paddingVertical: 5 },
+  chipTxt: { fontSize: 11, lineHeight: 14 },
+  chipValWarn: { color: RED },
+  prompt: { backgroundColor: t.surfaceAlt, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: t.border },
   promptLs: { padding: 9 },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
+  promptTxt: { fontSize: 13.5, lineHeight: 20 },
   promptTxtLs: { fontSize: 12.5, lineHeight: 17 },
-  hintTxt: { color: t.textSecondaryOnDark, fontSize: 12, fontWeight: '600', marginTop: 6 },
-  hintTxtLs: { fontSize: 10.5, marginTop: 4 },
+  hintTxt: { fontSize: 12, lineHeight: 16, marginTop: 6 },
+  hintTxtLs: { fontSize: 10.5, lineHeight: 14, marginTop: 4 },
   judgeCol: { gap: 8 },
-  judgeBtn: { backgroundColor: t.accent, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 8, alignItems: 'center', minHeight: 48 },
+  judgeBtn: { backgroundColor: t.accent, borderRadius: RADIUS.pill, paddingVertical: 11, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', minHeight: 48 },
   judgeBtnLs: { alignSelf: 'stretch', flexGrow: 0, flexShrink: 0, flexBasis: 'auto', minWidth: 0, minHeight: 44, paddingVertical: 9 },
-  // Peer CHOICE buttons share ONE style (accent) — a colour difference would leak the answer key.
+  // Peer CHOICE buttons share ONE style (accent): a colour difference would leak the answer key.
   judgeBtnDim: { opacity: 0.4 },
-  judgeTitle: { color: '#fff', fontSize: 13, fontWeight: '800' },
-  judgeTitleLs: { fontSize: 13 },
-  judgeSub: { color: '#fff', fontSize: 10.5, fontWeight: '600', opacity: 0.85, marginTop: 2 },
-  judgeSubLs: { fontSize: 10 },
+  judgeTitle: { fontSize: 13.5, lineHeight: 18, textAlign: 'center' },
+  judgeTitleLs: { fontSize: 13, lineHeight: 16 },
+  judgeSub: { fontSize: 10.5, lineHeight: 14, opacity: 0.85, marginTop: 2, textAlign: 'center' },
+  judgeSubLs: { fontSize: 10, lineHeight: 12.5 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center', marginTop: 4 },
   legendLs: { gap: 7, marginTop: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
   legendSq: { width: 10, height: 10, borderRadius: 2 },
   legendDashed: { borderWidth: 2, backgroundColor: 'transparent' },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
-  legendTxtLs: { fontSize: 10 },
+  legendTxt: { fontSize: 11, lineHeight: 14 },
+  legendTxtLs: { fontSize: 10, lineHeight: 13 },
   lsLegendUnder: { minHeight: LS_LEGEND_RESERVE, paddingTop: 4, justifyContent: 'center' },
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: t.border },
-  vtag: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 8 },
-  vtagGood: { backgroundColor: FE.goodBg, color: FE.good },
-  vtagOk: { backgroundColor: '#fef3e2', color: '#8a5a1c' },
-  vtagBad: { backgroundColor: FE.badBg, color: FE.bad },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
-  readLbl: { color: t.textSecondaryOnDark, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, marginTop: 8 },
+  vtitle: { fontSize: 15, lineHeight: 20, marginBottom: 4 },
+  vbody: { fontSize: 13, lineHeight: 20 },
+  readLbl: { marginTop: 8 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 14 },
-  ghostBtnC: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', paddingVertical: 10 },
+  verdictLs: { borderRadius: 18 },
+  vtagRow: { flexDirection: 'row', marginBottom: 8 },
+  resetC: { alignSelf: 'center' },
 });

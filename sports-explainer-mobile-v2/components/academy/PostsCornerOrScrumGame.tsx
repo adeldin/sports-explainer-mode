@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Platform, useWindowDimensions } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleSheet, Platform, useWindowDimensions } from 'react-native';
 import type { StyleProp, TextStyle } from 'react-native';
 import { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
@@ -8,7 +8,8 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton } from './kit';
+import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, ToolButton } from './kit';
+import { T, RADIUS, FONT } from '../ui2';
 import { RugbyFieldCanvas, RugbyPitchMarks, RugbyPosts, RugbyBall, PitchLabel, BurstRing, RUGBY, RUGBY_TAG } from './fields/RugbyPitch';
 import {
   SCENARIOS, tenLineX, defenderLine, fullbackPos,
@@ -120,7 +121,7 @@ function buildScript(s: PenaltyScenario, opt: PenaltyOption): Script {
     sc.ball.push({ t0: 0, t1: 1000, from: s.spot, to: touch, peak: 40 });
     sc.bursts.push({ at: 1000, x: touch[0], y: touch[1], color: '#ffe1b3' });
     sc.labels.push({ at: 1000, x: touch[0] - 52, y: 24, text: 'into touch', fill: '#ffe1b3', size: 10.5 });
-    sc.prompts.push({ at: 1000, text: 'Out of play — but a penalty kicked to touch keeps <b>your throw</b>. Both packs head to the lineout…' });
+    sc.prompts.push({ at: 1000, text: 'Out of play, but a penalty kicked to touch keeps <b>your throw</b>. Both packs head to the lineout…' });
     // YOUR pack jogs up from behind the play to form the lineout; the hooker takes the throw.
     const pack: Spawn[] = [];
     for (let i = 0; i < 5; i++) {
@@ -140,7 +141,7 @@ function buildScript(s: PenaltyScenario, opt: PenaltyOption): Script {
       sc.labels.push({ at: 2050, x: lx - 6, y: 190, text: 'attacking platform — their 22', fill: '#bfe9da', size: 11 });
       finish(2050);
     } else {
-      sc.prompts.push({ at: 2050, text: "Throw in… caught — the pack binds around the catcher: <b>maul, drive!</b>" });
+      sc.prompts.push({ at: 2050, text: "Throw in… caught. The pack binds around the catcher: <b>maul, drive!</b>" });
       sc.ball.push({ t0: 2050, t1: 2500, from: [lx, 22], to: [lx, catchY], peak: 26 });
       const good = g.k === 'good', shove = good ? 26 : 12;
       sc.labels.push({ at: 2500, x: lx + 10, y: 186, text: 'maul', fill: '#fff', size: 10 });
@@ -161,7 +162,7 @@ function buildScript(s: PenaltyScenario, opt: PenaltyOption): Script {
       finish(3200);
     }
   } else if (opt === 'scrum') {
-    sc.prompts.push({ at: 0, text: 'A penalty lets you <b>choose a scrum</b> at the mark instead of kicking. Packs bind — eight on eight…' });
+    sc.prompts.push({ at: 0, text: 'A penalty lets you <b>choose a scrum</b> at the mark instead of kicking. Packs bind, eight on eight…' });
     const sx = s.spot[0], sy = s.spot[1];
     const shove = g.k === 'bad' ? 6 : g.k === 'ok' ? 16 : 26;
     const packs: Spawn[] = [];
@@ -214,7 +215,7 @@ function buildScript(s: PenaltyScenario, opt: PenaltyOption): Script {
 // Prompt text with the prototype's inline <b>…</b> emphasis rendered as amber bold.
 function Rich({ text, style, boldStyle }: { text: string; style: StyleProp<TextStyle>; boldStyle: StyleProp<TextStyle> }) {
   const parts = text.split(/<\/?b>/);
-  return <Text style={style}>{parts.map((p, i) => (i % 2 ? <Text key={i} style={boldStyle}>{p}</Text> : p))}</Text>;
+  return <T variant="body" weight="semi" style={style}>{parts.map((p, i) => (i % 2 ? <T key={i} variant="body" style={[style, boldStyle]}>{p}</T> : p))}</T>;
 }
 
 export default function PostsCornerOrScrumGame(_props: AcademyGameProps) {
@@ -391,15 +392,15 @@ export default function PostsCornerOrScrumGame(_props: AcademyGameProps) {
   const promptText = phase === 'idle'
     ? 'Penalty, <b>your call, captain.</b> Where do you point?'
     : showVerdict
-      ? 'Every penalty is a <b>trade</b> — points now, or a platform for more.'
+      ? 'Every penalty is a <b>trade</b>: points now, or a platform for more.'
       : (sc?.prompts.filter(p => e >= p.at).pop()?.text ?? '');
   const prompt = <View style={[styles.prompt, landscape && styles.promptLs]}><Rich text={promptText} style={[styles.promptTxt, landscape && styles.promptTxtLs]} boldStyle={styles.promptBold} /></View>;
-  const hintText = showVerdict ? 'Reset, or take another penalty.' : 'Score, clock, spot — the board has everything.';
+  const hintText = showVerdict ? 'Reset, or take another penalty.' : 'Score, clock, spot: the board has everything.';
   const pills = <ScenarioPills wrap={landscape} items={SCENARIOS.map((x, i) => ({ key: String(i), name: x.tab }))} currentKey={String(idx)} onSelect={k => resetTo(Number(k))} />;
   const legend = (
     <View style={[styles.legend, landscape && styles.legendLs]}>
       {([['Your team (attacking right)', RUGBY.att], ['Their defense', RUGBY.def], ['Their fullback', RUGBY.fb]] as [string, string][]).map(([lbl, c]) => (
-        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</Text></View>
+        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</T></View>
       ))}
     </View>
   );
@@ -412,31 +413,38 @@ export default function PostsCornerOrScrumGame(_props: AcademyGameProps) {
   const judgeButtons = (
     <View style={styles.judgeWrap}>
       {JUDGE.map(j => (
-        <TouchableOpacity key={j.o} style={[styles.judgeBtn, landscape && styles.judgeBtnLs]} activeOpacity={0.85} onPress={() => choose(j.o)}>
-          <Text style={[styles.judgeTxt, landscape && styles.judgeTxtLs]}>{j.t}</Text>
-          <Text style={[styles.judgeSub, landscape && styles.judgeSubLs]}>{j.sub}</Text>
+        <TouchableOpacity
+          key={j.o}
+          style={[styles.judgeBtn, landscape && styles.judgeBtnLs]}
+          activeOpacity={0.85}
+          onPress={() => choose(j.o)}
+          accessibilityRole="button"
+          accessibilityLabel={`${j.t}, ${j.sub}`}>
+          <T variant="body" tone="onAccent" style={[styles.judgeTxt, landscape && styles.judgeTxtLs]}>{j.t}</T>
+          <T variant="small" tone="onAccent" style={[styles.judgeSub, landscape && styles.judgeSubLs]}>{j.sub}</T>
         </TouchableOpacity>
       ))}
     </View>
   );
   const verdictCard = showVerdict && grade ? (
     <View style={styles.verdict}>
-      <Text style={[styles.vtag, grade.k === 'good' ? styles.vtagGood : grade.k === 'ok' ? styles.vtagOk : styles.vtagBad]}>
-        {grade.k === 'good' ? "Captain's call" : grade.k === 'ok' ? 'Defensible' : 'Wrong call'}
-      </Text>
-      <Text style={styles.vtitle}>{grade.t}</Text>
-      <Text style={styles.vbody}>{grade.b}</Text>
-      <Text style={styles.readLbl}>COACH'S READ</Text>
+      {/* Result chip in the kit ResultTag shape, keeping the rugby set's own three tag colours. */}
+      <View style={styles.vtagRow}>
+        <View style={[styles.vtag, grade.k === 'good' ? styles.vtagGood : grade.k === 'ok' ? styles.vtagOk : styles.vtagBad]}>
+          <T variant="eyebrow" numberOfLines={1} style={[styles.vtagTxt, grade.k === 'good' ? styles.vtagGoodTxt : grade.k === 'ok' ? styles.vtagOkTxt : styles.vtagBadTxt]}>
+            {grade.k === 'good' ? "Captain's call" : grade.k === 'ok' ? 'Defensible' : 'Wrong call'}
+          </T>
+        </View>
+      </View>
+      <T variant="body" weight="bold" style={styles.vtitle}>{grade.t}</T>
+      <T variant="body" tone="secondary" style={styles.vbody}>{grade.b}</T>
+      <T variant="eyebrow" tone="muted" style={styles.readLbl}>COACH'S READ</T>
       <DifficultyTabs level={level} onSelect={setLevel} compact={landscape} />
-      <Text style={styles.vread}>{s.why[depth]}</Text>
+      <T variant="body" tone="secondary" style={styles.vread}>{s.why[depth]}</T>
     </View>
   ) : null;
-  const hint = <Text style={[styles.hint, landscape && styles.hintLs]}>{hintText}</Text>;
-  const resetBtn = (
-    <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={() => resetTo(idx)}>
-      <Text style={styles.ghostTxt} numberOfLines={1}>↺ Reset</Text>
-    </TouchableOpacity>
-  );
+  const hint = <T variant="small" tone="secondary" style={[styles.hint, landscape && styles.hintLs]}>{hintText}</T>;
+  const resetBtn = <ToolButton label="Reset" icon="refresh" style={styles.ghostBtn} onPress={() => resetTo(idx)} />;
   const lsFooter = showVerdict ? (
     <View style={styles.lsPostRow}>
       {resetBtn}
@@ -481,39 +489,44 @@ export default function PostsCornerOrScrumGame(_props: AcademyGameProps) {
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
   content: { padding: 16, paddingBottom: 40, gap: 10 },
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
+  prompt: { backgroundColor: t.surface, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: t.border },
   promptLs: { padding: 9 },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
+  promptTxt: { fontSize: 14, lineHeight: 20 },
   promptTxtLs: { fontSize: 12.5, lineHeight: 17 },
-  promptBold: { color: t.accentText, fontWeight: '800' },
+  promptBold: { color: t.accentText, fontFamily: FONT.textBold },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 6 },
   legendLs: { gap: 7, marginTop: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
-  legendTxtLs: { fontSize: 10 },
+  legendTxt: { fontSize: 11.5, lineHeight: 15 },
+  legendTxtLs: { fontSize: 10, lineHeight: 13 },
   judgeWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  judgeBtn: { flexGrow: 1, flexBasis: '45%', minHeight: 52, backgroundColor: t.accent, borderRadius: 12, paddingVertical: 9, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+  // Option buttons: the CallButton shape (fully round, accent) with a second line under the call.
+  judgeBtn: { flexGrow: 1, flexBasis: '45%', minHeight: 52, backgroundColor: t.accent, borderRadius: RADIUS.pill, paddingVertical: 9, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
   judgeBtnLs: { minHeight: 46, paddingVertical: 8 },
-  // Peer CHOICE buttons share ONE style (accent) — a colour difference would leak the answer key.
-  judgeTxt: { color: '#fff', fontSize: 13.5, fontWeight: '800' },
-  judgeTxtLs: { fontSize: 13 },
-  judgeSub: { color: '#fff', fontSize: 10.5, fontWeight: '600', opacity: 0.85, marginTop: 2 },
-  judgeSubLs: { fontSize: 10 },
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: t.border },
-  vtag: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 8 },
-  vtagGood: { backgroundColor: RUGBY_TAG.goodBg, color: RUGBY_TAG.good },
-  vtagOk: { backgroundColor: RUGBY_TAG.okBg, color: RUGBY_TAG.ok },
-  vtagBad: { backgroundColor: RUGBY_TAG.badBg, color: RUGBY_TAG.bad },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20, marginBottom: 6 },
-  readLbl: { color: t.textMuted, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, marginTop: 2 },
-  vread: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
-  hint: { color: t.textSecondaryOnDark, fontSize: 12, marginTop: 4, flexShrink: 1 },
-  hintLs: { fontSize: 10.5, marginTop: 2 },
+  // Peer CHOICE buttons share ONE style (accent): a colour difference would leak the answer key.
+  judgeTxt: { fontFamily: FONT.textBold, fontSize: 14, lineHeight: 18, textAlign: 'center' },
+  judgeTxtLs: { fontSize: 13, lineHeight: 17 },
+  judgeSub: { fontSize: 11, lineHeight: 14, opacity: 0.85, marginTop: 1, textAlign: 'center' },
+  judgeSubLs: { fontSize: 10, lineHeight: 13 },
+  verdict: { backgroundColor: t.surface, borderRadius: RADIUS.card, padding: 16, borderWidth: 1, borderColor: t.border },
+  vtagRow: { flexDirection: 'row', marginBottom: 10 },
+  vtag: { borderRadius: RADIUS.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  vtagTxt: { letterSpacing: 0.8 },
+  vtagGood: { backgroundColor: RUGBY_TAG.goodBg },
+  vtagGoodTxt: { color: RUGBY_TAG.good },
+  vtagOk: { backgroundColor: RUGBY_TAG.okBg },
+  vtagOkTxt: { color: RUGBY_TAG.ok },
+  vtagBad: { backgroundColor: RUGBY_TAG.badBg },
+  vtagBadTxt: { color: RUGBY_TAG.bad },
+  vtitle: { fontSize: 16, lineHeight: 21, marginBottom: 4 },
+  vbody: { fontSize: 14, lineHeight: 21, marginBottom: 6 },
+  readLbl: { marginTop: 4 },
+  vread: { fontSize: 14, lineHeight: 21 },
+  hint: { fontSize: 12, lineHeight: 16, marginTop: 4, flexShrink: 1 },
+  hintLs: { fontSize: 10.5, lineHeight: 14, marginTop: 2 },
   controlsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
+  ghostBtn: { alignSelf: 'center', paddingHorizontal: 12 },
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', paddingVertical: 10 },
 });

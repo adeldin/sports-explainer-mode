@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
 import type { StyleProp, TextStyle } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Rect, Text as SvgText } from 'react-native-svg';
 import Slider from '@react-native-community/slider';
+import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { ScenarioPills, DifficultyTabs, NextButton, LandscapeGameShell, FE } from './kit';
+import { ScenarioPills, DifficultyTabs, NextButton, LandscapeGameShell, ResultTag, ToolButton } from './kit';
+import { T, Card, FONT, RADIUS } from '../ui2';
 import { CricketOvalScene, CricketBall, ActorDot, BurstRing, CK } from './fields/CricketOval';
 import {
   RS_SCENARIOS, RS_FOOT, RS_SUB, drsVerdict, deliverySegs, ballAtScrub, tokenSub, LANE,
@@ -35,7 +37,7 @@ const lerp2 = (a: P2, b: P2, k: number): P2 => [a[0] + (b[0] - a[0]) * k, a[1] +
 // <b>…</b> markers in the verbatim copy → bold amber spans (the prototype's .prompt b).
 function Rich({ s, style, boldStyle }: { s: string; style: StyleProp<TextStyle>; boldStyle: StyleProp<TextStyle> }) {
   const parts = s.split(/<\/?b>/);
-  return <Text style={style}>{parts.map((p, i) => (i % 2 ? <Text key={i} style={boldStyle}>{p}</Text> : p))}</Text>;
+  return <T variant="body" style={style}>{parts.map((p, i) => (i % 2 ? <T key={i} variant="body" style={[style, boldStyle]}>{p}</T> : p))}</T>;
 }
 
 // ── the animated film frame (single rAF owner drives it) ──
@@ -110,7 +112,7 @@ export default function ReviewOrSaveGame(_props: AcademyGameProps) {
     const big = scIdx === 1;
     const appealBegin = () => {
       f.howzat = true; f.allEleven = big;
-      setPrompt('<b>HOWZAT?!</b> — the fielders are shouting <b>“how is that?”</b> at the umpire: cricket\'s formal appeal. He only answers if asked.');
+      setPrompt('<b>HOWZAT?!</b> The fielders are shouting <b>“how is that?”</b> at the umpire: cricket\'s formal appeal. He only answers if asked.');
     };
     const appealUpdate = (e: number) => {
       f.bowler = lerp2([346, 150], [356, 176], clamp01(e / 360));
@@ -181,9 +183,9 @@ export default function ReviewOrSaveGame(_props: AcademyGameProps) {
 
   // ── the TRACKING: computed, three-beat reveal, then the board flips ──
   const beatPrompts = [
-    'Beat one: <b>where did it pitch?</b> The checks run in order — fail one and the appeal is dead.',
-    'Beat two: <b>where did it strike him?</b> The checks run in order — fail one and the appeal is dead.',
-    'Beat three: <b>was it hitting?</b> The checks run in order — fail one and the appeal is dead.',
+    'Beat one: <b>where did it pitch?</b> The checks run in order: fail one and the appeal is dead.',
+    'Beat two: <b>where did it strike him?</b> The checks run in order: fail one and the appeal is dead.',
+    'Beat three: <b>was it hitting?</b> The checks run in order: fail one and the appeal is dead.',
   ];
   const choose = (opt: ReviewCall) => {
     if (phase !== 'idle') return;
@@ -193,8 +195,8 @@ export default function ReviewOrSaveGame(_props: AcademyGameProps) {
     const ghost = opt === 'save';
     const g = s.grade[opt];
     setPrompt(opt === 'review'
-      ? "The 'T' sign goes up — <b>upstairs we go.</b> The big screen takes over…"
-      : 'You pat the air — <b>review saved.</b> Here\'s what the tracking would have said…');
+      ? "The 'T' sign goes up: <b>upstairs we go.</b> The big screen takes over…"
+      : 'You pat the air: <b>review saved.</b> Here\'s what the tracking would have said…');
     const acts: Act[] = [{ dur: opt === 'review' ? 600 : 700 }];
     if (s.type === 'edge') {
       acts.push({ dur: ghost ? 350 : 800, begin: () => setTrack({ ghost, beats: 1 }) });
@@ -217,7 +219,7 @@ export default function ReviewOrSaveGame(_props: AcademyGameProps) {
     acts.push({ dur: 500, begin: () => setBoardMsg({ state: g.k, msg: g.bmsg, sub: tokenSub(s, opt, verdict) }) });
     playActs(acts, () => {
       setPhase('done');
-      setPrompt('A review is a <b>bet</b> — and the odds were printed on the pitch before you asked.');
+      setPrompt('A review is a <b>bet</b>, and the odds were printed on the pitch before you asked.');
       setHint('Reset, or take another appeal.');
     });
   };
@@ -323,48 +325,53 @@ export default function ReviewOrSaveGame(_props: AcademyGameProps) {
       <Slider style={styles.slider} minimumValue={0} maximumValue={100} step={0.5} value={scrubEnabled ? scrubT : 100} disabled={!scrubEnabled}
         onValueChange={v => setScrubT(v)} minimumTrackTintColor={theme.accent} maximumTrackTintColor={theme.border} thumbTintColor={theme.accent} />
       <View style={styles.tinfoRow}>
-        <Text style={styles.tinfo} numberOfLines={1}>⏪ drag to replay the delivery — watch <Text style={styles.tinfoBold}>where it pitches</Text></Text>
-        {scrubbed && <Text style={styles.tinfoBeat} numberOfLines={1}>{scrubbed.beat}</Text>}
+        <View style={styles.tinfoLead}>
+          <Ionicons name="play-back" size={13} color={theme.textSecondary} />
+          <T variant="small" tone="secondary" style={styles.tinfo} numberOfLines={1}>drag to replay the delivery, watch <T variant="small" tone="primary" weight="bold" style={styles.tinfo}>where it pitches</T></T>
+        </View>
+        {scrubbed && <T variant="small" tone="accent" weight="bold" style={styles.tinfoBeat} numberOfLines={1}>{scrubbed.beat}</T>}
       </View>
     </View>
   );
   const legend = (
     <View style={[styles.legend, landscape && styles.legendLs]}>
       {([['Fielding side (you, most tabs)', CK.orange], ['Batters', CK.def], ['Wicket-keeper', CK.keeper], ['Umpire', CK.chalk]] as [string, string][]).map(([l, c]) => (
-        <View key={l} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{l}</Text></View>
+        <View key={l} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{l}</T></View>
       ))}
     </View>
   );
   const promptBlock = <View style={[styles.prompt, landscape && styles.promptLs]}><Rich s={prompt} style={[styles.promptTxt, landscape && styles.promptTxtLs]} boldStyle={styles.promptBold} /></View>;
   const judgeRow = phase === 'idle' ? (
     <View style={landscape ? styles.judgeCol : styles.judgeRow}>
-      <TouchableOpacity style={[styles.judgeBtn, landscape && styles.judgeBtnLs]} activeOpacity={0.85} onPress={() => choose('review')}>
-        <Text style={[styles.judgeTxt, landscape && styles.judgeTxtLs]}>REVIEW IT</Text>
-        <Text style={[styles.judgeSub, landscape && styles.judgeSubLs]}>send it upstairs — lose it if the call stands</Text>
+      <TouchableOpacity style={[styles.judgeBtn, landscape && styles.judgeBtnLs]} activeOpacity={0.85} onPress={() => choose('review')}
+        accessibilityRole="button" accessibilityLabel="Review it: send it upstairs, lose it if the call stands">
+        <T variant="body" tone="onAccent" weight="bold" style={[styles.judgeTxt, landscape && styles.judgeTxtLs]}>REVIEW IT</T>
+        <T variant="small" tone="onAccent" weight="semi" style={[styles.judgeSub, landscape && styles.judgeSubLs]}>send it upstairs: lose it if the call stands</T>
       </TouchableOpacity>
-      <TouchableOpacity style={[styles.judgeBtn, landscape && styles.judgeBtnLs]} activeOpacity={0.85} onPress={() => choose('save')}>
-        <Text style={[styles.judgeTxt, landscape && styles.judgeTxtLs]}>SAVE THE REVIEW</Text>
-        <Text style={[styles.judgeSub, landscape && styles.judgeSubLs]}>trust the umpire — keep the token</Text>
+      <TouchableOpacity style={[styles.judgeBtn, landscape && styles.judgeBtnLs]} activeOpacity={0.85} onPress={() => choose('save')}
+        accessibilityRole="button" accessibilityLabel="Save the review: trust the umpire, keep the token">
+        <T variant="body" tone="onAccent" weight="bold" style={[styles.judgeTxt, landscape && styles.judgeTxtLs]}>SAVE THE REVIEW</T>
+        <T variant="small" tone="onAccent" weight="semi" style={[styles.judgeSub, landscape && styles.judgeSubLs]}>trust the umpire, keep the token</T>
       </TouchableOpacity>
     </View>
   ) : null;
   const g = chosen ? s.grade[chosen] : null;
   const verdictCard = phase === 'done' && g ? (
-    <View style={styles.verdict}>
-      <Text style={[styles.vtag, g.k === 'good' ? styles.vtagGood : g.k === 'ok' ? styles.vtagOk : styles.vtagBad]}>
-        {g.k === 'good' ? 'Right call' : g.k === 'ok' ? 'Defensible' : 'Wrong call'}
-      </Text>
-      <Text style={styles.vtitle}>{g.t}</Text>
-      <Text style={styles.vbody}>{g.b}</Text>
-      <Text style={styles.readLbl}>COACH'S READ</Text>
+    <Card padding={landscape ? 12 : 14} style={landscape && styles.verdictLs}>
+      <View style={styles.vtagRow}>
+        <VerdictTag k={g.k} text={g.k === 'good' ? 'Right call' : g.k === 'ok' ? 'Defensible' : 'Wrong call'} />
+      </View>
+      <T variant="body" weight="bold" style={styles.vtitle}>{g.t}</T>
+      <T variant="body" tone="secondary" style={styles.vbody}>{g.b}</T>
+      <T variant="eyebrow" tone="secondary" style={styles.readLbl}>Coach's read</T>
       <DifficultyTabs level={level} onSelect={setLevel} compact={landscape} />
-      <Text style={styles.vbody}>{s.why[depth]}</Text>
-    </View>
+      <T variant="body" tone="secondary" style={styles.vbody}>{s.why[depth]}</T>
+    </Card>
   ) : null;
-  const hintLine = <Text style={[styles.hint, landscape && styles.hintLs]}>{hint}</Text>;
-  const subLine = phase !== 'done' ? <Text style={styles.foot}>{RS_SUB}</Text> : null;
-  const footLine = <Text style={styles.foot}>{RS_FOOT}</Text>;
-  const resetBtn = <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={() => resetTo(idx)}><Text style={styles.ghostTxt} numberOfLines={1}>↺ Reset</Text></TouchableOpacity>;
+  const hintLine = <T variant="small" tone="secondary" style={[styles.hint, landscape && styles.hintLs]}>{hint}</T>;
+  const subLine = phase !== 'done' ? <T variant="small" tone="muted" style={styles.foot}>{RS_SUB}</T> : null;
+  const footLine = <T variant="small" tone="muted" style={styles.foot}>{RS_FOOT}</T>;
+  const resetBtn = <ToolButton label="Reset" icon="refresh" onPress={() => resetTo(idx)} />;
   const lsFooter = phase === 'done' ? (
     <View style={styles.lsPostRow}>{resetBtn}<NextButton visible variant="filled" style={styles.lsNextFill} label="Next appeal →" onPress={nextScenario} /></View>
   ) : undefined;
@@ -499,6 +506,19 @@ function TrackingInset({ s, v, ghost, beats }: { s: RSScenario; v: DrsVerdict; g
   return <G opacity={ghost ? 0.88 : 1}>{els}</G>;
 }
 
+// The verdict chip: the kit's green and red tags, and this piece's own amber chip for "Defensible"
+// (the kit tag has only right, wrong and neutral).
+function VerdictTag({ k, text }: { k: string; text: string }) {
+  if (k === 'ok') {
+    return (
+      <View style={{ backgroundColor: '#fef3e2', borderRadius: RADIUS.pill, paddingHorizontal: 10, paddingVertical: 4 }}>
+        <T variant="eyebrow" style={{ color: '#8a5a1c', letterSpacing: 0.8 }} numberOfLines={1}>{text}</T>
+      </View>
+    );
+  }
+  return <ResultTag text={text} kind={k === 'good' ? 'good' : 'bad'} />;
+}
+
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
   content: { padding: 16, paddingBottom: 40, gap: 10 },
@@ -506,43 +526,38 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   scrubLocked: { opacity: 0.45 },
   slider: { width: '100%', height: 34 },
   tinfoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  tinfo: { color: t.textSecondaryOnDark, fontSize: 11, flexShrink: 1 },
-  tinfoBold: { fontWeight: '800', color: t.textPrimary },
-  tinfoBeat: { color: t.accent, fontSize: 11, fontWeight: '700' },
+  tinfo: { fontSize: 11, lineHeight: 15, flexShrink: 1 },
+  tinfoBeat: { fontSize: 11, lineHeight: 15 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 2 },
   legendLs: { gap: 7, marginTop: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
-  legendTxtLs: { fontSize: 10 },
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
+  legendTxt: { fontSize: 11, lineHeight: 14 },
+  legendTxtLs: { fontSize: 10, lineHeight: 13 },
+  prompt: { backgroundColor: t.surfaceAlt, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: t.border },
   promptLs: { padding: 9 },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
+  promptTxt: { fontFamily: FONT.textSemi, fontSize: 13.5, lineHeight: 20 },
   promptTxtLs: { fontSize: 12.5, lineHeight: 17 },
-  promptBold: { color: t.accentText, fontWeight: '800' },
+  promptBold: { color: t.accentText, fontFamily: FONT.textBold },
   judgeRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   judgeCol: { flexDirection: 'column', flexWrap: 'nowrap', gap: 8 },
-  judgeBtn: { flex: 1, minWidth: 150, backgroundColor: t.accent, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center' },
+  judgeBtn: { flex: 1, minWidth: 150, backgroundColor: t.accent, borderRadius: RADIUS.pill, paddingVertical: 12, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
   judgeBtnLs: { alignSelf: 'stretch', flexGrow: 0, flexShrink: 0, flexBasis: 'auto', minWidth: 0, minHeight: 44, paddingVertical: 9 },
-  // Peer CHOICE buttons share ONE style (accent) — a colour difference would leak the answer key.
-  judgeTxt: { color: '#fff', fontSize: 13.5, fontWeight: '800' },
-  judgeTxtLs: { fontSize: 13 },
-  judgeSub: { color: '#fff', fontSize: 10.5, fontWeight: '600', opacity: 0.85, marginTop: 2, textAlign: 'center' },
-  judgeSubLs: { fontSize: 10 },
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: t.border },
-  vtag: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 8 },
-  vtagGood: { backgroundColor: FE.goodBg, color: FE.good },
-  vtagBad: { backgroundColor: FE.badBg, color: FE.bad },
-  vtagOk: { backgroundColor: '#fef3e2', color: '#8a5a1c' },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
-  readLbl: { color: t.textSecondaryOnDark, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, marginTop: 8 },
-  hint: { color: t.textSecondaryOnDark, fontSize: 12.5, flexShrink: 1 },
-  hintLs: { fontSize: 10.5, marginTop: 2 },
-  foot: { color: t.textSecondaryOnDark, fontSize: 11, lineHeight: 17, opacity: 0.8 },
+  // Peer CHOICE buttons share ONE style (accent): a colour difference would leak the answer key.
+  judgeTxt: { fontSize: 13.5, lineHeight: 18, textAlign: 'center' },
+  judgeTxtLs: { fontSize: 13, lineHeight: 16 },
+  judgeSub: { fontSize: 10.5, lineHeight: 14, opacity: 0.85, marginTop: 2, textAlign: 'center' },
+  judgeSubLs: { fontSize: 10, lineHeight: 12.5 },
+  vtitle: { fontSize: 15, lineHeight: 20, marginBottom: 4 },
+  vbody: { fontSize: 13, lineHeight: 20 },
+  readLbl: { marginTop: 8 },
+  hint: { fontSize: 12.5, lineHeight: 17, flexShrink: 1 },
+  hintLs: { fontSize: 10.5, lineHeight: 14, marginTop: 2 },
+  foot: { fontSize: 11, lineHeight: 17 },
   controlsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', paddingVertical: 10 },
+  verdictLs: { borderRadius: 18 },
+  vtagRow: { flexDirection: 'row', marginBottom: 8 },
+  tinfoLead: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
 });

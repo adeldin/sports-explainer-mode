@@ -12,7 +12,8 @@
 // preserved exactly. Pinch-to-zoom on the pitch covers close reading of the shape.
 
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Pressable, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import Animated, {
   useSharedValue, useAnimatedStyle, withTiming, withSequence, interpolateColor, runOnJS, Easing,
 } from 'react-native-reanimated';
@@ -22,7 +23,8 @@ import { useAppState } from '../../lib/appState';
 import type { Level } from '../../lib/api';
 import ZoomableField from '../ZoomableField';
 import FormationDiagram from '../FormationDiagram';
-import { DifficultyTabs, NextButton, FE } from './kit';
+import { DifficultyTabs, NextButton, FE, GOOD, BAD, ResultTag } from './kit';
+import { T, RADIUS, FONT } from '../ui2';
 import { FormationQuizQuestion, buildFormationQuestionPool } from '../../lib/formationQuiz';
 import { synthTeam } from '../../lib/canonicalFormations';
 
@@ -31,12 +33,12 @@ interface Props {
   onWrong: () => void;
 }
 
-const CORRECT = '#34C759';
-const WRONG = '#FF3B30';
+const CORRECT = GOOD;
+const WRONG = BAD;
 const GK_C = '#8e44ad';
 
-const ENCOURAGEMENT = ['Nice work! 🎯', 'You got it! 🏆', "That's right! ⭐", 'Correct! 🔥', 'Nailed it! 🎉'];
-const WRONG_MESSAGES = ['So close! 📚', 'Not quite — but now you know! 🎓', 'Good try! 💪', 'Almost! Check below 👇'];
+const ENCOURAGEMENT = ['Nice work!', 'You got it!', "That's right!", 'Correct!', 'Nailed it!'];
+const WRONG_MESSAGES = ['So close!', 'Not quite, but now you know!', 'Good try!', 'Almost! Check below.'];
 
 function pick<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -109,12 +111,13 @@ function QuizOption({ label, mode, bounce, shake, disabled, onPress, theme, styl
     borderColor: interpolateColor(fill.value, [0, 1], [theme.accent, target]),
   }));
 
+  const revealed = mode === 'green' || mode === 'red';
   return (
     <Animated.View style={[styles.option, aStyle]}>
-      <Pressable style={styles.optionPress} onPress={onPress} disabled={disabled}>
-        <Text style={styles.optionText}>{label}</Text>
-        {mode === 'green' && <Text style={styles.mark}>✓</Text>}
-        {mode === 'red' && <Text style={styles.mark}>✕</Text>}
+      <Pressable style={styles.optionPress} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label}>
+        <T variant="body" style={[styles.optionText, { color: revealed ? '#FFFFFF' : theme.onAccent }]}>{label}</T>
+        {mode === 'green' && <Ionicons name="checkmark" size={18} color="#FFFFFF" style={styles.mark} />}
+        {mode === 'red' && <Ionicons name="close" size={18} color="#FFFFFF" style={styles.mark} />}
       </Pressable>
     </Animated.View>
   );
@@ -231,14 +234,14 @@ export default function FormationQuizCard({ onCorrect, onWrong }: Props) {
             {([['Outfield', FE.orange], ['Keeper', GK_C]] as [string, string][]).map(([lbl, c]) => (
               <View key={lbl} style={styles.legendItem}>
                 <View style={[styles.legendDot, { backgroundColor: c }]} />
-                <Text style={styles.legendTxt}>{lbl}</Text>
+                <T variant="small" tone="secondary" style={styles.legendTxt}>{lbl}</T>
               </View>
             ))}
-            <Text style={styles.legendTxt}>Own goal at the bottom · attacking up</Text>
+            <T variant="small" tone="secondary" style={styles.legendTxt}>Own goal at the bottom · attacking up</T>
           </View>
 
           <View style={styles.prompt}>
-            <Text style={styles.promptTxt}>{question.q}</Text>
+            <T variant="body" weight="bold" style={styles.promptTxt}>{question.q}</T>
           </View>
 
           <View style={styles.options}>
@@ -260,12 +263,12 @@ export default function FormationQuizCard({ onCorrect, onWrong }: Props) {
           {answered && (
             <Animated.View style={[styles.revealCol, revealStyle]}>
               <View style={styles.verdict}>
-                <Text style={[styles.vtag, correct ? styles.vtagGood : styles.vtagBad]}>
-                  {correct ? 'Correct' : 'Not quite'}
-                </Text>
-                {message && <Text style={styles.vtitle}>{message}</Text>}
-                <Text style={styles.readlbl}>COACH'S READ</Text>
-                <Text style={styles.vbody}>{question.explanation}</Text>
+                <View style={styles.vtag}>
+                  <ResultTag text={correct ? 'Correct' : 'Not quite'} kind={correct ? 'good' : 'bad'} />
+                </View>
+                {message && <T variant="body" weight="bold" style={styles.vtitle}>{message}</T>}
+                <T variant="eyebrow" tone="secondary" style={styles.readlbl}>COACH'S READ</T>
+                <T variant="body" tone="secondary" style={styles.vbody}>{question.explanation}</T>
               </View>
               {pool.length > 1 && (
                 <NextButton visible variant="filled" label="Next question →" onPress={next} style={styles.nextFill} />
@@ -274,7 +277,7 @@ export default function FormationQuizCard({ onCorrect, onWrong }: Props) {
           )}
         </>
       ) : (
-        <Text style={styles.emptyText}>No questions available.</Text>
+        <T variant="body" tone="secondary">No questions available.</T>
       )}
     </Animated.View>
   );
@@ -286,25 +289,22 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginTop: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
+  legendTxt: { fontSize: 11.5, lineHeight: 15 },
   // Question prompt.
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
-  promptTxt: { color: t.textPrimary, fontSize: 15, lineHeight: 22, fontWeight: '800' },
-  // Options — one shared style; 52pt clears the 44pt touch minimum.
+  prompt: { backgroundColor: t.surface, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: t.border },
+  promptTxt: { fontSize: 15.5, lineHeight: 22 },
+  // Options: one shared style; 52pt clears the 44pt touch minimum.
   options: { gap: 8 },
-  option: { borderRadius: 12, borderWidth: 1, minHeight: 52, overflow: 'hidden' },
-  optionPress: { flex: 1, minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 12 },
-  optionText: { color: '#ffffff', fontSize: 15, fontWeight: '800', flex: 1 },
-  mark: { color: '#ffffff', fontSize: 17, fontWeight: '900', marginLeft: 10 },
-  emptyText: { color: t.textSecondaryOnDark, fontSize: 15, lineHeight: 22 },
+  option: { borderRadius: 16, borderWidth: 1.5, minHeight: 52, overflow: 'hidden' },
+  optionPress: { flex: 1, minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12 },
+  optionText: { fontFamily: FONT.textBold, fontSize: 15.5, lineHeight: 21, flex: 1 },
+  mark: { marginLeft: 10 },
   // Reveal.
   revealCol: { gap: 10 },
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: t.border },
-  vtag: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 8 },
-  vtagGood: { backgroundColor: FE.goodBg, color: FE.good },
-  vtagBad: { backgroundColor: FE.badBg, color: FE.bad },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  readlbl: { color: t.textSecondaryOnDark, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, marginTop: 8 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20, marginTop: 4 },
+  verdict: { backgroundColor: t.surface, borderRadius: RADIUS.card, padding: 16, borderWidth: 1, borderColor: t.border },
+  vtag: { flexDirection: 'row', marginBottom: 10 },
+  vtitle: { fontSize: 16, lineHeight: 21, marginBottom: 4 },
+  readlbl: { marginTop: 8 },
+  vbody: { fontSize: 14.5, lineHeight: 22, marginTop: 4 },
   nextFill: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', paddingVertical: 10 },
 });

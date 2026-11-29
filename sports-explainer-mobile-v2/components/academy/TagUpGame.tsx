@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { Circle, Text as SvgText } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { BaseballDiamond, LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, BASEBALL_DIAMOND_RATIO, FE } from './kit';
+import { BaseballDiamond, LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, BASEBALL_DIAMOND_RATIO, FE, ResultTag, CallButton, ToolButton, Readout } from './kit';
+import { T, RADIUS } from '../ui2';
 import { lerp, type Fielder, type Pt } from '../../lib/wheresThePlay';
 import {
   SCEN, START, TAG3, T_RATE, clamp01, ballAt, classifyGo, buildTagResolve, tweenPos,
@@ -26,20 +27,20 @@ const LBL_OUTLINE = '#1b3a1b';
 const AMBER = '#F5A623';
 const LS_BAR_RESERVE = 46;                       // timeline bar + state line under the diamond
 const BURST_T = (BURST_MS / 1000) * T_RATE;      // the catch flash, measured in t-units (live clock)
-const PROMPT_IDLE = 'Tap **Play** to put the ball in the air. GO is live the whole flight — and after the catch.';
+const PROMPT_IDLE = 'Tap **Play** to put the ball in the air. GO is live the whole flight, and after the catch.';
 const PROMPT_RUN = "Ball's in the air… **feet on the bag, eyes on the glove.**";
-const PROMPT_DONE = 'The touch is the **starting gun** — and some races you decline to run.';
+const PROMPT_DONE = 'The touch is the **starting gun**, and some races you decline to run.';
 
 type Phase = 'idle' | 'running' | 'resolving' | 'done';
 
-// Prompt text with **bold** segments in the prototype's amber.
+// Prompt text with **bold** segments in the accent.
 function Prompt({ text, styles, compact }: { text: string; styles: ReturnType<typeof makeStyles>; compact?: boolean }) {
   const parts = text.split('**');
   return (
     <View style={[styles.prompt, compact && styles.promptLs]}>
-      <Text style={[styles.promptTxt, compact && styles.promptTxtLs]}>
-        {parts.map((p, i) => (i % 2 ? <Text key={i} style={styles.promptB}>{p}</Text> : p))}
-      </Text>
+      <T variant="body" weight="semi" style={[styles.promptTxt, compact && styles.promptTxtLs]}>
+        {parts.map((p, i) => (i % 2 ? <T key={i} variant="body" tone="accent" weight="bold" style={[styles.promptTxt, compact && styles.promptTxtLs]}>{p}</T> : p))}
+      </T>
     </View>
   );
 }
@@ -182,9 +183,9 @@ export default function TagUpGame(_props: AcademyGameProps) {
     : [];
   const markAt = answered ? (goT === null ? 100 : goT) : Math.min(100, t);
   const tstate = phase === 'idle' ? 'Press play, then time your break'
-    : phase === 'running' || phase === 'resolving' ? 'Live — time your break'
-      : kind === 'good' ? 'Left on the touch — perfect'
-        : kind === 'hold' ? 'Held — correct'
+    : phase === 'running' || phase === 'resolving' ? 'Live: time your break'
+      : kind === 'good' ? 'Left on the touch: perfect'
+        : kind === 'hold' ? 'Held: correct'
           : kind === 'early' ? 'Left before the touch' : 'Left too late';
   const timeline = (
     <View style={styles.tline}>
@@ -194,19 +195,19 @@ export default function TagUpGame(_props: AcademyGameProps) {
         <View style={[styles.mk, { left: `${markAt}%` }]} />
       </View>
       <View style={styles.tinfoRow}>
-        <Text style={styles.tinfo} numberOfLines={1}>{tstate}</Text>
-        {answered && <Text style={styles.winInfo} numberOfLines={1}>{s.window !== null ? 'green = your window' : 'no window — hold was right'}</Text>}
+        <T variant="small" tone="secondary" weight="semi" style={styles.tinfo} numberOfLines={1}>{tstate}</T>
+        {answered && <T variant="small" weight="bold" style={styles.winInfo} numberOfLines={1}>{s.window !== null ? 'green = your window' : 'no window: hold was right'}</T>}
       </View>
     </View>
   );
 
   // ── control fragments ──
   const pills = <ScenarioPills wrap={landscape} items={SCEN.map((sc, i) => ({ key: String(i), name: sc.tab }))} currentKey={String(idx)} onSelect={k => resetTo(Number(k))} />;
-  const hudChips = <View style={styles.hud}>{s.hud.map(h => <Text key={h} style={styles.chip}>{h}</Text>)}</View>;
+  const hudChips = <View style={styles.hud}>{s.hud.map(h => <Readout key={h} oneLine style={styles.chip}>{h}</Readout>)}</View>;
   const legend = (
     <View style={[styles.legend, landscape && styles.legendLs]}>
       {([['Defense', FE.blue], ['Runner', FE.orange], ['Ball', '#fff']] as [string, string][]).map(([lbl, c]) => (
-        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c, borderWidth: c === '#fff' ? 1 : 0, borderColor: '#999' }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</Text></View>
+        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c, borderWidth: c === '#fff' ? 1 : 0, borderColor: '#999' }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</T></View>
       ))}
     </View>
   );
@@ -220,30 +221,43 @@ export default function TagUpGame(_props: AcademyGameProps) {
     <View style={styles.controls}>
       {/* Colour follows the LIVE action, not the loudest word: Play is primary until it is pressed,
           then GO! takes the accent and Play drops back to muted. Enablement is untouched. */}
-      <TouchableOpacity style={[styles.ghostBtn, phase === 'idle' && styles.playHot]} activeOpacity={0.8} disabled={phase !== 'idle'} onPress={play}>
-        <Text style={[styles.ghostTxt, phase === 'idle' && styles.playHotTxt, phase !== 'idle' && styles.disabledTxt]}>▶ Play</Text>
-      </TouchableOpacity>
-      <TouchableOpacity style={[styles.goBtn, phase !== 'running' && styles.goBtnOff, landscape && styles.goBtnLs]} activeOpacity={0.85} disabled={phase !== 'running'} onPress={go}>
-        <Text style={[styles.goTxt, phase !== 'running' && styles.goTxtOff, landscape && styles.goTxtLs]}>GO!</Text>
-      </TouchableOpacity>
-      <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={resetPlay}>
-        <Text style={styles.ghostTxt}>↺ Reset</Text>
-      </TouchableOpacity>
+      <CallButton
+        label="Play"
+        icon={phase === 'idle' ? 'play' : undefined}
+        color={phase === 'idle' ? undefined : theme.surface}
+        dim={false}
+        disabled={phase !== 'idle'}
+        style={[styles.playBtn, phase !== 'idle' && styles.mutedBtn]}
+        textStyle={phase !== 'idle' ? styles.playOffTxt : undefined}
+        onPress={play}
+      />
+      <CallButton
+        label="GO!"
+        color={phase === 'running' ? undefined : theme.surface}
+        dim={false}
+        disabled={phase !== 'running'}
+        style={[styles.goBtn, phase !== 'running' && styles.mutedBtn]}
+        textStyle={[styles.goTxt, phase !== 'running' && styles.goTxtOff]}
+        onPress={go}
+      />
+      <ToolButton label="Reset" icon="refresh" onPress={resetPlay} />
     </View>
   ) : null;
   const verdictCard = answered && verdict ? (
     <View style={styles.verdict}>
-      <Text style={[styles.vtag, correct ? styles.vtagGood : styles.vtagBad]}>{correct ? 'Right read' : 'Not this time'}</Text>
-      <Text style={styles.vtitle}>{verdict.t}</Text>
-      <Text style={styles.vbody}>{verdict.b}</Text>
-      <Text style={styles.readLbl}>COACH'S READ</Text>
+      <View style={styles.tagRow}>
+        <ResultTag text={correct ? 'Right read' : 'Not this time'} kind={correct ? 'good' : 'bad'} />
+      </View>
+      <T variant="body" weight="bold" style={styles.vtitle}>{verdict.t}</T>
+      <T variant="small" tone="secondary" style={styles.vbody}>{verdict.b}</T>
+      <T variant="eyebrow" tone="secondary" style={styles.readLbl}>COACH'S READ</T>
       <DifficultyTabs level={level} onSelect={setLevel} compact={landscape} />
-      <Text style={styles.vbody}>{s.why[depth]}</Text>
+      <T variant="small" tone="secondary" style={styles.vbody}>{s.why[depth]}</T>
     </View>
   ) : null;
   const postRow = (
     <View style={landscape ? styles.lsPostRow : styles.postRow}>
-      <TouchableOpacity style={styles.ghostBtnC} activeOpacity={0.8} onPress={resetPlay}><Text style={styles.ghostTxt} numberOfLines={1}>↺ Reset</Text></TouchableOpacity>
+      <ToolButton label="Reset" icon="refresh" style={landscape ? styles.ghostBtnC : undefined} onPress={resetPlay} />
       <NextButton visible variant="filled" style={landscape ? styles.lsNextFill : undefined} label={landscape ? 'Next →' : 'Next fly ball →'} onPress={nextScenario} />
     </View>
   );
@@ -283,7 +297,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
   content: { padding: 16, paddingBottom: 40, gap: 10 },
   hud: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6, fontSize: 12, fontWeight: '700', color: t.textPrimary, overflow: 'hidden' },
+  chip: { paddingVertical: 5 },
   // Timeline.
   tline: { marginTop: 6 },
   bar: { height: 12, borderRadius: 6, backgroundColor: t.border, overflow: 'hidden' },
@@ -291,50 +305,39 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   catchMk: { position: 'absolute', top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: '#F4F4EE' },
   mk: { position: 'absolute', top: 0, bottom: 0, width: 3, marginLeft: -1.5, backgroundColor: t.textPrimary, borderRadius: 2 },
   tinfoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 5 },
-  tinfo: { flex: 1, color: t.textSecondaryOnDark, fontSize: 11, fontWeight: '600' },
-  winInfo: { color: AMBER, fontSize: 10.5, fontWeight: '700' },
+  tinfo: { flex: 1, fontSize: 11, lineHeight: 15 },
+  winInfo: { color: AMBER, fontSize: 10.5, lineHeight: 14 },
   // Prompt.
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
+  prompt: { backgroundColor: t.surface, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: t.border },
   promptLs: { padding: 9 },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
+  promptTxt: { fontSize: 13.5, lineHeight: 20 },
   promptTxtLs: { fontSize: 12.5, lineHeight: 17 },
-  promptB: { color: AMBER, fontWeight: '800' },
-  // Actions.
+  // Actions. The border is on the BASE (transparent) so the muted state can show one without a 1pt size jump.
   controls: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' },
-  // The border is on the BASE (transparent) so the muted state can show one without a 1pt size jump.
-  goBtn: { flex: 1, minWidth: 110, backgroundColor: t.accent, borderWidth: 1, borderColor: 'transparent', borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
-  goBtnLs: { minHeight: 44, paddingVertical: 9 },
-  // Not-yet-live GO!: muted blue (the module's own surface), NOT a dimmed accent — the accent
-  // belongs to whichever button is actually pressable right now. A dark button always carries a
-  // visible border, so it never reads as a floating unoutlined block.
-  goBtnOff: { backgroundColor: t.surface, borderColor: t.border },
-  goTxtOff: { color: t.textSecondaryOnDark },
-  // Play carries the accent until it is pressed.
-  playHot: { backgroundColor: t.accent, borderColor: t.accent },
-  playHotTxt: { color: '#fff', fontWeight: '800' },
-  goTxt: { color: '#fff', fontSize: 15, fontWeight: '800', letterSpacing: 0.5 },
-  goTxtLs: { fontSize: 14 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 14 },
-  ghostBtnC: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
-  disabledTxt: { opacity: 0.4 },
+  playBtn: { borderWidth: 1, borderColor: 'transparent', paddingHorizontal: 16 },
+  goBtn: { flex: 1, minWidth: 110, borderWidth: 1, borderColor: 'transparent' },
+  // Not-yet-live button: the muted surface with a border, NOT a dimmed accent. The accent belongs to
+  // whichever button is actually pressable right now (Play until it is pressed, then GO!).
+  mutedBtn: { borderColor: t.border },
+  playOffTxt: { color: t.textSecondary, opacity: 0.4 },
+  goTxt: { fontSize: 15, lineHeight: 20, letterSpacing: 0.5 },
+  goTxtOff: { color: t.textSecondary },
   // Verdict.
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: t.border },
-  vtag: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 8 },
-  vtagGood: { backgroundColor: FE.goodBg, color: FE.good },
-  vtagBad: { backgroundColor: FE.badBg, color: FE.bad },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
-  readLbl: { color: t.textSecondaryOnDark, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, marginTop: 8 },
+  verdict: { backgroundColor: t.surface, borderRadius: RADIUS.card, padding: 14, borderWidth: 1, borderColor: t.border },
+  tagRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8 },
+  vtitle: { fontSize: 15, lineHeight: 20, marginBottom: 4 },
+  vbody: { fontSize: 13, lineHeight: 20 },
+  readLbl: { marginTop: 8 },
   // Legend.
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 6 },
   legendLs: { gap: 7, marginTop: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
+  legendTxt: { fontSize: 11, lineHeight: 14 },
+  legendTxtLs: { fontSize: 10, lineHeight: 13 },
   // Post-call rows.
-  legendTxtLs: { fontSize: 10 },
   postRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
+  ghostBtnC: { alignSelf: 'center', paddingHorizontal: 12 },
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', paddingVertical: 10 },
 });
