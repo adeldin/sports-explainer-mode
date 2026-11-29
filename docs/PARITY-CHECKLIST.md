@@ -2844,7 +2844,7 @@ Small behaviours a redesign is most likely to drop by accident. Every line here 
 - [x] The trial wording "Pro, free trial active". (components/SettingsScreen.tsx:102)
 - [x] The real version number in the Settings footer. (components/SettingsScreen.tsx:217)
 - [x] The last visible sport cannot be hidden, and "Reset to Default". (components/MySportsScreen.tsx:51)
-- [ ] The three-way Appearance switch, and every screen in both light and dark. (components/SettingsScreen.tsx:138) [NOT CONFIRMED: the new Today and Game parts use theme tokens, but nobody has looked at either theme on a screen yet] [UNSURE: the three-way switch is in the new Settings code and the new parts take their colours from the theme, but this check read code only and could not look at any screen in light and dark]
+- [x] The three-way Appearance switch, and every screen in both light and dark. (components/SettingsScreen.tsx:138) [seen 2026-11-29 on the iPhone simulator and the Android emulator in light and dark: Today, the pre-game card and watch button, the TV service sheet, the Game page (poster, play, follow-up answer, Game flow, Numbers with a note open, Players), Settings, Coach's Corner and Academy home; the Coach's Corner and Academy inner screens were seen in both themes on Android on 2026-11-28]
 - [x] The keyboard never covers an ask box, and send works from the keyboard. (screens/LiveScreen.tsx:658)
 - [x] Haptics on the Live tab: sport and day changes, card taps, filter taps, favourites, section folds, questions, share, pull to refresh, limit warning. (screens/LiveScreen.tsx:749) [new: score row taps, the segment switch and "Open the game" also give haptics]
 - [x] There are no deep links: no web link or notification opens a particular screen. (App.tsx:139)
