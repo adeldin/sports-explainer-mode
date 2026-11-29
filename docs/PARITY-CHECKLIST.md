@@ -1447,7 +1447,7 @@ Representative file: components/academy/HelpOrStayGame.tsx. The five NBA pieces 
 - [x] Hint before the call: "Scout the screener, not just the handler."; after: "Reset, or call the next coverage." (lib/pickYourPoison.ts:76)
 - [x] Next button reads "Next →" in landscape and "Next coverage →" in portrait (components/academy/PickYourPoisonGame.tsx:438)
 - [x] Portrait only legend: Their offense, Your defense, YOU (the big), open shot window, dashed lanes = the 4-on-3 the pass opens, where the right coverage was (components/academy/PickYourPoisonGame.tsx:377)
-- [ ] The Reset button has a slightly enlarged touch area here (and in Two-for-One and Foul Up Three), which Help or Stay lacks (components/academy/PickYourPoisonGame.tsx:400) [LOST: Reset is now the shared tool button with no extra touch margin, so the 8 point enlarged touch area is gone in all three pieces and the button is 38 points tall, components/academy/PickYourPoisonGame.tsx:404 and components/academy/kit/chrome.tsx:288]
+- [x] The Reset button has a slightly enlarged touch area here (and in Two-for-One and Foul Up Three), which Help or Stay lacks (components/academy/PickYourPoisonGame.tsx:400) [found lost by the 2026-11-29 check and fixed the same day: the shared tool button now has a 10 point touch margin, so every Reset and "watch again" button has the larger area]
 
 #### NBA: Two-for-One
 
