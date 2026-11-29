@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  Modal, View, Text, TouchableOpacity, Image, TextInput, ScrollView,
+  Modal, View, TouchableOpacity, Image, TextInput, ScrollView,
   ActivityIndicator, StyleSheet, Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,7 +12,7 @@ import { Sport, Level, Language, VisionGameContext, VisionResponse, fetchVision 
 import { UI_STRINGS } from '../lib/strings';
 import GlossaryText from './GlossaryText';
 import { Ionicons } from '@expo/vector-icons';
-import { Cta } from './ui2';
+import { Cta, Card, T, FONT } from './ui2';
 
 // "Analyze what's on screen" (premium #2). Full-screen modal hosting the whole flow:
 //   free → locked preview (no capture, no vision call) → onUnlock(presentPaywall)
@@ -117,9 +117,13 @@ export default function VisionModal({ visible, onClose, isPro, sport, level, lan
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
       <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
         <View style={styles.header}>
-          <Text style={styles.title}>📸 {S.visionTitle}</Text>
-          <TouchableOpacity onPress={close} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-            <Text style={styles.close}>✕</Text>
+          <View style={styles.titleRow}>
+            <Ionicons name="camera" size={20} color={theme.accentText} />
+            <T variant="title" style={styles.title}>{S.visionTitle}</T>
+          </View>
+          <TouchableOpacity onPress={close} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            accessibilityRole="button" accessibilityLabel="Close">
+            <Ionicons name="close" size={24} color={theme.textMuted} />
           </TouchableOpacity>
         </View>
 
@@ -130,33 +134,25 @@ export default function VisionModal({ visible, onClose, isPro, sport, level, lan
           keyboardDismissMode="interactive">
           {!isPro ? (
             // FREE — locked preview. Shows the value; NO capture, NO vision call.
-            <View style={styles.lockedCard}>
+            <Card style={styles.lockedCard}>
               <Ionicons name="camera" size={44} color={theme.accentText} accessibilityElementsHidden importantForAccessibility="no" />
-              <Text style={styles.lockedTitle}>{S.visionLockedTitle}</Text>
-              <Text style={styles.lockedBody}>{S.visionLockedBody}</Text>
+              <T variant="title" style={styles.lockedTitle}>{S.visionLockedTitle}</T>
+              <T variant="small" tone="secondary" style={styles.lockedBody}>{S.visionLockedBody}</T>
               <Cta label={S.visionUnlock} icon="sparkles" size="lg" onPress={onUnlock} style={{ marginTop: 8 }} />
-            </View>
+            </Card>
           ) : permDenied ? (
-            <View style={styles.lockedCard}>
-              <Text style={styles.lockedBody}>{S.visionPermissionDenied}</Text>
-              <TouchableOpacity style={styles.primaryBtn} activeOpacity={0.85}
-                onPress={() => Linking.openSettings()}>
-                <Text style={styles.primaryBtnText}>Settings</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.secondaryBtn} onPress={() => setPermDenied(false)}>
-                <Text style={styles.secondaryBtnText}>{S.visionRetake}</Text>
-              </TouchableOpacity>
-            </View>
+            <Card style={styles.lockedCard}>
+              <T variant="small" tone="secondary" style={styles.lockedBody}>{S.visionPermissionDenied}</T>
+              <Cta size="lg" label="Settings" icon="settings-outline" haptic={false} style={styles.btn}
+                onPress={() => Linking.openSettings()} />
+              <Cta size="lg" tone="quiet" label={S.visionRetake} icon="refresh" haptic={false} style={styles.btn} onPress={() => setPermDenied(false)} />
+            </Card>
           ) : phase === 'source' ? (
             <View style={styles.sourceWrap}>
-              <Text style={styles.lockedBody}>{S.visionLockedBody}</Text>
-              <TouchableOpacity style={styles.primaryBtn} activeOpacity={0.85} onPress={() => pick('camera')}>
-                <Text style={styles.primaryBtnText}>{S.visionTakePhoto}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.secondaryBtn} activeOpacity={0.85} onPress={() => pick('library')}>
-                <Text style={styles.secondaryBtnText}>{S.visionChoosePhoto}</Text>
-              </TouchableOpacity>
-              {error && <Text style={styles.errorText}>{S.visionError}</Text>}
+              <T variant="small" tone="secondary" style={styles.lockedBody}>{S.visionLockedBody}</T>
+              <Cta size="lg" label={S.visionTakePhoto} icon="camera-outline" haptic={false} style={styles.btn} onPress={() => pick('camera')} />
+              <Cta size="lg" tone="quiet" label={S.visionChoosePhoto} icon="images-outline" haptic={false} style={styles.btn} onPress={() => pick('library')} />
+              {error && <T variant="small" style={styles.errorText}>{S.visionError}</T>}
             </View>
           ) : (
             <>
@@ -164,33 +160,29 @@ export default function VisionModal({ visible, onClose, isPro, sport, level, lan
 
               {phase === 'preview' && (
                 <View>
-                  <TouchableOpacity style={styles.primaryBtn} activeOpacity={0.85} onPress={analyze}>
-                    <Text style={styles.primaryBtnText}>{S.visionAnalyze}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.secondaryBtn} onPress={reset}>
-                    <Text style={styles.secondaryBtnText}>{S.visionRetake}</Text>
-                  </TouchableOpacity>
-                  {error && <Text style={styles.errorText}>{S.visionError}</Text>}
+                  <Cta size="lg" label={S.visionAnalyze} icon="scan-outline" haptic={false} style={styles.btn} onPress={analyze} />
+                  <Cta size="lg" tone="quiet" label={S.visionRetake} icon="refresh" haptic={false} style={styles.btn} onPress={reset} />
+                  {error && <T variant="small" style={styles.errorText}>{S.visionError}</T>}
                 </View>
               )}
 
               {phase === 'analyzing' && (
                 <View style={styles.analyzing}>
                   <ActivityIndicator color={theme.accent} />
-                  <Text style={styles.analyzingText}>{S.visionAnalyzing}</Text>
+                  <T variant="small" tone="muted" style={styles.analyzingText}>{S.visionAnalyzing}</T>
                 </View>
               )}
 
               {phase === 'result' && result && (
-                <View style={styles.resultCard}>
-                  <GlossaryText text={result.text} sport={sport} baseStyle={styles.resultText}
+                <Card style={styles.resultCard}>
+                  <GlossaryText text={result.text} sport={sport} baseStyle={styles.resultText} weight="medium"
                     language={language} styles={styles} onToggleTerm={toggleGlossaryTerm} />
 
                   {asks.map(item => (
                     <View key={item.id} style={styles.askBlock}>
-                      <Text style={styles.askQ}>{item.q}</Text>
+                      <T variant="small" tone="accent" weight="bold" style={styles.askQ}>{item.q}</T>
                       {item.a === null
-                        ? <Text style={styles.analyzingText}>{S.visionAnalyzing}</Text>
+                        ? <T variant="small" tone="muted" style={styles.analyzingText}>{S.visionAnalyzing}</T>
                         : <GlossaryText text={item.a} sport={sport} baseStyle={styles.askA}
                             language={language} styles={styles} onToggleTerm={toggleGlossaryTerm} />}
                     </View>
@@ -199,13 +191,14 @@ export default function VisionModal({ visible, onClose, isPro, sport, level, lan
                   {openTerm && (
                     <View style={styles.glossaryDefBox}>
                       <View style={styles.glossaryDefHeader}>
-                        <Text style={styles.glossaryDefTerm}>{openTerm.term}</Text>
+                        <T variant="body" tone="accent" weight="bold" style={styles.glossaryDefTerm}>{openTerm.term}</T>
                         <TouchableOpacity onPress={() => { Haptics.selectionAsync(); setOpenTerm(null); }}
-                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                          <Text style={styles.glossaryDefClose}>✕</Text>
+                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                          accessibilityRole="button" accessibilityLabel="Close">
+                          <Ionicons name="close" size={18} color={theme.textMuted} />
                         </TouchableOpacity>
                       </View>
-                      <Text style={styles.glossaryDefText}>{openTerm.def}</Text>
+                      <T variant="small" tone="primary" style={styles.glossaryDefText}>{openTerm.def}</T>
                     </View>
                   )}
 
@@ -225,14 +218,12 @@ export default function VisionModal({ visible, onClose, isPro, sport, level, lan
                     />
                     <TouchableOpacity style={[styles.askSend, (!askText.trim() || asking) && styles.askSendDisabled]}
                       onPress={ask} disabled={!askText.trim() || asking}>
-                      <Text style={styles.askSendText}>↑</Text>
+                      <Ionicons name="arrow-up" size={20} color="#ffffff" />
                     </TouchableOpacity>
                   </View>
 
-                  <TouchableOpacity style={styles.secondaryBtn} onPress={reset}>
-                    <Text style={styles.secondaryBtnText}>{S.visionRetake}</Text>
-                  </TouchableOpacity>
-                </View>
+                  <Cta size="lg" tone="quiet" label={S.visionRetake} icon="refresh" haptic={false} style={styles.btn} onPress={reset} />
+                </Card>
               )}
             </>
           )}
@@ -245,36 +236,31 @@ export default function VisionModal({ visible, onClose, isPro, sport, level, lan
 const makeStyles = (t: Theme) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: t.background },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: t.border },
-  title: { color: t.textPrimary, fontSize: 18, fontWeight: '800' },
-  close: { color: t.textMuted, fontSize: 20, fontWeight: '700' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
+  title: { fontSize: 19, lineHeight: 24 },
   body: { padding: 16, gap: 12 },
-  lockedCard: { backgroundColor: t.surface, borderRadius: 16, padding: 24, borderWidth: 1, borderColor: t.border, borderLeftWidth: 4, borderLeftColor: t.accent, alignItems: 'center', gap: 12 },
-  lockedTitle: { color: t.textPrimary, fontSize: 18, fontWeight: '800', textAlign: 'center' },
-  lockedBody: { color: t.textSecondary, fontSize: 14, lineHeight: 21, textAlign: 'center' },
+  lockedCard: { padding: 24, alignItems: 'center', gap: 12 },
+  lockedTitle: { fontSize: 19, lineHeight: 24, textAlign: 'center' },
+  lockedBody: { fontSize: 14, lineHeight: 21, textAlign: 'center' },
   sourceWrap: { gap: 12 },
-  primaryBtn: { backgroundColor: t.accent, borderRadius: 12, paddingVertical: 14, alignItems: 'center', alignSelf: 'stretch', marginTop: 8 },
-  primaryBtnText: { color: '#ffffff', fontSize: 16, fontWeight: '800' },
-  secondaryBtn: { borderRadius: 12, paddingVertical: 13, alignItems: 'center', alignSelf: 'stretch', borderWidth: 1, borderColor: t.borderStrong, marginTop: 8 },
-  secondaryBtnText: { color: t.textPrimary, fontSize: 15, fontWeight: '700' },
-  errorText: { color: t.warn, fontSize: 13, textAlign: 'center', marginTop: 10 },
-  preview: { width: '100%', height: 240, borderRadius: 14, backgroundColor: t.surface, marginBottom: 8 },
+  btn: { marginTop: 8 },
+  errorText: { color: t.warn, textAlign: 'center', marginTop: 10 },
+  preview: { width: '100%', height: 240, borderRadius: 16, backgroundColor: t.surface, marginBottom: 8 },
   analyzing: { alignItems: 'center', gap: 10, paddingVertical: 24 },
-  analyzingText: { color: t.textMuted, fontSize: 14, fontStyle: 'italic', marginTop: 8 },
-  resultCard: { backgroundColor: t.explanationBg, borderRadius: 16, padding: 20, borderWidth: 1, borderColor: t.border, borderLeftWidth: 4, borderLeftColor: t.stripe },
-  resultText: { color: t.textPrimary, fontSize: 16, fontWeight: '500', lineHeight: 24 },
+  analyzingText: { fontSize: 14, fontStyle: 'italic', marginTop: 8 },
+  resultCard: { padding: 18 },
+  resultText: { fontSize: 16, lineHeight: 24 },
   askBlock: { marginTop: 14, borderTopWidth: 1, borderTopColor: t.border, paddingTop: 12 },
-  askQ: { color: t.accentText, fontSize: 13, fontWeight: '800', marginBottom: 6 },
-  askA: { color: t.textPrimary, fontSize: 15, lineHeight: 23 },
+  askQ: { marginBottom: 6 },
+  askA: { lineHeight: 23 },
   askRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 },
-  askInput: { flex: 1, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, color: t.textPrimary, fontSize: 14 },
+  askInput: { flex: 1, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, color: t.textPrimary, fontSize: 14, fontFamily: FONT.text },
   askSend: { width: 40, height: 40, borderRadius: 20, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' },
   askSendDisabled: { backgroundColor: t.border },
-  askSendText: { color: '#ffffff', fontSize: 18, fontWeight: '800' },
   // Glossary (mirrors PlayCard/RecapCard)
   glossaryTerm: { color: t.accent, textDecorationLine: 'underline', textDecorationStyle: 'solid' },
-  glossaryDefBox: { marginTop: 14, padding: 14, backgroundColor: t.surface, borderRadius: 12, borderWidth: 1, borderColor: t.border, borderLeftWidth: 4, borderLeftColor: t.accent },
+  glossaryDefBox: { marginTop: 14, padding: 14, backgroundColor: t.surfaceAlt, borderRadius: 16, borderWidth: 1, borderColor: t.border },
   glossaryDefHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
-  glossaryDefTerm: { color: t.accentText, fontSize: 15, fontWeight: '800', flex: 1 },
-  glossaryDefClose: { color: t.textMuted, fontSize: 16, fontWeight: '700', paddingHorizontal: 4 },
-  glossaryDefText: { color: t.textPrimary, fontSize: 14, lineHeight: 21 },
+  glossaryDefTerm: { flex: 1 },
+  glossaryDefText: { fontSize: 14, lineHeight: 21 },
 });
