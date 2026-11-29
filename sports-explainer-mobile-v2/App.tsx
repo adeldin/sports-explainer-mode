@@ -31,6 +31,7 @@ import { resyncGameAlerts } from './lib/gameAlerts';
 import { resyncTeamAlerts } from './lib/teamAlerts';
 import { useTheme } from './lib/theme';
 import { useAppState } from './lib/appState';
+import { SPORTS } from './lib/sports';
 
 import Onboarding from './components/Onboarding';
 import ScrumIntro from './components/ScrumIntro';
@@ -90,7 +91,9 @@ export default function App() {
   const [scrumIntroSeen, setScrumIntroSeen] = useState(false);
   const [onboardingComplete, setOnboardingComplete] = useState<boolean | null>(null);
   const [, setExpoPushToken] = useState('');
-  // The sport chosen during onboarding seeds the Live tab's local selection (one-time).
+  // The sport the Live tab opens on: the one chosen in onboarding ("user_sport"), on this first
+  // session and every later open. The Live tab itself falls back to the first visible sport when
+  // that one is hidden in My Sports. No saved sport (older installs): MLB, as before.
   const [initialSport, setInitialSport] = useState<Sport>('mlb');
 
   const { theme } = useTheme();
@@ -106,11 +109,15 @@ export default function App() {
   useEffect(() => {
     async function initGate() {
       try {
-        const [onboarding, seenCine, scrumSeen] = await Promise.all([
+        const [onboarding, seenCine, scrumSeen, savedSport] = await Promise.all([
           AsyncStorage.getItem('onboarding_complete'),
           AsyncStorage.getItem('seen_cinematic'),
           AsyncStorage.getItem('scrum_intro_seen'),
+          AsyncStorage.getItem('user_sport'),
         ]);
+        // Set before the gate opens, so the Live tab mounts with it (it reads initialSport once).
+        const known = SPORTS.find(s => s.key === savedSport);
+        if (known) setInitialSport(known.key);
         if (seenCine === 'true') setSeenCinematic(true);
         setScrumIntroSeen(scrumSeen === 'true');
         // Brief defer so the splash stays up until the first real frame is ready.
