@@ -234,7 +234,7 @@ export default function FormationQuizCard({ onCorrect, onWrong }: Props) {
                 <Text style={styles.legendTxt}>{lbl}</Text>
               </View>
             ))}
-            <Text style={styles.legendTxt}>Own goal left · attacking right</Text>
+            <Text style={styles.legendTxt}>Own goal at the bottom · attacking up</Text>
           </View>
 
           <View style={styles.prompt}>
