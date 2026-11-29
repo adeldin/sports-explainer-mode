@@ -1,10 +1,12 @@
 import { useMemo } from 'react';
-import { View, Text, Image, StyleSheet } from 'react-native';
+import { View, Image, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useTheme, Theme } from '../lib/theme';
 import { Game, GameProbable } from '../lib/scoreboard';
 import { Language } from '../lib/api';
 import { UI_STRINGS } from '../lib/strings';
 import WatchOn from './WatchOn';
+import { Card, T, SPACE } from './ui2';
 
 // ONE reusable game-context card, TWO placements (variant):
 //   • 'tunein'  — pre-game (scheduled): the analog of PlayCard (live) / RecapCard (final). Eyebrow
@@ -21,10 +23,10 @@ interface Props {
   variant?: 'tunein' | 'context';
 }
 
-const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // Device-LOCAL start time (never the game's tz / UTC). English weekday+month abbrevs match DateStrip.
-const fmtLocal = (ms?: number): string => {
+export const fmtLocal = (ms?: number): string => {
   if (!ms) return '';
   const d = new Date(ms);
   let h = d.getHours();
@@ -52,22 +54,33 @@ export default function TuneInCard({ game, language, variant = 'tunein' }: Props
   const TeamRow = ({ logo, name, record }: { logo?: string; name: string; record?: string }) => (
     <View style={styles.teamRow}>
       {!!logo && <Image source={{ uri: logo }} style={styles.teamLogo} resizeMode="contain" />}
-      <Text style={styles.teamName} numberOfLines={1}>{name}</Text>
-      {!!record && <Text style={styles.teamRecord}>{record}</Text>}
+      <T variant="title" style={styles.teamName} numberOfLines={1}>{name}</T>
+      {!!record && <T variant="small" weight="bold" tone="secondary">{record}</T>}
     </View>
   );
 
   const ProbLine = ({ p }: { p: GameProbable }) => (
     <View style={styles.probLine}>
       {!!p.headshot && <Image source={{ uri: p.headshot }} style={styles.probHeadshot} resizeMode="cover" />}
-      <Text style={styles.probName} numberOfLines={1}>{p.name}</Text>
-      {!!p.record && <Text style={styles.probRecord}>{p.record}</Text>}
+      <T variant="body" weight="bold" style={{ flex: 1 }} numberOfLines={1}>{p.name}</T>
+      {!!p.record && <T variant="small" weight="semi" tone="secondary">{p.record}</T>}
+    </View>
+  );
+
+  // One fact line: a drawn mark (2.0: Ionicons, not emoji) and the text.
+  const InfoLine = ({ icon, text, tone = 'secondary', style }: { icon: keyof typeof Ionicons.glyphMap; text: string; tone?: 'secondary' | 'accent'; style?: object }) => (
+    <View style={[styles.infoLine, style]}>
+      <Ionicons name={icon} size={15} color={tone === 'accent' ? theme.accentText : theme.textMuted} />
+      <T variant="small" weight={tone === 'accent' ? 'bold' : 'semi'} tone={tone} style={{ flexShrink: 1 }}>{text}</T>
     </View>
   );
 
   return (
-    <View style={styles.card}>
-      <Text style={styles.eyebrow}>{isContext ? `📋 ${S.gameInfoEyebrow}` : `⏳ ${S.tuneInEyebrow}`}</Text>
+    <Card style={styles.card}>
+      <View style={styles.eyebrowRow}>
+        <Ionicons name={isContext ? 'clipboard-outline' : 'time-outline'} size={13} color={theme.textSecondary} />
+        <T variant="eyebrow">{isContext ? S.gameInfoEyebrow : S.tuneInEyebrow}</T>
+      </View>
 
       {/* Matchup — away over home (the "away at home" reading), logos + records when present. */}
       <View style={styles.matchup}>
@@ -76,10 +89,10 @@ export default function TuneInCard({ game, language, variant = 'tunein' }: Props
       </View>
 
       {/* Stage/round — newcomer stakes context ("Round of 32"). Suppressed for regular-season. */}
-      {!!game.stage && <Text style={styles.stage}>🏆 {game.stage}</Text>}
+      {!!game.stage && <InfoLine icon="trophy-outline" text={game.stage} tone="accent" style={{ marginTop: 12 }} />}
 
-      {!!timeLine && <Text style={styles.time}>{timeLine}</Text>}
-      {!!venueLine && <Text style={styles.venue}>📍 {venueLine}</Text>}
+      {!!timeLine && <InfoLine icon="calendar-outline" text={timeLine} style={{ marginTop: 12 }} />}
+      {!!venueLine && <InfoLine icon="location-outline" text={venueLine} style={{ marginTop: 4 }} />}
 
       {/* Watch on — FIRST-CLASS (prominent), pre-game ONLY. On the live card the TV row lives up
           high as the quiet variant, so it's omitted here to avoid a second, competing TV element. */}
@@ -89,34 +102,29 @@ export default function TuneInCard({ game, language, variant = 'tunein' }: Props
       {/* Probable starters — MLB (pitchers). Absent elsewhere → whole block hidden. */}
       {(game.awayProbable || game.homeProbable) && (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{S.tuneInProbables}</Text>
+          <T variant="eyebrow" tone="accent" style={styles.sectionTitle}>{S.tuneInProbables}</T>
           {game.awayProbable && <ProbLine p={game.awayProbable} />}
           {game.homeProbable && <ProbLine p={game.homeProbable} />}
         </View>
       )}
 
       {/* Weather — outdoor-MLB color. Hidden when absent. */}
-      {!!weatherLine && <Text style={styles.weather}>🌤 {weatherLine}</Text>}
-    </View>
+      {!!weatherLine && <InfoLine icon="partly-sunny-outline" text={weatherLine} style={{ marginTop: 14 }} />}
+    </Card>
   );
 }
 
 const makeStyles = (t: Theme) => StyleSheet.create({
-  card: { backgroundColor: t.explanationBg, borderRadius: 16, padding: 20, marginHorizontal: 16, marginBottom: 16, borderLeftWidth: 4, borderLeftColor: t.stripe, borderWidth: 1, borderColor: t.border },
-  eyebrow: { color: t.textSecondary, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 12 },
+  // 2.0: the shared Card in the gutter, in place of the old striped card.
+  card: { marginHorizontal: SPACE.gutter, marginBottom: 16, padding: 18 },
+  eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },
   matchup: { gap: 8 },
   teamRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   teamLogo: { width: 28, height: 28 },
-  teamName: { color: t.textPrimary, fontSize: 18, fontWeight: '800', flex: 1 },
-  teamRecord: { color: t.textSecondary, fontSize: 13, fontWeight: '700' },
-  stage: { color: t.accentText, fontSize: 13, fontWeight: '800', marginTop: 12 },
-  time: { color: t.textSecondary, fontSize: 14, fontWeight: '600', marginTop: 12 },
-  venue: { color: t.textSecondary, fontSize: 13, fontWeight: '500', marginTop: 4 },
+  teamName: { fontSize: 18, lineHeight: 23, flex: 1 },
+  infoLine: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   section: { marginTop: 16, borderTopWidth: 1, borderTopColor: t.border, paddingTop: 12 },
-  sectionTitle: { color: t.accentText, fontSize: 11, fontWeight: '900', letterSpacing: 1, marginBottom: 10 },
+  sectionTitle: { letterSpacing: 1, marginBottom: 10 },
   probLine: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
   probHeadshot: { width: 28, height: 28, borderRadius: 14, backgroundColor: t.surface },
-  probName: { color: t.textPrimary, fontSize: 15, fontWeight: '700', flex: 1 },
-  probRecord: { color: t.textSecondary, fontSize: 13, fontWeight: '600' },
-  weather: { color: t.textSecondary, fontSize: 13, fontWeight: '500', marginTop: 14 },
 });
