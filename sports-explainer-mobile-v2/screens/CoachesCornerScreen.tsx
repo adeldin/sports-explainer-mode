@@ -1,9 +1,9 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { View, ScrollView, TouchableOpacity, StyleSheet, StatusBar } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleSheet, StatusBar, BackHandler } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeIn, SlideInRight } from 'react-native-reanimated';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useIsFocused } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 
 import { Sport } from '../lib/api';
@@ -231,6 +231,15 @@ export default function CoachesCornerScreen() {
     return unsub;
   }, [navigation, activePiece]);
 
+  // Android back inside a piece returns to the Coach's Corner landing page (only while this tab is
+  // on screen), the same rule the Live tab's Game view uses. Without it, back left the tab.
+  const isFocused = useIsFocused();
+  useEffect(() => {
+    if (activePiece === null || !isFocused) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setActivePiece(null); return true; });
+    return () => sub.remove();
+  }, [activePiece, isFocused]);
+
   // (The bottom-tab-bar hide for full-screen landscape pieces now lives in GameHost, tied to the same
   // `game.landscape` flag as the orientation lock — so every landscape piece inherits it centrally.)
 
@@ -272,11 +281,6 @@ export default function CoachesCornerScreen() {
               <View style={styles.topTitle} accessible accessibilityRole="header" accessibilityLabel={explorer.title}>
                 <Ionicons name={PIECE_ICON[activePiece]} size={18} color={theme.accentText} />
                 <T variant="head" numberOfLines={1} style={{ fontSize: 22, lineHeight: 24, flexShrink: 1 }}>{explorer.title}</T>
-              </View>
-              {/* Invisible twin of the back button so the title stays centred. */}
-              <View style={[styles.backBtn, { opacity: 0 }]} pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-                <Ionicons name="chevron-back" size={20} />
-                <T variant="small" weight="bold" numberOfLines={1}>Coach's Corner</T>
               </View>
             </View>
             <GameErrorBoundary title={explorer.title}>
