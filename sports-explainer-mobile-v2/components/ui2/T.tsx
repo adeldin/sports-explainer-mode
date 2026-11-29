@@ -1,4 +1,4 @@
-import { StyleSheet, Text, TextProps, TextStyle, StyleProp } from 'react-native';
+import { Platform, StyleSheet, Text, TextProps, TextStyle, StyleProp } from 'react-native';
 import { useTheme, Theme } from '../../lib/theme';
 import { FONT } from './tokens';
 
@@ -71,6 +71,25 @@ function headroom(variant: TVariant, style: StyleProp<TextStyle>): TextStyle | n
   return { paddingTop: pt + k, marginTop: mt - k };
 }
 
+// iPhone only: far down a long page a text could lose its whole last line (seen in the simulator: a
+// follow-up answer ending "...to try somet", with the final "something different." never drawn).
+// The layout engine sets a text box's top and bottom on whole screen pixels, both rounded down. A
+// long way down the page its arithmetic is no longer exact, and now and then the bottom lands one
+// pixel short. The iPhone then finds the box a hair too small for the last line, leaves that line
+// out and cuts the line before it at the edge.
+// A text box whose height is NOT a whole number of pixels gets its bottom rounded UP instead, so
+// it can only come out a little too tall, never too short. A fifth of a point of bottom padding
+// makes every text box like that. It costs at most one pixel of height and is not visible.
+// (Android rounds the same way but draws text that overflows its box, so it never showed this.)
+const SLACK = 0.2;
+function lastLineRoom(style: StyleProp<TextStyle>): TextStyle | null {
+  if (Platform.OS !== 'ios') return null;
+  if (!style) return { paddingBottom: SLACK };
+  const f = StyleSheet.flatten(style) as TextStyle;
+  const pb = f.paddingBottom ?? f.paddingVertical ?? f.padding;
+  return { paddingBottom: (typeof pb === 'number' ? pb : 0) + SLACK };
+}
+
 export default function T({ variant = 'body', tone, tabular, weight, style, ...rest }: TProps) {
   const { theme } = useTheme();
   return (
@@ -88,6 +107,7 @@ export default function T({ variant = 'body', tone, tabular, weight, style, ...r
         weight && TEXT_VARIANTS.includes(variant) && { fontFamily: WEIGHT[weight] },
         style,
         headroom(variant, style),
+        lastLineRoom(style),
       ]}
     />
   );

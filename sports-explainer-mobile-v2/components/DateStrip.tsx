@@ -75,8 +75,11 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   content: { paddingHorizontal: 16, gap: GAP },
   cell: { width: CELL_W, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, borderRadius: 12, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
   cellActive: { backgroundColor: t.surfaceActive, borderColor: t.accent },
-  top: { color: t.textSecondary, fontSize: 10, lineHeight: 13, letterSpacing: 0.5 },
+  // Both labels take the cell's full width, centred, not their own measured width: when a label
+  // changed (a weekday becoming "TODAY") Android kept the old narrower width and cut the last letter
+  // ("TODA"). Same cure as the tab bar's labels.
+  top: { color: t.textSecondary, fontSize: 10, lineHeight: 13, letterSpacing: 0.5, alignSelf: 'stretch', textAlign: 'center' },
   topActive: { color: t.accentText },
-  bottom: { color: t.textPrimary, fontSize: 13, lineHeight: 17, marginTop: 2 },
+  bottom: { color: t.textPrimary, fontSize: 13, lineHeight: 17, marginTop: 2, alignSelf: 'stretch', textAlign: 'center' },
   bottomActive: { color: t.accentText },
 });

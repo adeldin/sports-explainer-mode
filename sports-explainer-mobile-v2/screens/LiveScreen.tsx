@@ -24,7 +24,8 @@ import PastPlays from '../components/PastPlays';
 import ScoringPlays from '../components/ScoringPlays';
 import { SCORING_PLAYS_SPORTS } from '../lib/scoringPlays';
 import WatchNextCard from '../components/WatchNextCard';
-import PlayCard, { QAItem } from '../components/PlayCard';
+import PlayCard from '../components/PlayCard';
+import AnswerCard, { QAItem } from '../components/live2/AnswerCard';
 import RecapCard from '../components/RecapCard';
 import MatchTimeline from '../components/MatchTimeline';
 import CoachCard from '../components/CoachCard';
@@ -55,7 +56,7 @@ import { trackFeature } from '../lib/usage';
 import { favKey, parseFavKey, isFavTeam, isFavGame, toggledFavorites } from '../lib/favorites';
 // 2.0 Today and Game views (docs/DESIGN-2.0.md, "2b. Regroup LiveScreen"). Presentational parts
 // only: every bit of state, fetching, refresh and free-limit logic stays in this screen.
-import { derivePlayHeadline } from '../lib/playHeadline';
+import { derivePlayHeadline, firstSentence } from '../lib/playHeadline';
 import { fetchGameSummary, GAME_SUMMARY_SPORTS, headerFromGame, swingLabel, flowConfig, posterCenterLabel, inningLabel, type GameSummary } from '../lib/gameSummary';
 import { T, Card, Segments, LevelPills, Cta, TextLink, LiveDot, ScreenHeader, SPACE, FONT } from '../components/ui2';
 import { ScorePoster, GameFlow, NumbersPanel, PlayersPanel } from '../components/live2';
@@ -65,13 +66,6 @@ import GameTopBar from '../components/live2/GameTopBar';
 
 type LiveView = 'today' | 'game';
 type GameSeg = 'story' | 'numbers' | 'players';
-
-// The first sentence of a recap story, for the Today hero of a finished game.
-function firstSentence(text: string): string {
-  const t = (text || '').trim();
-  const m = /^[\s\S]*?[.!?](?=\s|$)/.exec(t);
-  return (m ? m[0] : t).trim();
-}
 
 // SPORTS now lives in ./lib/sports (shared with the onboarding picker).
 
@@ -117,6 +111,11 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
   const contentRef = useRef<View>(null);
   const askSectionRef = useRef<View>(null);
   const todayScrollY = useRef(0);
+  // Where the page is scrolled to and how tall the visible page is, in either view: used to bring a
+  // new answer into sight (revealAnswer).
+  const scrollY = useRef(0);
+  const viewportH = useRef(0);
+  const answerRefs = useRef(new Map<number, View>());
   const isFocused = useIsFocused();
   const tabNav = useNavigation<BottomTabNavigationProp<ParamListBase>>();
 
@@ -609,9 +608,10 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
     try {
       const data = await fetchExplanation(selectedSport, level, selectedGameId, language);
       if (isCancelled()) return; // superseded — don't commit a stale explanation
-      // Fresh play, fresh card: clear live Q&A only when the play genuinely changed. A
-      // same-play 60s refresh keeps the same key, so answers persist (matches the
-      // PlayCard context-key, which excludes result/lastUpdated and so doesn't remount).
+      // The play's identity. Answers are NOT cleared when it changes: each remembers the play it
+      // was asked about (QAItem.playKey) and stays under the ask box for the rest of the game.
+      // (They used to be wiped by every new play, so an answer could vanish while it was being
+      // read, and one still loading never showed at all although it had used up a free question.)
       const playKey = derivePlayKey(data.rawPlay, data.playType);
       // Free-tier daily cap. Enforced HERE (post-fetch) because the per-(gameId,playKey)
       // unit needs playKey to tell a re-read (free) from a genuinely new play. The 60s
@@ -625,7 +625,6 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
       }
       setExplainBlocked(false);
       if (playKey !== lastPlayKeyRef.current) {
-        setAnswers([]);
         setFeedbackGiven(false);   // re-arm the "I learned something" lightbulb for the new play
         lastPlayKeyRef.current = playKey;
       }
@@ -692,9 +691,9 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sportVisibility, orderedSports]);
 
-  // Free-text ask box. TYPED answers (source 'ask') always render inline beneath the box —
-  // that's where the user's attention is. Chip answers (source 'chip') render as PlayCard
-  // layers instead (handled there). Routes through handleAsk (context-less when no play).
+  // Free-text ask box. EVERY answer shows beneath the box, in the order asked: that is where the
+  // user's attention is, whether they typed or tapped one of the four follow-up buttons.
+  // Routes through handleAsk (context-less when no play).
   const renderAskBox = (placeholder: string) => (
     <>
       <View style={styles.askRow}>
@@ -716,13 +715,15 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
           <Ionicons name="arrow-up" size={22} color={!askText.trim() || anyLoading ? theme.textMuted : theme.onAccent} />
         </TouchableOpacity>
       </View>
-      {answers.filter(a => a.source === 'ask').map(a => (
-        <View key={a.id} style={styles.answerCard}>
-          <T variant="small" tone="accent" weight="bold" style={{ marginBottom: 8 }}>{a.question}</T>
-          {a.status === 'loading'
-            ? <T variant="small" tone="muted" style={{ fontStyle: 'italic' }}>{S.thinking}</T>
-            : <T variant="body" tone="secondary" style={{ lineHeight: 23 }}>{a.answer}</T>}
-        </View>
+      {answers.map(a => (
+        <AnswerCard
+          key={a.id}
+          ref={el => { if (el) answerRefs.current.set(a.id, el); else answerRefs.current.delete(a.id); }}
+          item={a}
+          currentPlayKey={lastPlayKeyRef.current}
+          sport={sport}
+          language={language}
+        />
       ))}
     </>
   );
@@ -789,7 +790,41 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
     });
   };
 
+  // Brings one answer into sight when it is not comfortably on screen already (below the fold,
+  // under the floating tab bar, or far away because the question came from the Numbers panel).
+  const revealAnswer = (id: number) => {
+    setTimeout(() => {
+      const card = answerRefs.current.get(id), content = contentRef.current;
+      if (!card || !content) return;
+      card.measureLayout(content, (_x, y) => {
+        const visible = viewportH.current - tabSpace; // the tab bar floats over the bottom
+        if (visible <= 0) return;
+        const top = y - scrollY.current;
+        if (top >= 0 && top <= visible * 0.5) return; // already in the top half: leave the page alone
+        scrollRef.current?.scrollTo({ y: Math.max(0, y - visible * 0.3), animated: true });
+      }, () => {});
+    }, 250);
+  };
+  const scrollToAskSection = () => {
+    setTimeout(() => {
+      const box = askSectionRef.current, content = contentRef.current;
+      if (!box || !content) return;
+      box.measureLayout(content, (_x, y) => scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true }), () => {});
+    }, 150);
+  };
+
   const handleFollowUp = async (question: string, source: 'chip' | 'ask') => {
+    // Asked already for this play: show that answer, do not fetch (and count) it a second time.
+    // A failed one is cleared so the same question can be tried again. The same question about a
+    // LATER play is a new question.
+    const playKey = lastPlayKeyRef.current;
+    const same = answers.find(a => (a.playKey ?? '') === playKey
+      && a.question.trim().toLowerCase() === question.trim().toLowerCase());
+    if (same && same.status !== 'error') {
+      Haptics.selectionAsync();
+      revealAnswer(same.id);
+      return;
+    }
     // Per-game Q&A cap — gated BEFORE the fetch, and ONLY for real games (a live/final
     // selectedGameId). Learn-mode / gameless asks (selectedGameId null) stay ungated.
     // Counts chip + typed equally (both arrive here). On block: graceful "keep going" row,
@@ -797,12 +832,16 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
     if (selectedGameId && !caps.recordQA(selectedGameId)) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       setQaBlocked(true);
+      scrollToAskSection(); // the "keep going" row replaces the ask box there
       return;
     }
     trackFeature(source === 'chip' ? 'live.chip' : 'live.ask');
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const id = ++qaIdRef.current;
-    setAnswers(prev => [...prev, { id, question, answer: null, status: 'loading', source }]);
+    const about = result ? derivePlayHeadline(result.rawPlay || result.playType, result.simple, S.playHeadlineFallback) : undefined;
+    // The thread keeps the last eight, so a long game cannot grow it without end.
+    setAnswers(prev => [...prev.filter(a => a.id !== same?.id), { id, question, answer: null, status: 'loading' as const, source, playKey, about }].slice(-8));
+    revealAnswer(id);
     try {
       // Play-grounded when an explanation is loaded; context-less otherwise (gameless
       // states — off-season, or rugby/MLR with no games) so general questions like
@@ -820,7 +859,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
     if (!q || anyLoading) return;
     Keyboard.dismiss();
     setAskText('');
-    await handleFollowUp(q, 'ask'); // same context-grounded path as chips; typed answers render inline
+    await handleFollowUp(q, 'ask'); // same context-grounded path as the buttons; the answer shows under the box
   };
 
   // FAQ rows ask without play context — the questions are self-contained, and
@@ -1173,16 +1212,11 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
 
   // Numbers: "Ask why it mattered here" sends the question through the SAME path a typed question
   // takes (handleFollowUp with source 'ask'), so level, language, the question limit and where the
-  // answer lands (under the ask box) are unchanged; then the ask box is scrolled into view.
+  // answer lands (under the ask box) are unchanged; handleFollowUp scrolls the answer into view.
   const handleNumbersAsk = (question: string) => {
     if (anyLoading) return;
     trackFeature('game.numbers.ask');
     handleFollowUp(question, 'ask');
-    setTimeout(() => {
-      const box = askSectionRef.current, content = contentRef.current;
-      if (!box || !content) return;
-      box.measureLayout(content, (_x, y) => scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true }), () => {});
-    }, 150);
   };
   const handleFlowScrub = () => {
     if (!selectedGameId || flowTrackedRef.current.has(selectedGameId)) return;
@@ -1545,6 +1579,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
       );
     }
     let body: React.ReactNode = null;
+    const heroPlay = result ? derivePlayHeadline(result.rawPlay || result.playType, result.simple, S.playHeadlineFallback) : '';
     if (isLive) {
       body = (
         <>
@@ -1558,8 +1593,10 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
           ) : result ? (
             <>
               <T variant="eyebrow">{S.thePlay}</T>
-              <T variant="title" numberOfLines={3}>
-                {derivePlayHeadline(result.rawPlay || result.playType, result.simple, S.playHeadlineFallback)}
+              {/* The play in full (it was cut at three lines with "…"). A long one, as soccer's
+                  often are, is set a size smaller so it does not push the explanation off the page. */}
+              <T variant="title" style={heroPlay.length > 90 ? { fontSize: 18, lineHeight: 23 } : undefined}>
+                {heroPlay}
               </T>
               <T variant="body">{result.simple}</T>
             </>
@@ -1672,7 +1709,11 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
           contentContainerStyle={[styles.scrollContent, { paddingBottom: 40 + tabSpace }]}
           keyboardShouldPersistTaps="handled"
           scrollEventThrottle={64}
-          onScroll={e => { if (!inGameRef.current) todayScrollY.current = e.nativeEvent.contentOffset.y; }}
+          onScroll={e => {
+            scrollY.current = e.nativeEvent.contentOffset.y;
+            if (!inGameRef.current) todayScrollY.current = e.nativeEvent.contentOffset.y;
+          }}
+          onLayout={e => { viewportH.current = e.nativeEvent.layout.height; }}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -2057,7 +2098,6 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                 sport={sport}
                 language={language}
                 lastUpdated={lastUpdated}
-                answers={answers.filter(a => a.source === 'chip')}
                 feedbackGiven={feedbackGiven}
                 onFeedback={handleFeedback}
               />
@@ -2097,17 +2137,21 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                   {[followUps.slice(0, 2), followUps.slice(2, 4)].map((row, i) => (
                     <View key={i} style={styles.chipRow}>
                       {row.map(({ q, icon }) => {
-                        const qLoading = answers.some(a => a.question === q && a.status === 'loading');
+                        // Asked already about this play: the button keeps its highlight and a tick, and a second tap
+                        // shows the answer that is there (handleFollowUp), not a second copy of it.
+                        const asked = answers.find(a => a.question === q && a.status !== 'error' && (a.playKey ?? '') === lastPlayKeyRef.current);
+                        const qLoading = asked?.status === 'loading';
                         return (
                           <TouchableOpacity
                             key={q}
-                            style={[styles.chip, qLoading && styles.chipActive]}
+                            style={[styles.chip, asked && styles.chipActive]}
                             onPress={() => handleFollowUp(q, 'chip')}
                             disabled={anyLoading}
                             accessibilityRole="button"
+                            accessibilityState={{ selected: !!asked, busy: qLoading }}
                             accessibilityLabel={q}>
-                            <Ionicons name={icon} size={15} color={qLoading ? theme.accentText : theme.textSecondary} />
-                            <T variant="small" tone={qLoading ? 'accent' : 'primary'} weight="medium" numberOfLines={1} style={{ flexShrink: 1 }}>{q}</T>
+                            <Ionicons name={asked && !qLoading ? 'checkmark-circle' : icon} size={15} color={asked ? theme.accentText : theme.textSecondary} />
+                            <T variant="small" tone={asked ? 'accent' : 'primary'} weight="medium" numberOfLines={1} style={{ flexShrink: 1 }}>{q}</T>
                           </TouchableOpacity>
                         );
                       })}
@@ -2130,14 +2174,14 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                     {/* Free-tier Q&A scarcity pill — amber, prominent, hidden for Pro/trial (∞). */}
                     {selectedGameId && caps.qaLeft(selectedGameId) !== Infinity && (
                       <View style={styles.capPill}>
-                        <T variant="small" weight="bold" style={styles.capPillText}>{S.capQaLeft.replace('{n}', String(caps.qaLeft(selectedGameId)))}</T>
+                        <T variant="small" weight="bold" style={styles.capPillText}>{caps.qaLeft(selectedGameId) === 1 ? S.capQaLeftOne : S.capQaLeft.replace('{n}', String(caps.qaLeft(selectedGameId)))}</T>
                       </View>
                     )}
-                    {/* Discovery hint — only when no typed answer is present/pending under the box */}
-                    {!answers.some(a => a.source === 'ask') && (
+                    {/* Discovery hint — only until the first answer is present/pending under the box */}
+                    {!answers.length && (
                       <T variant="small" tone="muted" style={styles.askHint}>{S.askHint}</T>
                     )}
-                    {/* Free-text ask box — typed answers render inline beneath it; chips → card layers */}
+                    {/* Free-text ask box — every answer shows beneath it */}
                     {renderAskBox(S.askPlaceholder)}
                   </>
                 )}
@@ -2341,5 +2385,4 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   askSend: { width: 44, height: 44, borderRadius: 12, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' },
   askSendDisabled: { backgroundColor: t.surfaceAlt, borderWidth: 1, borderColor: t.border },
   thinkingRow: { marginTop: 16, alignItems: 'center' },
-  answerCard: { marginTop: 16, padding: 16, backgroundColor: t.surfaceAlt, borderRadius: 14, borderWidth: 1, borderColor: t.border },
 });

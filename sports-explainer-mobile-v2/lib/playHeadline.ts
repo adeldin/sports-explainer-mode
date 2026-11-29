@@ -13,11 +13,29 @@ const GENERIC_PLAY = new Set([
   'latest play',
 ]);
 
-function firstSentence(s: string): string {
-  // First terminator followed by whitespace/end — tolerant of decimals/abbreviations
-  // (no split on "0.2" mid-number). Falls back to the whole string if none.
-  const m = s.match(/^.*?[.!?]+(?=\s|$)/);
-  return (m ? m[0] : s).trim();
+// Words that end in a full stop without ending the sentence ("The No. 4 Bulldogs", "St. Louis").
+const ABBREV = new Set(['no', 'nos', 'vs', 'st', 'jr', 'sr', 'dr', 'mr', 'mrs', 'ms', 'mt', 'ft', 'u.s']);
+
+/** The first sentence of a text. Shared by the play headline and the Today hero's recap line. */
+export function firstSentence(text: string): string {
+  // A stop, "!" or "?" followed by a space or the end closes the sentence (so "95.4" does not),
+  // unless the stop belongs to an abbreviation ("No."), an initial ("J. Fette"), or the next word
+  // starts in lower case. Falls back to the whole text when nothing closes it.
+  const s = (text ?? '').trim();
+  const re = /[.!?]+(?=\s|$)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(s))) {
+    const end = m.index + m[0].length;
+    if (m[0] === '.') {
+      const word = (/([A-Za-z.]+)$/.exec(s.slice(0, m.index))?.[1] ?? '');
+      const next = s.slice(end).trimStart().charAt(0);
+      const initial = /^[A-Z]$/.test(word);
+      const lower = next !== '' && next === next.toLowerCase() && next !== next.toUpperCase();
+      if (next !== '' && (ABBREV.has(word.toLowerCase()) || initial || lower)) continue;
+    }
+    return s.slice(0, end).trim();
+  }
+  return s;
 }
 
 export function derivePlayHeadline(

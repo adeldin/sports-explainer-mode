@@ -173,7 +173,7 @@ Sections: 1 App start and frame. 2 Live tab. 3 Coach's Corner tab. 4 Academy tab
 - [x] At most 3 tappable words per block of text, and everyday words like "out" or "ball" are never marked. (lib/glossary/segment.ts:17)
 - [x] Tappable words work in English only; other languages show plain text. (components/GlossaryText.tsx:26)
 - [x] Word lists exist for baseball, football, basketball (shared by NBA and WNBA), hockey, soccer, rugby, tennis, golf and cricket. (lib/glossary/index.ts:23)
-- [x] Answers to the four follow-up chips appear as extra foldable sections inside this card, the question as the header; a new one opens by itself and shows "Thinking…" while loading. (components/PlayCard.tsx:138)
+- [x] Answers to the four follow-up chips appear as extra foldable sections inside this card, the question as the header; a new one opens by itself and shows "Thinking…" while loading. (components/PlayCard.tsx:138) [changed 2026-11-29 after Anthony's TestFlight report: answers now show under the ask box, see 2.14; THE PLAY headline is shown in full, no two-line cut]
 - [x] Bottom row "Did this help you learn? (tap the lightbulb)": one tap lights the bulb amber, the text changes to a thank-you, and it cannot be tapped again for that play. (components/PlayCard.tsx:169)
 - [x] The lightbulb re-arms when a new play arrives. (screens/LiveScreen.tsx:581)
 - [x] The card fades in over 0.4 seconds each time a fresh explanation lands. (screens/LiveScreen.tsx:427)
@@ -254,7 +254,7 @@ Sections: 1 App start and frame. 2 Live tab. 3 Coach's Corner tab. 4 Academy tab
 ### 2.14 Live game: follow-up chips and the ask box
 
 - [x] Heading "Ask a follow-up" over four chips in two rows: "Why it mattered", "Explain the rule", "Explain like I'm new", "What's next?", each with an emoji. (screens/LiveScreen.tsx:162) [on the Game view, under Share, as before]
-- [x] Tapping a chip adds its answer as a section inside THE PLAY card; the chip highlights while loading and all chips are disabled until the answer arrives. (screens/LiveScreen.tsx:1625)
+- [x] Tapping a chip adds its answer as a section inside THE PLAY card; the chip highlights while loading and all chips are disabled until the answer arrives. (screens/LiveScreen.tsx:1625) [changed 2026-11-29: the answer shows under the ask box where the tap happens (components/live2/AnswerCard.tsx) and is scrolled into view; a second tap on the same chip for the same play shows the existing answer and does not ask or count again; the chip keeps a tick; answers stay for the whole game, older ones marked with their play]
 - [x] Hint under the chips until the first typed question: "Confused by something the announcer said? Ask anything." (screens/LiveScreen.tsx:1653)
 - [x] A text box "Ask anything about this play…" with a round send arrow; the arrow is greyed out while the box is empty or an answer is loading. (screens/LiveScreen.tsx:664)
 - [x] The keyboard's send key also submits; the keyboard closes and the box empties on send. (screens/LiveScreen.tsx:772)

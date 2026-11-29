@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -9,62 +9,30 @@ import { derivePlayHeadline } from '../lib/playHeadline';
 import GlossaryText from './GlossaryText';
 import { Card, T, SPACE } from './ui2';
 
-// A live Q&A entry (Phase 2): a chip-tap or free-text question whose answer renders as a
-// card layer. State lives in LiveScreen (which owns the ask flow); PlayCard just renders.
-export interface QAItem {
-  id: number;                          // monotonic (never reused) — stable layer key
-  question: string;                    // the layer label
-  answer: string | null;              // null while loading
-  status: 'loading' | 'done' | 'error';
-  source: 'chip' | 'ask';             // chip → in-card layer; ask (typed) → inline under the input
-}
-
 // The layered "Play Card" (Step D, Phase 1). Glanceable derived headline + the core
-// lesson + WHY (open by default) + THE RULE (collapsed), each modeled as a layer so
-// Phase 2 can fold the follow-up chips in without re-splitting. Glossary tap-to-define
-// works inside every layer. Expand/collapse + glossary open-state reset for free via a
+// lesson + WHY (open by default) + THE RULE (collapsed), each modeled as a layer. Glossary
+// tap-to-define works inside every layer. (Follow-up answers no longer open in here: they show
+// under the ask box, where the tap happens. See components/live2/AnswerCard.tsx.) Expand/collapse + glossary open-state reset for free via a
 // context `key` on the parent (no internal reset effect needed) — see LiveScreen.
 interface Props {
   result: ExplanationResponse;
   sport: Sport;
   language: Language;
   lastUpdated: string | null;
-  answers: QAItem[];        // live Q&A — each renders as an appended, collapsible layer
   feedbackGiven?: boolean;  // "I learned something" lit state — PLAY-KEYED in LiveScreen (not local state)
   onFeedback?: () => void;  // one-tap positive feedback (fire-and-forget); absent → no lightbulb
 }
 
-// Layer keys + their partial default (simple + why open; rule collapsed). Modeled as a
-// Set so Phase 2's chips-as-layers slot in uniformly.
+// Layer keys + their partial default (simple + why open; rule collapsed).
 const DEFAULT_OPEN = ['simple', 'whyItMatters'];
 
-export default function PlayCard({ result, sport, language, lastUpdated, answers, feedbackGiven, onFeedback }: Props) {
+export default function PlayCard({ result, sport, language, lastUpdated, feedbackGiven, onFeedback }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const S = UI_STRINGS[language];
 
   const [open, setOpen] = useState<Set<string>>(() => new Set(DEFAULT_OPEN));
 
-  // New Q&A answers open by default (the user just asked — show it). Each id is
-  // auto-opened ONCE (tracked in a ref) so a later loading→done patch, or a sibling
-  // answer arriving, doesn't re-open a layer the user has since collapsed. Both the ref
-  // and `open` reset for free when the parent remounts the card on game/sport/level/
-  // language change (its context `key`). ids are monotonic, so no cross-play collision.
-  const autoOpenedRef = useRef<Set<number>>(new Set());
-  useEffect(() => {
-    setOpen(prev => {
-      let changed = false;
-      const next = new Set(prev);
-      for (const a of answers) {
-        if (!autoOpenedRef.current.has(a.id)) {
-          autoOpenedRef.current.add(a.id);
-          next.add(`qa-${a.id}`);
-          changed = true;
-        }
-      }
-      return changed ? next : prev;
-    });
-  }, [answers]);
   const toggle = (key: string) => {
     Haptics.selectionAsync();
     setOpen(prev => {
@@ -109,13 +77,14 @@ export default function PlayCard({ result, sport, language, lastUpdated, answers
 
   return (
     <Card style={styles.card}>
-      {/* Headline — glanceable, derived (no backend). The play in one line. */}
+      {/* Headline: the play as ESPN worded it, in full. (It was cut at two lines with "…", and a
+          soccer play is often longer than that, so the end could not be read anywhere.) */}
       <View style={[styles.labelRow, { marginBottom: 8 }]}>
         <Ionicons name="mic" size={14} color={theme.textSecondary} />
         <T variant="eyebrow">{S.thePlay}</T>
       </View>
       <View style={styles.headlineRow}>
-        <T variant="title" style={styles.headline} numberOfLines={2}>{headline}</T>
+        <T variant="title" style={styles.headline}>{headline}</T>
         {lastUpdated && <T variant="small" tone="muted" style={styles.contextTime}>{S.updated} {lastUpdated}</T>}
       </View>
       {result.complexity === 'high' && (
@@ -140,25 +109,6 @@ export default function PlayCard({ result, sport, language, lastUpdated, answers
       {showRule && (
         <Layer id="rule" label={S.theRule} icon="book" text={result.ruleDetail} baseStyle={styles.ruleText} />
       )}
-
-      {/* Live Q&A (Phase 2) — chip taps + free-text asks append here as layers. Each is a
-          collapsible layer: the question is the header, the answer the body (glossary works
-          inside it); a per-item spinner shows while in flight. Cleared on a genuine new play
-          (LiveScreen's playKey), persists through a same-play refresh. */}
-      {answers.map(a => (
-        <View key={a.id} style={styles.layer}>
-          <TouchableOpacity style={styles.layerHeader} onPress={() => toggle(`qa-${a.id}`)} activeOpacity={0.7}>
-            <T variant="small" tone="accent" weight="bold" style={styles.qaQuestion} numberOfLines={2}>{a.question}</T>
-            <Ionicons name={open.has(`qa-${a.id}`) ? 'chevron-down' : 'chevron-forward'} size={16} color={theme.accentText} />
-          </TouchableOpacity>
-          {open.has(`qa-${a.id}`) && (
-            a.status === 'loading'
-              ? <T variant="small" tone="muted" style={styles.qaThinking}>{S.thinking}</T>
-              : <GlossaryText text={a.answer ?? ''} sport={sport} baseStyle={styles.qaAnswer}
-                  language={language} styles={styles} onToggleTerm={toggleGlossaryTerm} />
-          )}
-        </View>
-      ))}
 
       {/* Shared glossary definition box — shows the currently-open term. */}
       {openTerm && (
@@ -214,11 +164,6 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   feedbackRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: t.border },
   insightText: { fontSize: 16, lineHeight: 24, marginTop: 8 },
   ruleText: { color: t.ruleText, lineHeight: 22, marginTop: 8 },
-  // Live Q&A layers — question header reads as a normal sentence (not the all-caps eyebrow
-  // styling of the fixed layers), answer body matches the insight text weight.
-  qaQuestion: { flex: 1, lineHeight: 18 },
-  qaAnswer: { lineHeight: 22, marginTop: 8 },
-  qaThinking: { fontSize: 14, fontStyle: 'italic', marginTop: 8 },
   // Glossary (mirrors the prior inline styling)
   glossaryTerm: { color: t.accent, textDecorationLine: 'underline', textDecorationStyle: 'solid' },
   glossaryDefBox: { marginTop: 14, padding: 14, backgroundColor: t.surfaceAlt, borderRadius: 16, borderWidth: 1, borderColor: t.border },

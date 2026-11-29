@@ -1,6 +1,6 @@
 // Unit cases for derivePlayHeadline (Step D Phase 1). No network.
 //   npx tsx scripts/test-playheadline.mjs
-import { derivePlayHeadline } from '../lib/playHeadline.ts';
+import { derivePlayHeadline, firstSentence } from '../lib/playHeadline.ts';
 
 const FB = 'A key play just happened'; // localized fallback the caller passes
 let pass = 0, fail = 0;
@@ -39,6 +39,23 @@ eq('no terminator → whole (trimmed) lesson',
 eq('does not split on a decimal mid-number',
   derivePlayHeadline(undefined, 'He threw it 95.4 mph past the hitter. Filthy.', FB),
   'He threw it 95.4 mph past the hitter.');
+
+eq('"No. 4" does not end the sentence (the Today hero read "The No.")',
+  firstSentence('The No. 4 Georgia Bulldogs beat Georgia Tech 63-0. Gunner Stockton threw four touchdowns.'),
+  'The No. 4 Georgia Bulldogs beat Georgia Tech 63-0.');
+eq('an initial does not end the sentence',
+  firstSentence('J. Fette found R. Harris for the score. The Sun Devils trailed anyway.'),
+  'J. Fette found R. Harris for the score.');
+eq('"St." and "vs." do not end the sentence',
+  firstSentence('St. Louis held on vs. Chicago late. It was close.'),
+  'St. Louis held on vs. Chicago late.');
+eq('a sentence ending in a capital letter word still ends',
+  firstSentence('They won it in OT. The crowd left happy.'),
+  'They won it in OT.');
+eq('question and exclamation marks end it',
+  firstSentence('What a finish! Nobody saw it coming.'),
+  'What a finish!');
+eq('empty text stays empty', firstSentence(''), '');
 
 console.log('=== never empty / undefined → fallback ===');
 eq('no play text + no lesson → fallback', derivePlayHeadline(undefined, undefined, FB), FB);
