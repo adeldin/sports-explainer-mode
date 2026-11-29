@@ -11,37 +11,37 @@ Sections: 1 App start and frame. 2 Live tab. 3 Coach's Corner tab. 4 Academy tab
 
 ### 1.1 Launch
 
-- [ ] The native splash screen (navy with the app icon) stays up until saved settings, the fonts and the first-run check are all ready, so the first screen never flashes the wrong font. (App.tsx:110)
-- [ ] Launch animation on the very first open: the app icon floats up and grows, then the "Sportswise" wordmark and the line "Watch and ask why." fade in, about 3.5 seconds in all. (components/MorphCinematic.tsx:67)
-- [ ] Launch animation on every later open is a short version of about 1.5 seconds: icon and wordmark only, no tagline. (components/MorphCinematic.tsx:59)
-- [ ] Tapping anywhere during the launch animation skips it with a quick fade. (components/MorphCinematic.tsx:94)
-- [ ] The app remembers that the long launch animation has been seen. (App.tsx:161)
-- [ ] The wordmark is always written "Sports" plus "wise" in the accent colour. (components/MorphCinematic.tsx:116)
+- [x] The native splash screen (navy with the app icon) stays up until saved settings, the fonts and the first-run check are all ready, so the first screen never flashes the wrong font. (App.tsx:110)
+- [x] Launch animation on the very first open: the app icon floats up and grows, then the "Sportswise" wordmark and the line "Watch and ask why." fade in, about 3.5 seconds in all. (components/MorphCinematic.tsx:67)
+- [x] Launch animation on every later open is a short version of about 1.5 seconds: icon and wordmark only, no tagline. (components/MorphCinematic.tsx:59)
+- [x] Tapping anywhere during the launch animation skips it with a quick fade. (components/MorphCinematic.tsx:94)
+- [x] The app remembers that the long launch animation has been seen. (App.tsx:161)
+- [x] The wordmark is always written "Sports" plus "wise" in the accent colour. (components/MorphCinematic.tsx:116)
 
 ### 1.2 First run only: the scrum intro
 
-- [ ] First screen for a new user: the question "Ever watched a game and had no idea what just happened?" over a square photo of a rugby scrum, with a caption describing the chaos. (components/ScrumIntro.tsx:86)
-- [ ] Button "What's going on?" reveals three explanation blocks one after the other (WHAT JUST HAPPENED, WHY IT MATTERS, THE RULE, SIMPLY), each fading and sliding up about 0.4 seconds apart. (components/ScrumIntro.tsx:101)
-- [ ] A closing line appears after the three blocks: "That's it. That's a scrum. And that's SportsWise..." (components/ScrumIntro.tsx:107)
-- [ ] The page scrolls itself down so the revealed explanation and the changed button come into view. (components/ScrumIntro.tsx:83)
-- [ ] After the reveal the main button changes to "Let's set you up" and moves on to onboarding. (components/ScrumIntro.tsx:114)
-- [ ] A "Skip" link is always there and also moves on to onboarding. (components/ScrumIntro.tsx:123)
-- [ ] The scrum intro is shown once and then remembered. (App.tsx:172)
-- [ ] All scrum intro wording is English only, also on a Spanish phone. (components/ScrumIntro.tsx:20)
+- [x] First screen for a new user: the question "Ever watched a game and had no idea what just happened?" over a square photo of a rugby scrum, with a caption describing the chaos. (components/ScrumIntro.tsx:86)
+- [x] Button "What's going on?" reveals three explanation blocks one after the other (WHAT JUST HAPPENED, WHY IT MATTERS, THE RULE, SIMPLY), each fading and sliding up about 0.4 seconds apart. (components/ScrumIntro.tsx:101)
+- [x] A closing line appears after the three blocks: "That's it. That's a scrum. And that's SportsWise..." (components/ScrumIntro.tsx:107)
+- [x] The page scrolls itself down so the revealed explanation and the changed button come into view. (components/ScrumIntro.tsx:83)
+- [x] After the reveal the main button changes to "Let's set you up" and moves on to onboarding. (components/ScrumIntro.tsx:114)
+- [x] A "Skip" link is always there and also moves on to onboarding. (components/ScrumIntro.tsx:123)
+- [x] The scrum intro is shown once and then remembered. (App.tsx:172)
+- [x] All scrum intro wording is English only, also on a Spanish phone. (components/ScrumIntro.tsx:20)
 
 ### 1.3 First run only: onboarding (welcome, level, sport)
 
-- [ ] Welcome screen: logo (a light and a dark version), a tagline pill "WATCH AND ASK WHY.", a three-line promise, three feature rows with emoji, and a "Get Started" button pinned at the bottom. (components/Onboarding.tsx:66)
-- [ ] Step 1 of 2, "How do you watch sports?": four level rows (Rookie, Beginner, Intermediate, Expert), each with an emoji and a one-line description; the chosen row is highlighted and gets a tick. (components/Onboarding.tsx:107)
-- [ ] Step 1 note under the title: "You can always change this in Settings." (components/Onboarding.tsx:103)
-- [ ] "Next" on step 1 is greyed out until a level is picked. (components/Onboarding.tsx:125)
-- [ ] Step 2 of 2, "What's your sport?": a scrolling two-column grid of all 12 sport tiles, each with icon, short label and full sport name underneath. (components/Onboarding.tsx:151)
-- [ ] "Let's Go" on step 2 is greyed out until a sport is picked. (components/Onboarding.tsx:165)
-- [ ] "Back" link on step 2 returns to the level step. (components/Onboarding.tsx:172)
-- [ ] Finishing onboarding saves the level and opens the Live tab on the chosen sport. (App.tsx:179)
-- [ ] Onboarding wording is translated (it follows the app language, which starts as the phone language when that is English or Spanish). (lib/appState.tsx:214)
-- [ ] Onboarding is shown once and then remembered. (components/Onboarding.tsx:48)
-- [ ] Right after onboarding the app asks for notification permission (only on a real installed build, and only while the "Game Alerts" setting is on, which is the default). (App.tsx:120)
+- [x] Welcome screen: logo (a light and a dark version), a tagline pill "WATCH AND ASK WHY.", a three-line promise, three feature rows with emoji, and a "Get Started" button pinned at the bottom. (components/Onboarding.tsx:66) [CHANGED: the feature rows and the tagline pill use drawn icons instead of emoji; the second row now reads "Scores and stats that explain themselves"; "Get Started" has a drawn arrow]
+- [x] Step 1 of 2, "How do you watch sports?": four level rows (Rookie, Beginner, Intermediate, Expert), each with an emoji and a one-line description; the chosen row is highlighted and gets a tick. (components/Onboarding.tsx:107) [CHANGED: the shared level pills, with a list underneath giving each level's one-line description and a tick on the chosen one; no emoji]
+- [x] Step 1 note under the title: "You can always change this in Settings." (components/Onboarding.tsx:103)
+- [x] "Next" on step 1 is greyed out until a level is picked. (components/Onboarding.tsx:125)
+- [x] Step 2 of 2, "What's your sport?": a scrolling two-column grid of all 12 sport tiles, each with icon, short label and full sport name underneath. (components/Onboarding.tsx:151)
+- [x] "Let's Go" on step 2 is greyed out until a sport is picked. (components/Onboarding.tsx:165)
+- [x] "Back" link on step 2 returns to the level step. (components/Onboarding.tsx:172)
+- [x] Finishing onboarding saves the level and opens the Live tab on the chosen sport. (App.tsx:179) [CHANGED: the Live tab now opens on that saved sport on every later open too, when it is visible; step 1 also has a Back link to the welcome screen]
+- [x] Onboarding wording is translated (it follows the app language, which starts as the phone language when that is English or Spanish). (lib/appState.tsx:214)
+- [x] Onboarding is shown once and then remembered. (components/Onboarding.tsx:48)
+- [x] Right after onboarding the app asks for notification permission (only on a real installed build, and only while the "Game Alerts" setting is on, which is the default). (App.tsx:120)
 
 ### 1.4 App frame and tabs
 
@@ -2480,41 +2480,41 @@ The game frame is listed again here because Academy games run in portrait with t
 
 ### 5.1 Settings page
 
-- [ ] Large "Settings" title; the whole page scrolls. (components/SettingsScreen.tsx:75)
-- [ ] "Update available (version X)" row at the very top whenever the installed version is behind the store, with no daily or close limits; it opens the store page. (components/SettingsScreen.tsx:81)
-- [ ] The update row has a screen reader label saying it opens the App Store or Google Play. (components/SettingsScreen.tsx:86)
-- [ ] Section "SportsWise Pro", shown only on a store where purchases are set up. (components/SettingsScreen.tsx:97)
-- [ ] Free users: a row "Go Pro, unlimited explanations & questions" that opens the paywall. (components/SettingsScreen.tsx:105)
-- [ ] Pro users: a plain row "Pro active", or "Pro, free trial active" during a trial. (components/SettingsScreen.tsx:102)
-- [ ] "Restore Purchases" row, always present in that section. (components/SettingsScreen.tsx:110)
-- [ ] Section "My Sports" with a row "Customize My Sports" that opens the My Sports page. (components/SettingsScreen.tsx:118)
-- [ ] Section "EXPERTISE LEVEL": four rows (Rookie, Beginner, Intermediate, Expert), each with an emoji and a one-line description; the current one is highlighted with a tick; tapping changes the level at once. (components/SettingsScreen.tsx:124)
-- [ ] Section "APPEARANCE": a three-part switch System, Dark, Light. (components/SettingsScreen.tsx:138)
-- [ ] Section "LANGUAGE": two pills, English and Español; tapping changes the app language at once. (components/SettingsScreen.tsx:150)
-- [ ] Section "PREFERENCES": switch "Auto-Refresh, Update every 60 seconds". (components/SettingsScreen.tsx:163)
-- [ ] Section "PREFERENCES": switch "Game Alerts, Notify me when favorite teams play". (components/SettingsScreen.tsx:177)
-- [ ] Turning "Game Alerts" on books the daily 7 pm quiz reminder; turning it off cancels that reminder. (components/SettingsScreen.tsx:189)
-- [ ] Section "APP": row "Rate SportsWise" with a star, which shows the phone's own rating sheet, or opens the store review page if the sheet is not available. (components/SettingsScreen.tsx:62)
-- [ ] Row "Share SportsWise" with an arrow, which opens the phone's share sheet with a ready-written message and a download link. (components/SettingsScreen.tsx:201)
-- [ ] Row "Send Feedback" with an envelope, which opens a new email to the app's feedback address. (components/SettingsScreen.tsx:205)
-- [ ] Row "Privacy Policy" with a padlock, which opens the policy web page. (components/SettingsScreen.tsx:209)
-- [ ] Footer: "SportsWise v" plus the real installed version number, and "Powered by Groq + ESPN". (components/SettingsScreen.tsx:217)
-- [ ] Section labels and rows follow the app language, except the Pro section, which is English only. (components/SettingsScreen.tsx:99)
+- [x] Large "Settings" title; the whole page scrolls. (components/SettingsScreen.tsx:75) [CHANGED: the shared page header, "Sportswise Settings"]
+- [x] "Update available (version X)" row at the very top whenever the installed version is behind the store, with no daily or close limits; it opens the store page. (components/SettingsScreen.tsx:81)
+- [x] The update row has a screen reader label saying it opens the App Store or Google Play. (components/SettingsScreen.tsx:86)
+- [x] Section "SportsWise Pro", shown only on a store where purchases are set up. (components/SettingsScreen.tsx:97)
+- [x] Free users: a row "Go Pro, unlimited explanations & questions" that opens the paywall. (components/SettingsScreen.tsx:105) [CHANGED: the row reads "Go Pro" with "Unlimited explanations and questions" under it]
+- [x] Pro users: a plain row "Pro active", or "Pro, free trial active" during a trial. (components/SettingsScreen.tsx:102)
+- [x] "Restore Purchases" row, always present in that section. (components/SettingsScreen.tsx:110)
+- [x] Section "My Sports" with a row "Customize My Sports" that opens the My Sports page. (components/SettingsScreen.tsx:118)
+- [x] Section "EXPERTISE LEVEL": four rows (Rookie, Beginner, Intermediate, Expert), each with an emoji and a one-line description; the current one is highlighted with a tick; tapping changes the level at once. (components/SettingsScreen.tsx:124) [CHANGED: the shared level pills plus the same description list as onboarding; no emoji]
+- [x] Section "APPEARANCE": a three-part switch System, Dark, Light. (components/SettingsScreen.tsx:138)
+- [x] Section "LANGUAGE": two pills, English and Español; tapping changes the app language at once. (components/SettingsScreen.tsx:150)
+- [x] Section "PREFERENCES": switch "Auto-Refresh, Update every 60 seconds". (components/SettingsScreen.tsx:163)
+- [x] Section "PREFERENCES": switch "Game Alerts, Notify me when favorite teams play". (components/SettingsScreen.tsx:177) [CHANGED: relabelled "Quiz Reminder, Daily quiz reminder at 7 pm" in all 10 languages; same switch, same stored key]
+- [x] Turning "Game Alerts" on books the daily 7 pm quiz reminder; turning it off cancels that reminder. (components/SettingsScreen.tsx:189)
+- [x] Section "APP": row "Rate SportsWise" with a star, which shows the phone's own rating sheet, or opens the store review page if the sheet is not available. (components/SettingsScreen.tsx:62)
+- [x] Row "Share SportsWise" with an arrow, which opens the phone's share sheet with a ready-written message and a download link. (components/SettingsScreen.tsx:201)
+- [x] Row "Send Feedback" with an envelope, which opens a new email to the app's feedback address. (components/SettingsScreen.tsx:205)
+- [x] Row "Privacy Policy" with a padlock, which opens the policy web page. (components/SettingsScreen.tsx:209)
+- [x] Footer: "SportsWise v" plus the real installed version number, and "Powered by Groq + ESPN". (components/SettingsScreen.tsx:217) [footer wording "Powered by Groq + ESPN" kept, waiting on Anthony]
+- [x] Section labels and rows follow the app language, except the Pro section, which is English only. (components/SettingsScreen.tsx:99)
 
 ### 5.2 My Sports page
 
-- [ ] Top bar with a back arrow and the title "My Sports". (components/MySportsScreen.tsx:88)
-- [ ] Hint line "Hold and drag to reorder". (components/MySportsScreen.tsx:95)
-- [ ] One row per sport tile (12): icon, name, a six-dot grip mark and an on/off switch. (components/MySportsScreen.tsx:167)
-- [ ] Hold a row for about a third of a second and drag it up or down to reorder; the row grows slightly with an accent border; medium haptic on pick-up, light on drop. (components/MySportsScreen.tsx:109)
-- [ ] The list scrolls by itself while dragging near an edge, and a short swipe still scrolls normally. (components/MySportsScreen.tsx:108)
-- [ ] Switching a sport off hides it from the Live strip; its name is dimmed here. (components/MySportsScreen.tsx:168)
-- [ ] The last visible sport cannot be switched off; a box says "Keep at least one sport visible". (components/MySportsScreen.tsx:52)
-- [ ] "Reset to Default" button restores the original order and shows every sport. (components/MySportsScreen.tsx:124)
-- [ ] Screen reader users, who cannot drag, get "Move up" and "Move down" actions on each row. (components/MySportsScreen.tsx:162)
-- [ ] Changes apply at once and are saved; there is no Save button. (lib/appState.tsx:238)
-- [ ] Sport names on this page are the short tile labels in English. (components/MySportsScreen.tsx:168)
-- [ ] My Sports affects the Live tab only; Coach's Corner and the Academy have their own fixed lists. (lib/academyCategories.ts:3)
+- [x] Top bar with a back arrow and the title "My Sports". (components/MySportsScreen.tsx:88)
+- [x] Hint line "Hold and drag to reorder". (components/MySportsScreen.tsx:95)
+- [x] One row per sport tile (12): icon, name, a six-dot grip mark and an on/off switch. (components/MySportsScreen.tsx:167)
+- [x] Hold a row for about a third of a second and drag it up or down to reorder; the row grows slightly with an accent border; medium haptic on pick-up, light on drop. (components/MySportsScreen.tsx:109)
+- [x] The list scrolls by itself while dragging near an edge, and a short swipe still scrolls normally. (components/MySportsScreen.tsx:108)
+- [x] Switching a sport off hides it from the Live strip; its name is dimmed here. (components/MySportsScreen.tsx:168)
+- [x] The last visible sport cannot be switched off; a box says "Keep at least one sport visible". (components/MySportsScreen.tsx:52)
+- [x] "Reset to Default" button restores the original order and shows every sport. (components/MySportsScreen.tsx:124)
+- [x] Screen reader users, who cannot drag, get "Move up" and "Move down" actions on each row. (components/MySportsScreen.tsx:162)
+- [x] Changes apply at once and are saved; there is no Save button. (lib/appState.tsx:238)
+- [x] Sport names on this page are the short tile labels in English. (components/MySportsScreen.tsx:168)
+- [x] My Sports affects the Live tab only; Coach's Corner and the Academy have their own fixed lists. (lib/academyCategories.ts:3)
 
 ## 6. Things that cut across tabs
 

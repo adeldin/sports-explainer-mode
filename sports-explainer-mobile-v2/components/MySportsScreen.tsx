@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Switch, Alert } from 'react-native';
+import { View, StyleSheet, Switch, Alert } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import Reanimated, { interpolateColor, useAnimatedRef, useAnimatedStyle } from 'react-native-reanimated';
 import Sortable, { useItemContext, type SortableGridRenderItem } from 'react-native-sortables';
@@ -9,7 +9,7 @@ import { useTabBarSpace } from './ui2/GlassTabBar';
 import { useAppState } from '../lib/appState';
 import { UI_STRINGS } from '../lib/strings';
 import { SPORTS, orderSports, type SportTab } from '../lib/sports';
-import SportTile from './ui2/SportTile';
+import { T, Cta, PageTopBar, SportTile, RADIUS, SPACE } from './ui2';
 import { trackFeature } from '../lib/usage';
 
 // Shared state comes from AppStateProvider; the only prop is the navigation hook
@@ -86,15 +86,14 @@ export default function MySportsScreen({ navigation }: Props) {
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.content}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-            <Text style={styles.backText}>‹</Text>
-          </TouchableOpacity>
-          <Text style={styles.title}>{S.mySports}</Text>
-          <View style={{ width: 36 }} />
-        </View>
+        <PageTopBar
+          title={S.mySports}
+          onBack={() => navigation.goBack()}
+          backLabel={S.settings}
+          backAccessibilityLabel={`${S.back}, ${S.settings}`}
+        />
 
-        <Text style={styles.hint}>{S.mySportsHint}</Text>
+        <T variant="small" tone="muted" style={styles.hint}>{S.mySportsHint}</T>
 
         <Reanimated.ScrollView
           ref={scrollRef}
@@ -123,9 +122,7 @@ export default function MySportsScreen({ navigation }: Props) {
           {/* The grid has no gap after its last row; this keeps the old 8px row margin above Reset. */}
           <View style={{ height: 8 }} />
 
-          <TouchableOpacity style={styles.resetBtn} onPress={reset}>
-            <Text style={styles.resetText}>{S.resetDefault}</Text>
-          </TouchableOpacity>
+          <Cta label={S.resetDefault} icon="refresh" tone="quiet" size="lg" onPress={reset} style={styles.resetBtn} />
         </Reanimated.ScrollView>
       </View>
     </SafeAreaView>
@@ -169,7 +166,7 @@ function SportRow({
         {/* 2.0: the hand-drawn icon on a small white tile (40, not the strip's 64: this is a list
             of about fourteen rows, and 64 would nearly double each row's height). */}
         <SportTile sport={sport.key} emoji={sport.emoji} size={40} showRing={false} />
-        <Text style={[styles.name, !visible && styles.nameHidden]} numberOfLines={1} ellipsizeMode="tail">{sport.label}</Text>
+        <T variant="body" weight="semi" tone={visible ? 'primary' : 'muted'} style={styles.name} numberOfLines={1} ellipsizeMode="tail">{sport.label}</T>
       </View>
       {/* Grip mark: two columns of three dots, a cue that the row can be dragged. */}
       <View style={styles.grip} accessible={false} importantForAccessibility="no-hide-descendants">
@@ -183,6 +180,7 @@ function SportRow({
       <Switch
         value={visible}
         onValueChange={onToggle}
+        accessibilityLabel={sport.label}
         trackColor={{ false: theme.borderStrong, true: theme.accent }}
         thumbColor="#fff"
       />
@@ -192,25 +190,17 @@ function SportRow({
 
 const makeStyles = (t: Theme) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: t.background },
-  content: { flex: 1, paddingHorizontal: 24, paddingTop: 12 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
-  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: t.surfaceAlt, justifyContent: 'center', alignItems: 'center' },
-  backText: { color: t.textPrimary, fontSize: 24, lineHeight: 26, marginTop: -2 },
-  title: { color: t.textPrimary, fontSize: 22, fontWeight: '900' },
-  // marginBottom 8 moved to the grid's rowGap (RND-66).
-  // A lifted row is 1.08x (about 15px wider each side, 3px taller). The list clips at its own edge,
-  // so it reaches out into the screen's side padding and gives the same room back inside: nothing
-  // moves at rest, and the lifted row keeps its border and round corners.
-  list: { marginHorizontal: -24, marginTop: -8 },
-  listContent: { paddingHorizontal: 24, paddingTop: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, gap: 10 },
-  rowMain: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
-  hint: { color: t.textMuted, fontSize: 13, fontWeight: '600', textAlign: 'center', marginTop: -14, marginBottom: 14 },
-  name: { color: t.textPrimary, fontSize: 14, fontWeight: '700', flex: 1 },
-  nameHidden: { color: t.textMuted },
+  content: { flex: 1 },
+  // A lifted row is 1.08x (about 15px wider each side, 3px taller). The list keeps the screen
+  // gutter as its own inner padding, so the lifted row keeps its border and round corners.
+  list: { marginTop: -8 },
+  listContent: { paddingHorizontal: SPACE.gutter, paddingTop: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: RADIUS.chip + 6, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, gap: 12 },
+  rowMain: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
+  hint: { textAlign: 'center', marginTop: -4, marginBottom: 14, paddingHorizontal: SPACE.gutter },
+  name: { flex: 1 },
   grip: { gap: 3, paddingHorizontal: 4 },
   gripRow: { flexDirection: 'row', gap: 3 },
   gripDot: { width: 3, height: 3, borderRadius: 1.5, backgroundColor: t.textMuted },
-  resetBtn: { marginTop: 20, marginBottom: 40, paddingVertical: 14, borderRadius: 12, alignItems: 'center', borderWidth: 1, borderColor: t.border, backgroundColor: t.surface },
-  resetText: { color: t.textSecondary, fontSize: 15, fontWeight: '700' },
+  resetBtn: { marginTop: 20, marginBottom: 40 },
 });

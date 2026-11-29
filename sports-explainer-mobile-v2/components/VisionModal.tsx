@@ -11,6 +11,8 @@ import { useTheme, Theme } from '../lib/theme';
 import { Sport, Level, Language, VisionGameContext, VisionResponse, fetchVision } from '../lib/api';
 import { UI_STRINGS } from '../lib/strings';
 import GlossaryText from './GlossaryText';
+import { Ionicons } from '@expo/vector-icons';
+import { Cta } from './ui2';
 
 // "Analyze what's on screen" (premium #2). Full-screen modal hosting the whole flow:
 //   free → locked preview (no capture, no vision call) → onUnlock(presentPaywall)
@@ -129,13 +131,10 @@ export default function VisionModal({ visible, onClose, isPro, sport, level, lan
           {!isPro ? (
             // FREE — locked preview. Shows the value; NO capture, NO vision call.
             <View style={styles.lockedCard}>
-              <Text style={styles.lockedEmoji}>📸</Text>
+              <Ionicons name="camera" size={44} color={theme.accentText} accessibilityElementsHidden importantForAccessibility="no" />
               <Text style={styles.lockedTitle}>{S.visionLockedTitle}</Text>
               <Text style={styles.lockedBody}>{S.visionLockedBody}</Text>
-              <TouchableOpacity style={styles.primaryBtn} activeOpacity={0.85}
-                onPress={() => { Haptics.selectionAsync(); onUnlock(); }}>
-                <Text style={styles.primaryBtnText}>{S.visionUnlock}</Text>
-              </TouchableOpacity>
+              <Cta label={S.visionUnlock} icon="sparkles" size="lg" onPress={onUnlock} style={{ marginTop: 8 }} />
             </View>
           ) : permDenied ? (
             <View style={styles.lockedCard}>
@@ -250,7 +249,6 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   close: { color: t.textMuted, fontSize: 20, fontWeight: '700' },
   body: { padding: 16, gap: 12 },
   lockedCard: { backgroundColor: t.surface, borderRadius: 16, padding: 24, borderWidth: 1, borderColor: t.border, borderLeftWidth: 4, borderLeftColor: t.accent, alignItems: 'center', gap: 12 },
-  lockedEmoji: { fontSize: 44 },
   lockedTitle: { color: t.textPrimary, fontSize: 18, fontWeight: '800', textAlign: 'center' },
   lockedBody: { color: t.textSecondary, fontSize: 14, lineHeight: 21, textAlign: 'center' },
   sourceWrap: { gap: 12 },
