@@ -11,7 +11,7 @@ import { getSmFixture, SM_ID_PREFIX } from './sportmonksLive';
 import { reduceForExplain } from './cricketReducer';
 import { CRICKET_RAW } from '../cricket/matches.generated';
 import { createChatCompletion } from './llmProvider';
-import { cacheGet, cacheSet, normalizeQuestion, askKey, soccerSig, explainKey, cacheIsEnabled, cacheLog } from './explanationCache';
+import { cacheGet, cacheSet, normalizeQuestion, askKey, explainKey, cacheIsEnabled, cacheLog } from './explanationCache';
 import { getLiveTennisMatches, getTennisTimeline, type TennisGame, type TennisTimelineEntry } from './tennisProvider';
 import { resolveCaller, type Caller } from '../_lib/entitlement';
 import {
@@ -297,6 +297,10 @@ async function fetchGameData(sport: string, gameId?: string, skipPlayLookup = fa
   // One line of REAL context pulled from data already in the response we just fetched. Basketball
   // fills it today; see the assignment below for why.
   let contextLine = '';
+  // The real current score, as one prompt line ("Score: Liverpool 1, Everton 1"). Without it the
+  // model had the teams and the minute but no score, and filled the gap itself (RND-69: "holding a
+  // two-goal lead" at 1-1). '' when the game has not started or the score is not numeric.
+  let scoreLine = '';
 
   const cfg = espnConfig[sport];
   if (!cfg) return { play, gameContext, homeTeam, awayTeam };
@@ -352,6 +356,7 @@ async function fetchGameData(sport: string, gameId?: string, skipPlayLookup = fa
         awayTeam = m.awayTeam;
         gameContext = `${awayTeam} vs ${homeTeam} — ${m.statusDetail}`;
         play = m.play || play;
+        if (m.state !== 'pre') scoreLine = buildScoreLine(awayTeam, m.awayScore, homeTeam, m.homeScore);
       }
     } else {
       const res = await fetch(
@@ -368,6 +373,10 @@ async function fetchGameData(sport: string, gameId?: string, skipPlayLookup = fa
         awayTeam = teamName(comp, 'away');
         play = comp?.situation?.lastPlay?.text || comp?.lastPlay?.text || play;
         gameContext = `${awayTeam} vs ${homeTeam} — ${game.status?.type?.shortDetail || ''}`;
+        if (game.status?.type?.state !== 'pre') {
+          const sc = (side: string) => String(comp?.competitors?.find((c: { homeAway?: string }) => c.homeAway === side)?.score ?? '');
+          scoreLine = buildScoreLine(awayTeam, sc('away'), homeTeam, sc('home'));
+        }
         const abbr = (side: string) => String(comp?.competitors?.find((c: any) => c.homeAway === side)?.team?.abbreviation || '');
         if (game.date && abbr('home') && abbr('away')) espnMeta = { date: String(game.date), home: abbr('home'), away: abbr('away') };
 
@@ -419,7 +428,29 @@ async function fetchGameData(sport: string, gameId?: string, skipPlayLookup = fa
     console.error('Data fetch error:', e);
   }
 
-  return { play, gameContext, homeTeam, awayTeam, espnMeta, contextLine };
+  return { play, gameContext, homeTeam, awayTeam, espnMeta, contextLine, scoreLine };
+}
+
+// "Score: Away 1, Home 1" from scoreboard values, or '' when either score is missing or not a number
+// (an honest gap beats a guessed line). Away first, matching the "Away vs Home" order of gameContext.
+export function buildScoreLine(awayTeam: string, awayScore: string, homeTeam: string, homeScore: string): string {
+  const num = (v: string) => /^\d+$/.test(String(v ?? '').trim());
+  if (!awayTeam || !homeTeam || !num(awayScore) || !num(homeScore)) return '';
+  return `Score: ${awayTeam} ${String(awayScore).trim()}, ${homeTeam} ${String(homeScore).trim()}`;
+}
+
+// Long dashes out of every explanation field. The prompts are full of them and the model copies the
+// habit; the app owner wants none in fan-facing text. A dash between words becomes a comma; a dash
+// that opens a field is dropped. Hyphens and number ranges ("2-1", "1–0") are left alone.
+export function stripLongDashes(text: unknown): unknown {
+  if (typeof text !== 'string') return text;
+  return text
+    .replace(/^\s*[\u2014\u2013]\s*/, '')
+    .replace(/\s*\u2014\s*/g, ', ')
+    .replace(/\s+\u2013\s+/g, ', ')
+    .replace(/,\s*([.,;:!?])/g, '$1')
+    .replace(/ {2,}/g, ' ')
+    .trim();
 }
 
 // Post-Game Recap (premium #1) — gather the FINAL-game facts the recap is allowed to use.
@@ -814,14 +845,14 @@ function buildPitchLine(seq: PitchEvent[]): string {
   return parts.length ? `Last pitch: ${parts.join(', ')}` : '';
 }
 
-export function buildUserPrompt(play: string, gameContext: string, sport: string, level: string, forCache = false, pitchLine = '', contextLine = ''): string {
+export function buildUserPrompt(play: string, gameContext: string, sport: string, level: string, forCache = false, pitchLine = '', contextLine = '', scoreLine = ''): string {
   const target = lessonTargets[level] || lessonTargets['beginner'];
 
   // Generic-teaching addendum — appended ONLY for the cacheable path (forCache). A cached situation
   // entry may be replayed under a DIFFERENT match, so the teaching text must not bake in this match's
   // team/player/city names. Empty string when forCache is false → prompt byte-identical to today.
   const genericRule = forCache
-    ? `\n\nGENERIC TEACHING (this explanation may be reused across different matches): In simple, whyItMatters, and ruleDetail, do NOT name specific teams, players, clubs, or cities. Refer to roles instead — "the attacking side", "the leading team", "the home side", "the defender". Teach the TYPE of situation, not this match's participants. The live play headline and scoreboard supply the actual identities separately.`
+    ? `\n\nGENERIC TEACHING (this explanation may be reused across different matches): In simple, whyItMatters, and ruleDetail, do NOT name specific teams, players, clubs, or cities. Refer to roles instead — "the attacking side", "the home side", "the defender". Never name a score, a lead or a deficit: the next match to reuse this will have a different score. Teach the TYPE of situation, not this match's participants. The live play headline and scoreboard supply the actual identities separately.`
     : '';
 
   // Pitch-data conditional (MLB enriched): with a real "Last pitch:" line present, drop the pitch
@@ -874,8 +905,16 @@ export function buildUserPrompt(play: string, gameContext: string, sport: string
     ? ` CRICKET GROUNDING: the data gives the batter, bowler, and outcome — and on a wicket, who is out and the dismissal kind. It does NOT tell you how the ball was bowled or how it was hit. Do NOT invent the delivery's line or length (no "fuller ball", "short", "yorker", "wide line"), the shot played (no "lofted drive", "mistimed pull", "cut"), or any dismissal mechanics beyond the stated kind. Teach from the match situation — the phase, the required rate, the batter's form, what the outcome means for the game.`
     : '';
 
+  // Score grounding (RND-69). With a real "Score:" line the model may use it, exactly. Without one
+  // (a past play, where today's score is not the score at the time, or a feed with no score) it must
+  // not say or hint who is ahead. Before this, no sport's prompt carried the score at all, and the
+  // model wrote "holding a two-goal lead" into a 1-1 match.
+  const scoreRule = scoreLine
+    ? ` SCORE RULE: the "Score:" line is the real current score. If you mention the score, a lead, a deficit, or who is ahead, it must match that line exactly. Never invent a goal, point or run that is not in the data.`
+    : ` SCORE RULE: no score is given. Do NOT state or imply the score, a lead, a deficit, or which team is ahead or behind. Never invent a goal, point or run that is not in the data.`;
+
   return `Sport: ${sport.toUpperCase()}
-Game situation: ${gameContext}${contextLine ? `\n${contextLine}` : ''}
+Game situation: ${gameContext}${scoreLine ? `\n${scoreLine}` : ''}${contextLine ? `\n${contextLine}` : ''}
 Play data: "${play}"${pitchLine ? `\n${pitchLine}` : ''}
 
 STEP 1 — Choose the lesson (reason silently; do NOT put this reasoning in the output):
@@ -902,7 +941,9 @@ Rules for JSON flags:
 - "complexity": "high" if the play is rare or very difficult to understand; "low" for routine plays.
 - If the play is routine/boring, keep the lesson modest and brief — do NOT invent significance or over-teach.
 
-CRITICAL GROUNDING RULE: Teach the lesson using ONLY facts present in the play data and game situation provided. Do NOT invent specifics that aren't stated — do not name ${forbiddenList} that isn't in the data. If you don't know the specific mechanism, teach the general principle WITHOUT inventing details (e.g. "pitchers often use a pitch like this to..." not "he threw a backdoor slider to the outside corner" when the pitch/location wasn't given). Hedging words like "likely" do NOT license inventing facts — an inference must follow from what's actually stated. Check the game situation before referencing runners/base-state. Better to be slightly more general and TRUE than specific and invented.${pitchPermission}${cricketGrounding}${hockeyGrounding}${footballGrounding}${basketballGrounding}${genericRule}`;
+CRITICAL GROUNDING RULE: Teach the lesson using ONLY facts present in the play data and game situation provided. Do NOT invent specifics that aren't stated — do not name ${forbiddenList} that isn't in the data. If you don't know the specific mechanism, teach the general principle WITHOUT inventing details (e.g. "pitchers often use a pitch like this to..." not "he threw a backdoor slider to the outside corner" when the pitch/location wasn't given). Hedging words like "likely" do NOT license inventing facts — an inference must follow from what's actually stated. Check the game situation before referencing runners/base-state. Better to be slightly more general and TRUE than specific and invented.${scoreRule} PLAY MATCH RULE: explain the play in "Play data" and nothing else. If it is a card, explain the card; if it is a shot, explain the shot. Do not explain an earlier event from the game situation instead.${pitchPermission}${cricketGrounding}${hockeyGrounding}${footballGrounding}${basketballGrounding}${genericRule}
+
+STYLE: do not use the long dash character in your answer; use commas or full stops instead.`;
 }
 
 // Learn Mode prompt — no specific play; explain the sport / current context.
@@ -1247,18 +1288,19 @@ export function applyExpertNuclearOption(parsed: any, level: string): any {
 // apply the expert guard. Shared by POST and the local lesson-test harness so the
 // harness exercises the EXACT prompts/flow (not a copy).
 export async function explainPlay(
-  play: string, gameContext: string, sport: string, level: string, language: string = 'en', forCache = false, pitchLine = '', contextLine = '',
+  play: string, gameContext: string, sport: string, level: string, language: string = 'en', forCache = false, pitchLine = '', contextLine = '', scoreLine = '',
 ): Promise<any> {
   const completion = await createChatCompletion({
     model: GROQ_MODEL,
     messages: [
       { role: 'system', content: buildSystemPrompt(sport, level, language) },
-      { role: 'user', content: buildUserPrompt(play, gameContext, sport, level, forCache, pitchLine, contextLine) },
+      { role: 'user', content: buildUserPrompt(play, gameContext, sport, level, forCache, pitchLine, contextLine, scoreLine) },
     ],
     temperature: level === 'expert' ? 0.2 : 0.6,
     response_format: { type: 'json_object' },
   });
   const parsed = JSON.parse(completion.choices[0]?.message?.content || '{}');
+  for (const k of ['simple', 'whyItMatters', 'ruleDetail']) parsed[k] = stripLongDashes(parsed[k]);
   return applyExpertNuclearOption(parsed, level);
 }
 
@@ -1611,14 +1653,16 @@ export async function POST(req: NextRequest) {
     const ENRICHED = [...SOCCER, 'mlb'];
     const enriched = (ENRICHED.includes(sport) && !playText) ? await getGameData(sport, gameId) : null;
     let play: string, gameContext: string, homeTeam: string, awayTeam: string;
-    let eKey: string | null = null;   // situation-cache key — set ONLY for cacheable English soccer requests
+    const eKey: string | null = null; // situation-cache key — OFF since RND-69 (see the soccer branch)
     let pitchLine = '';               // one "Last pitch:" line — set ONLY for enriched MLB (real pitchSequence)
     let contextLine = '';             // one "Play context:" line — NHL (league feed) or basketball (scoreboard)
+    let scoreLine = '';               // one "Score:" line — LIVE requests only (see buildScoreLine)
     if (enriched) {
       homeTeam = enriched.homeTeam;
       awayTeam = enriched.awayTeam;
       play = enriched.lastPlay || 'A key play just happened';
       gameContext = `${awayTeam} vs ${homeTeam} — ${enriched.statusDetail || ''}`;
+      if (enriched.state !== 'pre') scoreLine = buildScoreLine(awayTeam, enriched.awayScore, homeTeam, enriched.homeScore);
       // MLB only: real GUMBO pitch data → one pitch-context line. Absent / empty (no live pitch,
       // cross-walk miss, statsapi down) → '' → prompt byte-identical to today (output-neutral).
       if (sport === 'mlb' && enriched.pitchSequence?.length) {
@@ -1630,11 +1674,14 @@ export async function POST(req: NextRequest) {
           .join('; ');
         gameContext += ` Recent events: ${recent}`;
       }
-      // Situation cache (English soccer only for v1): key off the BUCKETED situation. soccerSig → null
-      // when there's no usable last event → skip caching. Non-English skips entirely (its playType is a
-      // translation we don't store yet — documented v2). eKey stays null for every non-cacheable case.
-      const sig = (cacheIsEnabled() && language === 'en') ? soccerSig(enriched) : null;
-      eKey = sig ? explainKey({ sport, level, lang: language, sig }) : null;
+      // The soccer SITUATION cache is OFF (RND-69). Its key was built from the last Highlightly event
+      // (goal / card / sub) plus score and minute buckets, but the headline is the newest ESPN
+      // commentary line (shots, fouls, free kicks), which is not in the key. So one stored answer was
+      // replayed under every later play until the next big event, and across other matches too: a
+      // yellow card for a foul got the words for "wins a free kick", and a shared answer could carry
+      // another match's scoreline. Soccer now uses the exact-play cache below like every other sport
+      // (this game + this play text), so the words can only ever belong to the play in the headline.
+      // eKey stays null.
     } else {
       // playKey (cricket only): selects the tapped delivery — the reducer then produces BOTH the
       // play line and the state snapshot for that exact ball. Other sports ignore it entirely.
@@ -1647,6 +1694,9 @@ export async function POST(req: NextRequest) {
       const espnMeta = ('espnMeta' in fetched) ? fetched.espnMeta : undefined;
       // Basketball's context needs no extra request — fetchGameData already read it off the scoreboard.
       if (!playText && 'contextLine' in fetched && fetched.contextLine) contextLine = fetched.contextLine;
+      // The scoreboard score is NOW. A tapped past play happened at some earlier score, so it gets no
+      // Score line and the prompt then forbids score talk instead of handing it a wrong number.
+      if (!playText && 'scoreLine' in fetched && fetched.scoreLine) scoreLine = fetched.scoreLine;
       // LIVE plays only. With an explicit playText the user tapped a specific past play, and the
       // same two players can face off many times in a game — "most recent match" would then label the
       // wrong one. No enrichment for past plays; the prompt falls back to forbidding those details.
@@ -1732,7 +1782,9 @@ export async function POST(req: NextRequest) {
               ruleDetail: t.ruleDetail ?? '',
               showRule: t.showRule ?? (level !== 'expert'),
               complexity: t.complexity ?? 'low',
-              playType: play,            // live, English passthrough
+              // The exact-play key holds this game, this play and this language, so a stored
+              // translation is the right headline. Older entries have none: fall back to the play.
+              playType: (eKey ? null : t.playType) || play,
               homeTeam,                  // live
               awayTeam,                  // live
               gameContext,               // live
@@ -1751,7 +1803,7 @@ export async function POST(req: NextRequest) {
     // explainPlay builds the leveled prompts, calls the model, and applies the
     // expert guard (shared with the lesson-test harness).
     const [parsed, translatedPlay] = await Promise.all([
-      explainPlay(play, gameContext, sport, level, language, !!eKey, pitchLine, contextLine),
+      explainPlay(play, gameContext, sport, level, language, !!eKey, pitchLine, contextLine, scoreLine),
       translatePlayText(play, language),
     ]);
 
@@ -1764,6 +1816,7 @@ export async function POST(req: NextRequest) {
         ruleDetail: parsed.ruleDetail || '',
         showRule: parsed.showRule ?? (level !== 'expert'),
         complexity: parsed.complexity || 'low',
+        ...(eKey ? {} : { playType: translatedPlay || play }),
       }), eKey ? 21600 : 10800);
     }
 
