@@ -4,7 +4,7 @@
 // (FE) and the landscape layout shell are passed through from FieldEngine unchanged.
 export {
   ScenarioPills, DifficultyTabs, VerdictCard, NextButton, ResultTag,
-  AnswerOption, StateCard, Prompt, TimerTrack,
+  AnswerOption, StateCard, Prompt, TimerTrack, CallButton, ToolButton, Readout, Hint,
 } from './chrome';
 export type { AnswerState } from './chrome';
 export { useScoreFeedback, GameScoreHeader } from './scoreHeader';

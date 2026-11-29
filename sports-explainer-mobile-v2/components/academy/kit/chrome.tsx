@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { View, ScrollView, TouchableOpacity, ActivityIndicator, StyleProp, ViewStyle } from 'react-native';
+import { View, ScrollView, TouchableOpacity, ActivityIndicator, StyleProp, ViewStyle, TextStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../../lib/theme';
 import type { Level } from '../../../lib/api';
@@ -237,6 +237,119 @@ export function TimerTrack({ children }: { children: ReactNode }) {
   return (
     <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.surfaceAlt, overflow: 'hidden', marginBottom: 12 }}>
       {children}
+    </View>
+  );
+}
+
+// ── Call button ────────────────────────────────────────────────────────────
+// A piece's decision button ("Call Run", "Go for it", "Review"). Fully round like every 2.0 button.
+// `color` keeps a piece's own semantic hue (teal Run beside orange Pass, for example); left out it
+// is the orange accent. `stretch` fills the width (the landscape side column).
+export function CallButton({ label, onPress, color, disabled, dim, stretch, selected, icon, style, textStyle, accessibilityLabel }: {
+  label: string;
+  onPress: () => void;
+  color?: string;
+  disabled?: boolean;
+  /** Faded while disabled (after the call). Default: follows `disabled`. */
+  dim?: boolean;
+  stretch?: boolean;
+  /** Drawn with a ring (the call the user made, once revealed). */
+  selected?: boolean;
+  icon?: keyof typeof Ionicons.glyphMap;
+  style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>;
+  accessibilityLabel?: string;
+}) {
+  const { theme } = useTheme();
+  const bg = color ?? theme.accent;
+  const fg = color ? '#FFFFFF' : theme.onAccent;
+  const faded = dim ?? disabled;
+  return (
+    <TouchableOpacity
+      activeOpacity={0.85}
+      disabled={disabled}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled: !!disabled, selected: !!selected }}
+      style={[{
+        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+        minHeight: 44, paddingVertical: 9, paddingHorizontal: 20, borderRadius: RADIUS.pill,
+        backgroundColor: bg, opacity: faded ? 0.4 : 1,
+      }, stretch && { alignSelf: 'stretch' }, selected && { borderWidth: 2.5, borderColor: theme.textPrimary }, style]}>
+      {icon && <Ionicons name={icon} size={16} color={fg} />}
+      <T variant="body" style={[{ fontFamily: FONT.textBold, fontSize: 14.5, lineHeight: 19, color: fg, textAlign: 'center' }, textStyle]}>{label}</T>
+    </TouchableOpacity>
+  );
+}
+
+// ── Tool button ────────────────────────────────────────────────────────────
+// A quiet secondary action (Reset, Replay, Show me): a neutral outlined pill with an optional icon.
+export function ToolButton({ label, onPress, icon, disabled, style, accessibilityLabel }: {
+  label: string;
+  onPress: () => void;
+  icon?: keyof typeof Ionicons.glyphMap;
+  disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
+  accessibilityLabel?: string;
+}) {
+  const { theme } = useTheme();
+  return (
+    <TouchableOpacity
+      activeOpacity={0.8}
+      disabled={disabled}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled: !!disabled }}
+      style={[{
+        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, alignSelf: 'flex-start',
+        minHeight: 38, paddingHorizontal: 14, borderRadius: RADIUS.pill,
+        borderWidth: 1, borderColor: theme.borderStrong, backgroundColor: theme.surface, opacity: disabled ? 0.45 : 1,
+      }, style]}>
+      {icon && <Ionicons name={icon} size={15} color={theme.textSecondary} />}
+      <T variant="small" tone="secondary" style={{ fontFamily: FONT.textSemi }} numberOfLines={1}>{label}</T>
+    </TouchableOpacity>
+  );
+}
+
+// ── Readout ────────────────────────────────────────────────────────────────
+// Neutral information in a soft pill (a count, a score state, the situation). Never a grade.
+// Wraps onto more lines when it must (unlike Pill, which is one line).
+export function Readout({ children, icon, oneLine, style }: {
+  children: ReactNode;
+  icon?: keyof typeof Ionicons.glyphMap;
+  oneLine?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { theme } = useTheme();
+  return (
+    <View style={[{
+      flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start',
+      backgroundColor: theme.surfaceAlt, borderWidth: 1, borderColor: theme.border, borderRadius: RADIUS.pill,
+      paddingHorizontal: 12, paddingVertical: 6,
+    }, style]}>
+      {icon && <Ionicons name={icon} size={14} color={theme.textSecondary} />}
+      <T variant="small" tone="secondary" style={{ fontFamily: FONT.textSemi, flexShrink: 1, fontSize: 12.5, lineHeight: 17 }} numberOfLines={oneLine ? 1 : undefined}>
+        {children}
+      </T>
+    </View>
+  );
+}
+
+// ── Hint ───────────────────────────────────────────────────────────────────
+// A small instruction line (what to tap, what happens next), optionally led by an icon.
+export function Hint({ children, icon, center, style }: {
+  children: ReactNode;
+  icon?: keyof typeof Ionicons.glyphMap;
+  center?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { theme } = useTheme();
+  return (
+    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 6 }, center && { justifyContent: 'center' }, style]}>
+      {icon && <Ionicons name={icon} size={14} color={theme.textSecondary} />}
+      <T variant="small" tone="secondary" style={[{ flexShrink: 1, fontSize: 12.5, lineHeight: 18 }, center && { textAlign: 'center' }]}>{children}</T>
     </View>
   );
 }
