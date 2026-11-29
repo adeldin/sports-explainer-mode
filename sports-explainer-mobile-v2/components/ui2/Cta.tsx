@@ -18,12 +18,15 @@ export interface CtaProps {
   /** 'accent' (default) is the orange primary action. 'quiet' is a secondary action on the same
    *  pill: surface fill, border, primary text (Reset, Skip-like choices next to a primary). */
   tone?: 'accent' | 'quiet';
+  /** Default true: a light tap on press. False where the button replaced one that had no haptic,
+   *  so moving an old button onto Cta does not change how it feels. */
+  haptic?: boolean;
   accessibilityLabel?: string;
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
 }
 
-export default function Cta({ label, onPress, icon, disabled, loading, size = 'md', tone = 'accent', accessibilityLabel, accessibilityHint, style }: CtaProps) {
+export default function Cta({ label, onPress, icon, disabled, loading, size = 'md', tone = 'accent', haptic = true, accessibilityLabel, accessibilityHint, style }: CtaProps) {
   const { theme } = useTheme();
   const off = disabled || loading;
   const lg = size === 'lg';
@@ -33,7 +36,7 @@ export default function Cta({ label, onPress, icon, disabled, loading, size = 'm
     <TouchableOpacity
       activeOpacity={0.85}
       disabled={off}
-      onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onPress(); }}
+      onPress={() => { if (haptic) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onPress(); }}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}

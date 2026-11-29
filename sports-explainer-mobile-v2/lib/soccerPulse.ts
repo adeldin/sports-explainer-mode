@@ -271,13 +271,13 @@ export function summarizeSoccerPulse(p: SoccerMatchPulse): string {
   const margin = h.goals - a.goals;
   const leader = margin > 0 ? h : margin < 0 ? a : null;
   const trailer = margin > 0 ? a : margin < 0 ? h : null;
-  const score = `${h.team} ${h.goals}–${a.goals} ${a.team}`;
+  const score = `${h.team} ${h.goals}-${a.goals} ${a.team}`;
   const min = p.minute ? `${p.minute}'` : '';
   const late = p.gamePhase === 'closing' || p.gamePhase === 'crunch';
 
   const parts: string[] = [];
   if (margin === 0) {
-    parts.push(`Level at ${score}${min ? ` (${min})` : ''}${late ? ' — both sides chasing the winner' : ''}.`);
+    parts.push(`Level at ${score}${min ? ` (${min})` : ''}${late ? ', both sides chasing the winner' : ''}.`);
   } else if (leader && trailer) {
     const am = Math.abs(margin);
     const lead = am === 1 ? 'a one-goal lead' : `a ${am}-goal lead`;

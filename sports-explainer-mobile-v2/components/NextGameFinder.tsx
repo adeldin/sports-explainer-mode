@@ -1,7 +1,9 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
-  View, Text, Modal, ScrollView, TouchableOpacity, ActivityIndicator, Alert, StyleSheet, Image,
+  View, Modal, ScrollView, TouchableOpacity, ActivityIndicator, Alert, StyleSheet, Image,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { T, RADIUS } from './ui2';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { useTheme, Theme } from '../lib/theme';
@@ -96,11 +98,11 @@ export default function NextGameFinder({
           `You can follow up to ${MAX_TEAMS} teams. Unfollow one to make room.`);
       } else if (res.reason === 'permission') {
         Alert.alert('Notifications are off',
-          'SportsWise needs notification permission to tell you when your team plays. Turn it on in Settings → Notifications → SportsWise.');
+          'SportsWise needs notification permission to tell you when your team plays. Turn it on in Settings, Notifications, SportsWise.');
       } else if (res.reason === 'unsupported') {
         setFollowed(prev => [...prev, team]);
         Alert.alert('Saved, but no alert here',
-          "This team is saved. Alerts only fire on a real device with the installed app — not in Expo Go or a simulator.");
+          "This team is saved. Alerts only fire on a real device with the installed app, not in Expo Go or a simulator.");
       }
     } finally {
       setBusyId(null);
@@ -126,7 +128,7 @@ export default function NextGameFinder({
       if (res.reason === 'permission') {
         Alert.alert(
           'Notifications are off',
-          'SportsWise needs notification permission to tell you when a game starts. You can turn it on in Settings → Notifications → SportsWise.',
+          'SportsWise needs notification permission to tell you when a game starts. You can turn it on in Settings, Notifications, SportsWise.',
         );
       } else if (res.reason === 'full') {
         Alert.alert(
@@ -138,7 +140,7 @@ export default function NextGameFinder({
         setStarredIds(prev => new Set(prev).add(g.id));
         Alert.alert(
           'Saved, but no alert here',
-          "This game is saved. Alerts only fire on a real device with the installed app — you won't get a notification in Expo Go or on a simulator.",
+          "This game is saved. Alerts only fire on a real device with the installed app. You won't get a notification in Expo Go or on a simulator.",
         );
       }
     } finally {
@@ -211,17 +213,17 @@ export default function NextGameFinder({
       <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Next games</Text>
+            <T variant="title" style={styles.title}>Next games</T>
             {/* Deliberately not "in the next N days": the off-season fallback can return a fixture
                 further out than the horizon, and a count that contradicts the list reads as a bug. */}
-            <Text style={styles.sub}>
+            <T variant="small" weight="semi" style={styles.sub}>
               {loading
                 ? 'Looking…'
                 : `${visibleGames.length} ${visibleGames.length === 1 ? 'game' : 'games'} coming up`}
-            </Text>
+            </T>
           </View>
           <TouchableOpacity onPress={onClose} hitSlop={12} style={styles.closeBtn} activeOpacity={0.7}>
-            <Text style={styles.closeTxt}>Done</Text>
+            <T variant="body" weight="bold" tone="accent" style={styles.closeTxt}>Done</T>
           </TouchableOpacity>
         </View>
 
@@ -231,12 +233,12 @@ export default function NextGameFinder({
           </View>
         ) : games.length === 0 ? (
           <View style={styles.center}>
-            <Text style={styles.emptyIcon}>📅</Text>
-            <Text style={styles.emptyTitle}>Nothing scheduled</Text>
-            <Text style={styles.emptyBody}>
+            <Ionicons name="calendar-outline" size={34} color={theme.textSecondary} />
+            <T variant="body" weight="bold" style={styles.emptyTitle}>Nothing scheduled</T>
+            <T variant="small" style={styles.emptyBody}>
               We couldn't find a scheduled {sportLabel} fixture. That usually means next season's
-              schedule hasn't been published yet — check back once it's out.
-            </Text>
+              schedule hasn't been published yet. Check back once it's out.
+            </T>
           </View>
         ) : (
           <ScrollView contentContainerStyle={styles.list}>
@@ -256,14 +258,14 @@ export default function NextGameFinder({
               />
             )}
             {visibleGames.length === 0 ? (
-              <Text style={styles.hint}>
+              <T variant="small" style={styles.hint}>
                 No upcoming games match that filter. Tap the bar above and choose All to see
                 everything again.
-              </Text>
+              </T>
             ) : (
-              <Text style={styles.hint}>
+              <T variant="small" style={styles.hint}>
                 Star a game and we'll send you a notification the moment it starts.
-              </Text>
+              </T>
             )}
 
             {/* Follow a TEAM — a standing rule rather than a one-off. Collapsed by default so the
@@ -274,17 +276,17 @@ export default function NextGameFinder({
                   style={styles.teamsHeader}
                   onPress={() => { Haptics.selectionAsync(); setShowTeams(v => !v); }}
                   activeOpacity={0.8}>
-                  <Text style={styles.teamsTitle}>
+                  <T variant="body" weight="bold" style={styles.teamsTitle}>
                     Follow a team{followed.length ? ` · ${followed.length} followed` : ''}
-                  </Text>
-                  <Text style={styles.teamsChevron}>{showTeams ? '▾' : '▸'}</Text>
+                  </T>
+                  <Ionicons name={showTeams ? 'chevron-down' : 'chevron-forward'} size={16} color={theme.textSecondaryOnDark} />
                 </TouchableOpacity>
                 {showTeams && (
                   <>
-                    <Text style={styles.teamsBlurb}>
+                    <T variant="small" style={styles.teamsBlurb}>
                       We'll alert you for their next {FIXTURES_PER_TEAM} games, and keep it topped up
                       as new fixtures are scheduled.
-                    </Text>
+                    </T>
                     {teamsInList.map(t => {
                       const on = isFollowed(followed, t.sport, t.teamId);
                       const key = `team:${t.sport}:${t.teamId}`;
@@ -295,10 +297,10 @@ export default function NextGameFinder({
                           onPress={() => toggleTeam(t)}
                           activeOpacity={0.8}
                           disabled={busyId === key}>
-                          <Text style={styles.teamName} numberOfLines={1}>{t.name}</Text>
+                          <T variant="body" weight="bold" style={styles.teamName} numberOfLines={1}>{t.name}</T>
                           {busyId === key
                             ? <ActivityIndicator color={theme.textSecondary} />
-                            : <Text style={[styles.star, on && styles.starOn]}>{on ? '🔔' : '🔕'}</Text>}
+                            : <Ionicons name={on ? 'notifications' : 'notifications-off-outline'} size={21} color={on ? theme.accent : theme.textSecondary} />}
                         </TouchableOpacity>
                       );
                     })}
@@ -308,7 +310,7 @@ export default function NextGameFinder({
             )}
             {grouped.map(section => (
               <View key={section.day} style={styles.section}>
-                <Text style={styles.dayLabel}>{section.label}</Text>
+                <T variant="eyebrow" style={styles.dayLabel}>{section.label}</T>
                 {section.games.map(g => {
                   const on = starredIds.has(g.id);
                   const time = new Date(g.startTime).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -324,18 +326,18 @@ export default function NextGameFinder({
                             a missing one just collapses (core-rugby rows are text-only). */}
                         <View style={styles.matchupRow}>
                           {!!g.awayLogo && <Image source={{ uri: g.awayLogo }} style={styles.teamLogo} />}
-                          <Text style={styles.matchup}>{g.awayTeam}</Text>
-                          <Text style={styles.at}>at</Text>
+                          <T variant="body" weight="bold" style={styles.matchup}>{g.awayTeam}</T>
+                          <T variant="small" weight="semi" style={styles.at}>at</T>
                           {!!g.homeLogo && <Image source={{ uri: g.homeLogo }} style={styles.teamLogo} />}
-                          <Text style={styles.matchup}>{g.homeTeam}</Text>
+                          <T variant="body" weight="bold" style={styles.matchup}>{g.homeTeam}</T>
                         </View>
-                        <Text style={styles.meta}>
+                        <T variant="small" weight="semi" style={styles.meta}>
                           {time}{g.leagueLabel ? ` · ${g.leagueLabel}` : ''}
-                        </Text>
+                        </T>
                       </View>
                       {busyId === g.id
                         ? <ActivityIndicator color={theme.textSecondary} />
-                        : <Text style={[styles.star, on && styles.starOn]}>{on ? '★' : '☆'}</Text>}
+                        : <Ionicons name={on ? 'star' : 'star-outline'} size={21} color={on ? theme.accent : theme.textSecondary} />}
                     </TouchableOpacity>
                   );
                 })}
@@ -355,47 +357,40 @@ const makeStyles = (t: Theme) => StyleSheet.create({
     paddingHorizontal: 16, paddingVertical: 12,
     borderBottomWidth: 1, borderBottomColor: t.border,
   },
-  title: { color: t.textPrimary, fontSize: 20, fontWeight: '900' },
-  sub: { color: t.textSecondaryOnDark, fontSize: 12.5, fontWeight: '600', marginTop: 2 },
+  title: { fontSize: 21, lineHeight: 26 },
+  sub: { color: t.textSecondaryOnDark, fontSize: 12.5, marginTop: 2 },
   closeBtn: { paddingHorizontal: 6, paddingVertical: 4 },
-  closeTxt: { color: t.accent, fontSize: 15, fontWeight: '800' },
+  closeTxt: { color: t.accent },
 
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 8 },
-  emptyIcon: { fontSize: 34 },
-  emptyTitle: { color: t.textPrimary, fontSize: 17, fontWeight: '800' },
-  emptyBody: { color: t.textSecondaryOnDark, fontSize: 13.5, lineHeight: 20, textAlign: 'center' },
+  emptyTitle: { fontSize: 17 },
+  emptyBody: { color: t.textSecondaryOnDark, lineHeight: 20, textAlign: 'center' },
 
   list: { padding: 16, paddingBottom: 32, gap: 8 },
   hint: { color: t.textSecondaryOnDark, fontSize: 12.5, lineHeight: 18, marginBottom: 4 },
   section: { gap: 6, marginBottom: 10 },
-  dayLabel: {
-    color: t.textSecondaryOnDark, fontSize: 11, fontWeight: '900',
-    letterSpacing: 1, textTransform: 'uppercase', marginTop: 6,
-  },
+  dayLabel: { color: t.textSecondaryOnDark, letterSpacing: 1, marginTop: 6 },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
-    backgroundColor: t.surface, borderRadius: 12, borderWidth: 1, borderColor: t.border,
+    backgroundColor: t.surface, borderRadius: 16, borderWidth: 1, borderColor: t.border,
     paddingHorizontal: 14, paddingVertical: 12,
   },
   rowOn: { borderColor: t.accent },
   rowMain: { flex: 1, gap: 2 },
   matchupRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   teamLogo: { width: 20, height: 20, resizeMode: 'contain' },
-  matchup: { color: t.textPrimary, fontSize: 15, fontWeight: '800' },
-  at: { color: t.textSecondaryOnDark, fontWeight: '600' },
-  meta: { color: t.textSecondaryOnDark, fontSize: 12, fontWeight: '600' },
-  star: { fontSize: 22, color: t.textSecondary },
-  starOn: { color: t.accent },
+  matchup: { fontSize: 15 },
+  at: { color: t.textSecondaryOnDark },
+  meta: { color: t.textSecondaryOnDark, fontSize: 12, lineHeight: 16 },
 
   // Follow-a-team block.
   teamsBlock: { gap: 6, marginBottom: 6 },
   teamsHeader: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    backgroundColor: t.explanationBg, borderRadius: 10, borderWidth: 1, borderColor: t.border,
+    backgroundColor: t.surfaceAlt, borderRadius: RADIUS.chip, borderWidth: 1, borderColor: t.border,
     paddingHorizontal: 14, paddingVertical: 11,
   },
-  teamsTitle: { color: t.textPrimary, fontSize: 14, fontWeight: '800' },
-  teamsChevron: { color: t.textSecondaryOnDark, fontSize: 14, fontWeight: '800' },
+  teamsTitle: { fontSize: 14 },
   teamsBlurb: { color: t.textSecondaryOnDark, fontSize: 12, lineHeight: 17, marginBottom: 2 },
-  teamName: { flex: 1, color: t.textPrimary, fontSize: 14.5, fontWeight: '700' },
+  teamName: { flex: 1, fontSize: 14.5 },
 });

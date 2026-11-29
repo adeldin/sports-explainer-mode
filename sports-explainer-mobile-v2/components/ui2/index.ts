@@ -7,6 +7,7 @@ export { default as LiveDot } from './LiveDot';
 export { default as Segments } from './Segments';
 export { default as Sheet } from './Sheet';
 export { default as Cta } from './Cta';
+export { default as TextLink } from './TextLink';
 export { default as LevelPills } from './LevelPills';
 export { default as WhyMark } from './WhyMark';
 export { default as CoachNote } from './CoachNote';

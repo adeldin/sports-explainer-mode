@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Linking } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, Linking } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme, Theme } from '../lib/theme';
 import { Sport, Language } from '../lib/api';
@@ -7,7 +8,7 @@ import { UI_STRINGS } from '../lib/strings';
 import { RecapResponse, visibleProSections, RecapSectionKey } from '../lib/recap';
 import GlossaryText from './GlossaryText';
 import LockedSection from './LockedSection';
-import { Cta } from './ui2';
+import { Cta, Card, T, TextLink, SPACE } from './ui2';
 
 // Post-Game Recap card (premium #1) — replaces the PlayCard on a FINAL game. Score + story
 // are visible to everyone (the hook); the three narrative sections are full for Pro/trial and
@@ -41,15 +42,18 @@ export default function RecapCard({ recap, isPro, sport, language, onUnlock }: P
   const proSections = visibleProSections(recap, isPro);
 
   return (
-    <View style={styles.card}>
-      <Text style={styles.eyebrow}>🏁 {S.recapEyebrow}</Text>
-      {!!recap.score && <Text style={styles.score}>{recap.score}</Text>}
+    <Card style={styles.card}>
+      <View style={styles.eyebrowRow}>
+        <Ionicons name="flag" size={13} color={theme.textSecondary} />
+        <T variant="eyebrow">{S.recapEyebrow}</T>
+      </View>
+      {!!recap.score && <T variant="head" style={styles.score}>{recap.score}</T>}
 
       {/* THE STORY — visible to everyone (the free teaser hook). */}
       {!!recap.story && (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{S.recapStoryTitle}</Text>
-          <GlossaryText text={recap.story} sport={sport} baseStyle={styles.storyText}
+          <T variant="eyebrow" tone="accent" style={styles.sectionTitle}>{S.recapStoryTitle}</T>
+          <GlossaryText text={recap.story} sport={sport} baseStyle={styles.storyText} weight="medium"
             language={language} styles={styles} onToggleTerm={toggleGlossaryTerm} />
         </View>
       )}
@@ -58,10 +62,8 @@ export default function RecapCard({ recap, isPro, sport, language, onUnlock }: P
           Opens the API's verbatim URL (sport-specific path shape — never reconstruct). Absent for
           golf/thin games → the row simply doesn't render. */}
       {!!recap.articleLink && (
-        <TouchableOpacity style={styles.readOnEspn} activeOpacity={0.7}
-          onPress={() => { Haptics.selectionAsync(); Linking.openURL(recap.articleLink); }}>
-          <Text style={styles.readOnEspnText}>{S.recapReadOnEspn}</Text>
-        </TouchableOpacity>
+        <TextLink align="start" label={S.recapReadOnEspn} style={styles.readOnEspn}
+          onPress={() => { Haptics.selectionAsync(); Linking.openURL(recap.articleLink); }} />
       )}
 
       {/* Pro narrative — full for Pro, locked teaser rows for free (shared <LockedSection>). */}
@@ -77,7 +79,7 @@ export default function RecapCard({ recap, isPro, sport, language, onUnlock }: P
       {/* Honest-availability caption — free users only. The three locked rows market the sections
           by name, but each appears only when the game's data supports it (never fabricated), so this
           quiet line keeps the teaser from reading as a hard guarantee of all three. */}
-      {!isPro && <Text style={styles.lockedNote}>{S.recapAvailabilityNote}</Text>}
+      {!isPro && <T variant="small" tone="muted" style={styles.lockedNote}>{S.recapAvailabilityNote}</T>}
 
       {/* Unlock CTA — free users only. */}
       {!isPro && (
@@ -88,37 +90,37 @@ export default function RecapCard({ recap, isPro, sport, language, onUnlock }: P
       {openTerm && (
         <View style={styles.glossaryDefBox}>
           <View style={styles.glossaryDefHeader}>
-            <Text style={styles.glossaryDefTerm}>{openTerm.term}</Text>
+            <T variant="body" tone="accent" weight="bold" style={styles.glossaryDefTerm}>{openTerm.term}</T>
             <TouchableOpacity onPress={() => { Haptics.selectionAsync(); setOpenTerm(null); }}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <Text style={styles.glossaryDefClose}>✕</Text>
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              accessibilityRole="button" accessibilityLabel="Close">
+              <Ionicons name="close" size={18} color={theme.textMuted} />
             </TouchableOpacity>
           </View>
-          <Text style={styles.glossaryDefText}>{openTerm.def}</Text>
+          <T variant="small" tone="primary" style={styles.glossaryDefText}>{openTerm.def}</T>
         </View>
       )}
-    </View>
+    </Card>
   );
 }
 
 const makeStyles = (t: Theme) => StyleSheet.create({
-  card: { backgroundColor: t.explanationBg, borderRadius: 16, padding: 20, marginHorizontal: 16, marginBottom: 16, borderLeftWidth: 4, borderLeftColor: t.stripe, borderWidth: 1, borderColor: t.border },
-  eyebrow: { color: t.textSecondary, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 },
-  score: { color: t.textPrimary, fontSize: 22, fontWeight: '900', lineHeight: 28, marginBottom: 8 },
+  // 2.0: the shared Card in the gutter, in place of the old striped card.
+  card: { marginHorizontal: SPACE.gutter, marginBottom: 16, padding: 18 },
+  eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  score: { fontSize: 28, lineHeight: 30, marginBottom: 8 },
   section: { marginTop: 14, borderTopWidth: 1, borderTopColor: t.border, paddingTop: 12 },
-  sectionTitle: { color: t.accentText, fontSize: 11, fontWeight: '900', letterSpacing: 1, marginBottom: 8 },
-  storyText: { color: t.textPrimary, fontSize: 16, fontWeight: '500', lineHeight: 24 },
-  proText: { color: t.textPrimary, fontSize: 15, lineHeight: 23 },
+  sectionTitle: { letterSpacing: 1, marginBottom: 8 },
+  storyText: { fontSize: 16, lineHeight: 24 },
+  proText: { lineHeight: 23 },
   // Quiet honest-availability caption under the locked rows (not a section — a muted aside).
-  lockedNote: { color: t.textMuted, fontSize: 12, fontStyle: 'italic', lineHeight: 17, marginTop: 14, marginBottom: 2 },
+  lockedNote: { fontSize: 12, fontStyle: 'italic', lineHeight: 17, marginTop: 14, marginBottom: 2 },
   // Subtle "Read on ESPN" link-out (text only — no third-party imagery). Sits under THE STORY.
-  readOnEspn: { marginTop: 12, paddingVertical: 4 },
-  readOnEspnText: { color: t.accent, fontSize: 13, fontWeight: '700' },
+  readOnEspn: { marginTop: 6, paddingVertical: 4 },
   // Glossary (mirrors PlayCard).
   glossaryTerm: { color: t.accent, textDecorationLine: 'underline', textDecorationStyle: 'solid' },
-  glossaryDefBox: { marginTop: 14, padding: 14, backgroundColor: t.surface, borderRadius: 12, borderWidth: 1, borderColor: t.border, borderLeftWidth: 4, borderLeftColor: t.accent },
+  glossaryDefBox: { marginTop: 14, padding: 14, backgroundColor: t.surfaceAlt, borderRadius: 16, borderWidth: 1, borderColor: t.border },
   glossaryDefHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
-  glossaryDefTerm: { color: t.accentText, fontSize: 15, fontWeight: '800', flex: 1 },
-  glossaryDefClose: { color: t.textMuted, fontSize: 16, fontWeight: '700', paddingHorizontal: 4 },
-  glossaryDefText: { color: t.textPrimary, fontSize: 14, lineHeight: 21 },
+  glossaryDefTerm: { flex: 1 },
+  glossaryDefText: { fontSize: 14, lineHeight: 21 },
 });

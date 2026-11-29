@@ -6,8 +6,11 @@ import Segments, { SegmentOption } from './Segments';
 // The explanation level choice, drawn as Segments. It uses the app's REAL four levels and their
 // existing translated labels from lib/strings.ts (Rookie, Beginner, Intermediate, Expert in
 // English), the same labels Settings and onboarding show. No new level names are introduced here.
-// The row scrolls sideways when the four names do not fit at full size (long German or French
-// names, large text), so no label is shrunk.
+// The pills use a tighter side padding (8) so the four English names fit a phone-width card (the
+// Today hero, the Formations cards) without the last pill running off the edge. Spare room is still
+// shared out, so in a wide row (Settings, onboarding) they look as before. The row scrolls sideways
+// only when the four names still do not fit at full size (long German or French names, large
+// text), so no label is shrunk.
 export const LEVEL_ORDER: Level[] = ['kid', 'beginner', 'intermediate', 'expert'];
 
 export interface LevelPillsProps {
@@ -33,6 +36,7 @@ export default function LevelPills({ value, onChange, language, style }: LevelPi
       accessibilityLabel={S.secExpertise}
       // One text size for all four in every language ("Intermediate" used to shrink to fit).
       scrollable
+      pillPadding={8}
       style={style}
     />
   );

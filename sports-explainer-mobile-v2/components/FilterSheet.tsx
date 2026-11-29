@@ -1,7 +1,9 @@
 import { useState, useMemo } from 'react';
 import {
-  View, Text, Modal, ScrollView, TextInput, TouchableOpacity, StyleSheet, Image,
+  View, Modal, ScrollView, TextInput, TouchableOpacity, StyleSheet, Image,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { T, FONT, RADIUS } from './ui2';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { useTheme, Theme } from '../lib/theme';
@@ -106,11 +108,11 @@ export default function FilterBar({
           onPress={async () => { await Haptics.selectionAsync(); setOpen(true); }}
           accessibilityRole="button"
           accessibilityLabel={`${title}: ${current}. Tap to change.`}>
-          <Text style={styles.barLabel} numberOfLines={1}>
-            <Text style={styles.barTitle}>{title}  </Text>
+          <T variant="body" weight="bold" style={styles.barLabel} numberOfLines={1}>
+            <T variant="small" weight="bold" tone="muted">{title}  </T>
             {current}
-          </Text>
-          <Text style={styles.barChevron}>▾</Text>
+          </T>
+          <Ionicons name="chevron-down" size={16} color={theme.textMuted} style={styles.barChevron} />
         </TouchableOpacity>
         {rightSlot}
       </View>
@@ -123,15 +125,15 @@ export default function FilterBar({
       <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
         <SafeAreaView style={styles.sheet} edges={['bottom']}>
           <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>{title}</Text>
+            <T variant="title">{title}</T>
             <TouchableOpacity onPress={close} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <Text style={styles.sheetDone}>Done</Text>
+              <T variant="body" weight="bold" tone="accent" style={styles.sheetDone}>Done</T>
             </TouchableOpacity>
           </View>
 
           {searchable && (
             <View style={styles.searchWrap}>
-              <Text style={styles.searchIcon}>🔍</Text>
+              <Ionicons name="search" size={16} color={theme.textMuted} />
               <TextInput
                 style={styles.searchInput}
                 value={query}
@@ -149,7 +151,7 @@ export default function FilterBar({
           <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
             {shownTeams.length > 0 && (
               <>
-                <Text style={styles.sectionTitle}>{teamsTitle.toUpperCase()}</Text>
+                <T variant="eyebrow" tone="muted" style={styles.sectionTitle}>{teamsTitle}</T>
                 {shownTeams.map(t => {
                   const RowWrap: any = onSelectTeam ? TouchableOpacity : View;
                   return (
@@ -161,13 +163,15 @@ export default function FilterBar({
                     {t.logo
                       ? <Image source={{ uri: t.logo }} style={styles.rowLogo} />
                       : <View style={styles.rowLogo} />}
-                    <Text style={styles.rowLabel} numberOfLines={1}>{t.label}</Text>
-                    {!!t.sublabel && <Text style={styles.rowHint}>{t.sublabel}</Text>}
+                    <T variant="body" weight="semi" style={styles.rowLabel} numberOfLines={1}>{t.label}</T>
+                    {!!t.sublabel && <T variant="small" weight="semi" tone="muted">{t.sublabel}</T>}
                     {onToggleStar && (
                       <TouchableOpacity
                         onPress={async () => { await Haptics.selectionAsync(); onToggleStar(t.key); }}
-                        hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-                        <Text style={styles.rowStar}>{starredKeys?.has(t.key) ? '★' : '☆'}</Text>
+                        hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: !!starredKeys?.has(t.key) }}>
+                        <Ionicons name={starredKeys?.has(t.key) ? 'star' : 'star-outline'} size={20} color={theme.accent} style={styles.rowStar} />
                       </TouchableOpacity>
                     )}
                   </RowWrap>
@@ -177,7 +181,7 @@ export default function FilterBar({
             )}
 
             {(shownTeams.length > 0 || q) && shownOptions.length > 0 && (
-              <Text style={styles.sectionTitle}>{title.toUpperCase()}</Text>
+              <T variant="eyebrow" tone="muted" style={styles.sectionTitle}>{title}</T>
             )}
 
             {!q && toggleRow && (
@@ -185,8 +189,8 @@ export default function FilterBar({
                 style={styles.row}
                 activeOpacity={0.8}
                 onPress={async () => { await Haptics.selectionAsync(); toggleRow.onChange(!toggleRow.value); }}>
-                <Text style={styles.rowTick}>{toggleRow.value ? '★' : '☆'}</Text>
-                <Text style={[styles.rowLabel, toggleRow.value && styles.rowLabelActive]}>{toggleRow.label}</Text>
+                <Ionicons name={toggleRow.value ? 'star' : 'star-outline'} size={16} color={theme.accent} style={styles.rowTick} />
+                <T variant="body" weight={toggleRow.value ? 'bold' : 'semi'} style={[styles.rowLabel, toggleRow.value && styles.rowLabelActive]}>{toggleRow.label}</T>
               </TouchableOpacity>
             )}
 
@@ -195,8 +199,8 @@ export default function FilterBar({
                 style={styles.row}
                 activeOpacity={0.8}
                 onPress={async () => { await Haptics.selectionAsync(); onChange('all'); close(); }}>
-                <Text style={styles.rowTick}>{value === 'all' ? '✓' : ' '}</Text>
-                <Text style={[styles.rowLabel, value === 'all' && styles.rowLabelActive]}>{allLabel}</Text>
+                <View style={styles.rowTick}>{value === 'all' && <Ionicons name="checkmark" size={17} color={theme.accent} />}</View>
+                <T variant="body" weight={value === 'all' ? 'bold' : 'semi'} style={[styles.rowLabel, value === 'all' && styles.rowLabelActive]}>{allLabel}</T>
               </TouchableOpacity>
             )}
 
@@ -206,20 +210,20 @@ export default function FilterBar({
                 style={styles.row}
                 activeOpacity={0.8}
                 onPress={async () => { await Haptics.selectionAsync(); onChange(o.key); close(); }}>
-                <Text style={styles.rowTick}>{value === o.key ? '✓' : ' '}</Text>
-                <Text style={[styles.rowLabel, value === o.key && styles.rowLabelActive]} numberOfLines={1}>
+                <View style={styles.rowTick}>{value === o.key && <Ionicons name="checkmark" size={17} color={theme.accent} />}</View>
+                <T variant="body" weight={value === o.key ? 'bold' : 'semi'} style={[styles.rowLabel, value === o.key && styles.rowLabelActive]} numberOfLines={1}>
                   {o.label}
-                </Text>
+                </T>
                 {o.hint != null
-                  ? <Text style={styles.rowHint}>{o.hint}</Text>
+                  ? <T variant="small" weight="semi" tone="muted">{o.hint}</T>
                   : o.count != null
-                  ? <Text style={styles.rowHint}>{o.count} {o.count === 1 ? 'game' : 'games'}</Text>
+                  ? <T variant="small" weight="semi" tone="muted">{o.count} {o.count === 1 ? 'game' : 'games'}</T>
                   : null}
               </TouchableOpacity>
             ))}
 
             {q && shownOptions.length === 0 && shownTeams.length === 0 && (
-              <Text style={styles.empty}>Nothing matches “{query}”.</Text>
+              <T variant="body" tone="muted" style={styles.empty}>Nothing matches “{query}”.</T>
             )}
             <View style={{ height: 24 }} />
           </ScrollView>
@@ -233,12 +237,11 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   barBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    backgroundColor: t.surface, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11,
+    backgroundColor: t.surface, borderRadius: RADIUS.pill, paddingHorizontal: 16, paddingVertical: 11,
     borderWidth: 1, borderColor: t.border,
   },
-  barTitle: { color: t.textMuted, fontSize: 13, fontWeight: '700' },
-  barLabel: { color: t.textPrimary, fontSize: 15, fontWeight: '700', flexShrink: 1 },
-  barChevron: { color: t.textMuted, fontSize: 13, marginLeft: 8 },
+  barLabel: { flexShrink: 1 },
+  barChevron: { marginLeft: 8 },
 
   sheet: { flex: 1, backgroundColor: t.background },
   sheetHeader: {
@@ -246,20 +249,18 @@ const makeStyles = (t: Theme) => StyleSheet.create({
     paddingHorizontal: 18, paddingTop: 6, paddingBottom: 12,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.border,
   },
-  sheetTitle: { color: t.textPrimary, fontSize: 22, fontWeight: '800' },
-  sheetDone: { color: t.accent, fontSize: 17, fontWeight: '700' },
+  sheetDone: { fontSize: 17 },
 
   searchWrap: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     backgroundColor: t.surface, borderRadius: 12, borderWidth: 1, borderColor: t.border,
     marginHorizontal: 18, marginTop: 12, paddingHorizontal: 12,
   },
-  searchIcon: { fontSize: 14 },
-  searchInput: { flex: 1, color: t.textPrimary, fontSize: 16, paddingVertical: 11 },
+  searchInput: { flex: 1, color: t.textPrimary, fontSize: 16, fontFamily: FONT.text, paddingVertical: 11 },
 
   list: { flex: 1, marginTop: 8 },
   sectionTitle: {
-    color: t.textMuted, fontSize: 11, fontWeight: '800', letterSpacing: 1,
+    letterSpacing: 1,
     paddingHorizontal: 18, paddingTop: 16, paddingBottom: 6,
   },
   row: {
@@ -267,11 +268,10 @@ const makeStyles = (t: Theme) => StyleSheet.create({
     paddingHorizontal: 18, paddingVertical: 13,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.border,
   },
-  rowTick: { color: t.accent, fontSize: 15, fontWeight: '800', width: 16 },
+  rowTick: { width: 17, alignItems: 'center' },
   rowLogo: { width: 22, height: 22, borderRadius: 4 },
-  rowLabel: { color: t.textPrimary, fontSize: 16, fontWeight: '600', flex: 1 },
-  rowLabelActive: { color: t.accent, fontWeight: '800' },
-  rowHint: { color: t.textMuted, fontSize: 13, fontWeight: '600' },
-  rowStar: { color: t.accent, fontSize: 20, fontWeight: '700', paddingLeft: 6 },
-  empty: { color: t.textMuted, fontSize: 15, textAlign: 'center', paddingVertical: 30 },
+  rowLabel: { fontSize: 16, flex: 1 },
+  rowLabelActive: { color: t.accent },
+  rowStar: { paddingLeft: 6 },
+  empty: { textAlign: 'center', paddingVertical: 30 },
 });

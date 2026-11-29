@@ -24,10 +24,13 @@ export interface SegmentsProps<K extends string> {
   scrollable?: boolean;
   /** A shorter, tighter track for dense places (a landscape game's side column). Default off. */
   compact?: boolean;
+  /** Side padding inside each pill in the scrollable mode. Default 14. A smaller value lets four
+   *  long labels fit a phone-width card without scrolling (the level pills). */
+  pillPadding?: number;
   style?: StyleProp<ViewStyle>;
 }
 
-export default function Segments<K extends string>({ options, value, onChange, accessibilityLabel, scrollable, compact, style }: SegmentsProps<K>) {
+export default function Segments<K extends string>({ options, value, onChange, accessibilityLabel, scrollable, compact, pillPadding = 14, style }: SegmentsProps<K>) {
   const { theme } = useTheme();
   const dark = theme.mode === 'dark';
   const activeBg = dark ? theme.textPrimary : theme.surface;
@@ -52,7 +55,7 @@ export default function Segments<K extends string>({ options, value, onChange, a
             accessibilityLabel={o.accessibilityLabel ?? o.label}
             accessibilityState={{ selected: active }}
             style={{
-              ...(scrollable ? { flexGrow: 1, paddingHorizontal: compact ? 10 : 14 } : { flex: 1, paddingHorizontal: compact ? 5 : 8 }),
+              ...(scrollable ? { flexGrow: 1, paddingHorizontal: compact ? Math.min(10, pillPadding) : pillPadding } : { flex: 1, paddingHorizontal: compact ? 5 : 8 }),
               minHeight: compact ? 28 : 36, alignItems: 'center', justifyContent: 'center',
               borderRadius: RADIUS.pill, backgroundColor: active ? activeBg : 'transparent',
             }}>
