@@ -2,9 +2,6 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { View, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { T, FONT } from '../ui2';
-import Animated, {
-  useSharedValue, useAnimatedStyle, withTiming, withSequence, withDelay, runOnJS, Easing,
-} from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 
 import { Level } from '../../lib/api';

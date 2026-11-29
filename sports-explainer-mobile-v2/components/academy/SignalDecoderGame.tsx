@@ -1,8 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { View, ScrollView, StyleSheet } from 'react-native';
-import Animated, {
-  useSharedValue, useAnimatedStyle, withTiming, withSequence, withDelay, runOnJS, Easing,
-} from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 
 import { Level } from '../../lib/api';

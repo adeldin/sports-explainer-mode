@@ -2,9 +2,6 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { View, ScrollView, StyleSheet } from 'react-native';
 import { T } from '../ui2';
-import Animated, {
-  useSharedValue, useAnimatedStyle, withTiming, withSequence, withDelay, runOnJS, Easing,
-} from 'react-native-reanimated';
 import { Circle, Rect, Line, Ellipse, Polygon, Text as SvgText } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 
