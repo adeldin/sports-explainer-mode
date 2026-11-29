@@ -335,3 +335,24 @@ Things to know:
    "Open", so it costs one extra tap. Seen working on Android: Apple TV not installed opens its
    Google Play page.
 5. A game on two apps ("FOX, NFL Network") shows two buttons.
+6. TV services (added the same day, after Anthony said he watches everything on YouTube TV). A
+   person can pick how they watch live TV once: each channel's own app (the default), YouTube TV,
+   Hulu + Live TV, Fubo, Sling TV or DIRECTV. It is asked from the pre-game card ("Watch with
+   YouTube TV or another TV service?") and can be changed in Settings, "TV service". Games on
+   ordinary TV channels then open that service; games that exist only on a streaming app (Prime
+   Video, Netflix, Apple TV, ESPN+, Peacock, Paramount+) still open their own app. The button
+   names the app it will open ("Watch on CBS", then "YouTube TV").
+7. The app does NOT claim that a service carries a given channel. Those line-ups change with
+   contracts (YouTube TV has lost and regained channels before), so every ordinary TV channel is
+   sent to the chosen service and the person finds out there.
+8. Channels treated as ordinary TV: ESPN, ESPN2, ESPNU, ESPNEWS, ESPN Deportes, ABC, SEC Network,
+   ACC Network, CBS, CBS Sports Network, NBC, USA Net, FOX, FS1, FS2, Big Ten Network, FOX
+   Deportes, TNT, TBS, truTV, NFL Network, MLB Network, NBA TV, The CW, Telemundo, Universo, NHL
+   Network, Golf Channel, Tennis Channel.
+9. Opening the app directly on iPhone: for YouTube TV, Fubo, Paramount+, Peacock, FOX Sports,
+   Prime Video, Netflix, HBO Max, YouTube and Disney+ the button uses a web address that each
+   service's own site declares its iPhone app answers (read from the sites on 2026-11-29). With
+   the app installed, the app opens. Without it, that service's web page opens in Safari, not the
+   App Store. The other apps (ESPN, Apple TV, NFL, MLB, NBA, Hulu, Sling, DIRECTV) use the app's
+   link name and fall back to the App Store page. Android always uses the link name, then Google
+   Play.

@@ -1,6 +1,6 @@
 // Which app a TV channel opens, and how channels are grouped into buttons. No network.
 //   npx tsx scripts/test-watchapps.mjs
-import { WATCH_APPS, watchAppFor, groupBroadcasts, storeUrls } from '../lib/watchApps.ts';
+import { WATCH_APPS, TV_SERVICES, tvServiceFor, isLinearChannel, watchAppFor, groupBroadcasts, storeUrls } from '../lib/watchApps.ts';
 
 let pass = 0, fail = 0;
 const ok = (name, cond) => { cond ? pass++ : fail++; console.log(`  ${cond ? 'PASS' : 'FAIL'} — ${name}`); };
@@ -25,6 +25,24 @@ const g3 = groupBroadcasts(['USA Net', 'Universo']);
 ok('"USA Net, Universo": one button, then Universo as plain text', g3.length === 2 && g3[0].app.key === 'peacock' && g3[1].app === null && g3[1].channels[0] === 'Universo');
 ok('repeats and blanks are dropped', groupBroadcasts(['CBS', 'cbs', ' ', 'CBS']).length === 1);
 ok('no channels gives nothing', groupBroadcasts(undefined).length === 0 && groupBroadcasts([]).length === 0);
+
+console.log('=== with a TV service chosen ===');
+const ytv = tvServiceFor('youtubetv');
+ok('YouTube TV is a known service; an unknown key is none', ytv?.name === 'YouTube TV' && tvServiceFor('nope') === null && tvServiceFor('') === null);
+const t1 = groupBroadcasts(['CBS'], ytv);
+ok('CBS opens YouTube TV', t1.length === 1 && t1[0].app.key === 'youtubetv');
+const t2 = groupBroadcasts(['FOX', 'NFL Network'], ytv);
+ok('"FOX, NFL Network" becomes ONE YouTube TV button', t2.length === 1 && t2[0].channels.join(',') === 'FOX,NFL Network');
+const t3 = groupBroadcasts(['Prime Video'], ytv);
+ok('a streaming-only game still opens its own app', t3.length === 1 && t3[0].app.key === 'prime');
+const t4 = groupBroadcasts(['ESPN', 'ESPN+'], ytv);
+ok('"ESPN, ESPN+": ESPN to YouTube TV, ESPN+ to the ESPN app', t4.length === 2 && t4[0].app.key === 'youtubetv' && t4[1].app.key === 'espn');
+const t5 = groupBroadcasts(['USA Net', 'Universo'], ytv);
+ok('a TV channel with no app of its own gets a button once a service is chosen', t5.length === 1 && t5[0].channels.length === 2);
+ok('a regional channel stays plain text', groupBroadcasts(['NBC Sports Chicago'], ytv)[0].app === null);
+ok('streaming names are not TV channels', !isLinearChannel('ESPN+') && !isLinearChannel('Peacock') && !isLinearChannel('Paramount+') && isLinearChannel('cbs'));
+ok('every service has ids and a name', TV_SERVICES.every(a => /^\d{9,10}$/.test(a.iosId) && a.androidPackage && a.name));
+ok('every iPhone web link is https', [...WATCH_APPS, ...TV_SERVICES].every(a => !a.iosLink || a.iosLink.startsWith('https://')));
 
 console.log('=== the data itself ===');
 const ids = WATCH_APPS.map(a => a.iosId), pkgs = WATCH_APPS.map(a => a.androidPackage);

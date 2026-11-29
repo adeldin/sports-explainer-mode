@@ -10,6 +10,10 @@ import { RC_CONFIGURED, useEntitlement, presentPaywall } from '../lib/entitlemen
 import { UI_STRINGS } from '../lib/strings';
 import { trackFeature } from '../lib/usage';
 import { APP_STORE_ID, openStorePage, useUpdateStatus } from '../lib/appUpdate';
+import { tvServiceFor } from '../lib/watchApps';
+import { useTvService } from '../lib/tvService';
+import TvServiceSheet from './TvServiceSheet';
+import { useState } from 'react';
 import Constants from 'expo-constants';
 import {
   T, Pill, Segments, LevelPills, LevelGuide, ScreenHeader, ListGroup, ListRow, SwitchRow,
@@ -57,6 +61,8 @@ export default function SettingsScreen({ onOpenMySports }: Props) {
   const { isPro, isTrial, restorePurchases } = useEntitlement();
   const { latest: newerVersion } = useUpdateStatus();
   const S = UI_STRINGS[language];
+  const tvServiceKey = useTvService();
+  const [pickingTv, setPickingTv] = useState(false);
   const THEME_LABEL: Record<ThemeMode, string> = { system: S.tSystem, dark: S.tDark, light: S.tLight };
 
   // Rate: prefer the native in-app review sheet; fall back to the App Store
@@ -117,7 +123,10 @@ export default function SettingsScreen({ onOpenMySports }: Props) {
         <Section label={S.mySports} first={!RC_CONFIGURED}>
           <ListGroup>
             <ListRow icon="grid" label={S.customizeSports} onPress={onOpenMySports} />
+            {/* The live TV service the watch buttons open (YouTube TV and the like). */}
+            <ListRow icon="tv" label={S.tvService} detail={tvServiceFor(tvServiceKey)?.name ?? S.tvServiceOwn} onPress={() => setPickingTv(true)} />
           </ListGroup>
+          <TvServiceSheet visible={pickingTv} onClose={() => setPickingTv(false)} language={language} />
         </Section>
 
         {/* The level: the shared pills (same control as the Today hero), with what each level

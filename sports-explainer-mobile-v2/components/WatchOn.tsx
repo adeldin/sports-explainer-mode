@@ -1,12 +1,14 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, Linking, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { T } from './ui2';
+import { T, TextLink } from './ui2';
 import { useTheme, Theme } from '../lib/theme';
 import { Language } from '../lib/api';
 import { UI_STRINGS } from '../lib/strings';
-import { groupBroadcasts, storeUrls, type WatchApp } from '../lib/watchApps';
+import { groupBroadcasts, storeUrls, tvServiceFor, isLinearChannel, type WatchApp } from '../lib/watchApps';
+import { useTvService } from '../lib/tvService';
+import TvServiceSheet from './TvServiceSheet';
 import { trackFeature } from '../lib/usage';
 
 // Shared "where to watch" element — same info, two weights matched to context:
@@ -25,10 +27,12 @@ interface Props {
   variant?: 'prominent' | 'quiet';
 }
 
-/** Opens the app when it is on the phone; otherwise its page in the App Store or Google Play. */
+/** Opens the app when it is on the phone; otherwise its web page (iPhone, apps with an iosLink)
+ *  or its page in the App Store or Google Play. See lib/watchApps.ts for why there are two routes. */
 export async function openWatchApp(app: WatchApp): Promise<void> {
   const os = Platform.OS === 'ios' ? 'ios' : 'android';
-  for (const url of [...app.schemes, ...storeUrls(app, os)]) {
+  const tries = os === 'ios' && app.iosLink ? [app.iosLink, ...storeUrls(app, os)] : [...app.schemes, ...storeUrls(app, os)];
+  for (const url of tries) {
     try {
       await Linking.openURL(url);
       return;
@@ -42,6 +46,8 @@ export default function WatchOn({ broadcasts, language, variant = 'prominent' }:
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const S = UI_STRINGS[language];
+  const service = tvServiceFor(useTvService());
+  const [picking, setPicking] = useState(false);
   if (!broadcasts?.length) return null;
   if (variant === 'quiet') {
     return (
@@ -53,7 +59,9 @@ export default function WatchOn({ broadcasts, language, variant = 'prominent' }:
       </View>
     );
   }
-  const groups = groupBroadcasts(broadcasts);
+  const groups = groupBroadcasts(broadcasts, service);
+  // Only a game on an ordinary TV channel can be watched through a TV service.
+  const onTv = broadcasts.some(isLinearChannel);
   const buttons = groups.filter(g => g.app);
   const plain = groups.find(g => !g.app);
   return (
@@ -70,6 +78,9 @@ export default function WatchOn({ broadcasts, language, variant = 'prominent' }:
             accessibilityLabel={`${label}. ${g.app!.name}`}>
             <Ionicons name="tv-outline" size={17} color={theme.accentText} />
             <T variant="body" weight="bold" tone="accent" style={{ flex: 1 }}>{label}</T>
+            {service && g.app!.key === service.key ? (
+              <T variant="small" weight="semi" tone="accent" numberOfLines={1} style={{ flexShrink: 1 }}>{service.name}</T>
+            ) : null}
             <Ionicons name="open-outline" size={17} color={theme.accentText} />
           </TouchableOpacity>
         );
@@ -80,6 +91,15 @@ export default function WatchOn({ broadcasts, language, variant = 'prominent' }:
           <T variant="small" weight="semi" tone="secondary" style={{ flexShrink: 1 }}>{`${S.tuneInWatchOn} ${plain.channels.join(', ')}`}</T>
         </View>
       ) : null}
+      {onTv ? (
+        <TextLink
+          label={service ? S.tvServiceOpensIn.replace('{app}', service.name) : S.tvServicePrompt}
+          onPress={() => setPicking(true)}
+          align="start"
+          style={{ paddingVertical: 4 }}
+        />
+      ) : null}
+      <TvServiceSheet visible={picking} onClose={() => setPicking(false)} language={language} />
     </View>
   );
 }

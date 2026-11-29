@@ -2,14 +2,22 @@
 // and how to open it. Pure data and matching, no React; the button itself is components/WatchOn.tsx.
 //
 // How a tap works (openWatchApp in WatchOn.tsx):
-//   1. try each of the app's own link names ("schemes") in turn; if the app is installed, it opens;
-//   2. if none opens, show the app's page in the App Store or Google Play, where the button reads
-//      "Get" when it is not installed and "Open" when it is.
-// So a wrong or outdated scheme costs one extra tap, never a dead end and never a different app.
+//   iPhone, app with an `iosLink`: open that web address. The service's own site declares that its
+//     iPhone app answers it (checked 2026-11-29 in each site's apple-app-site-association file), so
+//     the app opens when it is installed; when it is not, the service's web page opens in Safari.
+//   otherwise: 1. try each of the app's own link names ("schemes") in turn; 2. if none opens, show
+//     the app's page in the App Store or Google Play, where the button reads "Get" when it is not
+//     installed and "Open" when it is. A wrong scheme costs one extra tap, never a dead end.
 //
 // Store ids were each checked against the live stores on 2026-11-29 (name and publisher matched).
 // The schemes come from public write-ups and could NOT be checked here (no simulator has these
 // apps): see docs/CLAIMS-2.0.md, "Watch buttons".
+//
+// TV services (Anthony: "I watch everything using YouTube tv"): a person who watches through
+// YouTube TV, Hulu + Live TV, Fubo, Sling or DIRECTV picks it once (lib/tvService.ts). Games on
+// ordinary TV channels (LINEAR_CHANNELS) then open that service; games that only exist on a
+// streaming app (Prime Video, Netflix, Apple TV, ESPN+) still open their own app. Which channels
+// a given service carries changes with its contracts and is NOT claimed here.
 //
 // A channel that is not listed (regional sports channels, Universo, The CW) gets no button: it is
 // shown as a plain fact line, like the date and the stadium.
@@ -24,6 +32,8 @@ export interface WatchApp {
   androidPackage: string;
   /** The app's own link names, tried in order. */
   schemes: string[];
+  /** iPhone: a web address the app itself answers (declared by the service's site). */
+  iosLink?: string;
   /** Channel names (lower case, as ESPN's scoreboard writes them) whose games stream in this app. */
   channels: string[];
 }
@@ -31,19 +41,19 @@ export interface WatchApp {
 export const WATCH_APPS: WatchApp[] = [
   { key: 'espn', name: 'ESPN', iosId: '317469184', androidPackage: 'com.espn.score_center', schemes: ['sportscenter://'],
     channels: ['espn', 'espn2', 'espnu', 'espn+', 'espnews', 'espn deportes', 'espn unlmtd', 'espn unlimited', 'abc', 'sec network', 'secn', 'sec network+', 'secn+', 'acc network', 'accn', 'acc network extra', 'accnx'] },
-  { key: 'paramount', name: 'Paramount+', iosId: '530168168', androidPackage: 'com.cbs.app', schemes: ['paramountplus://', 'cbsaa://'],
+  { key: 'paramount', name: 'Paramount+', iosId: '530168168', androidPackage: 'com.cbs.app', schemes: ['paramountplus://', 'cbsaa://'], iosLink: 'https://www.paramountplus.com/live-tv/',
     channels: ['cbs', 'paramount+', 'cbs sports network', 'cbssn'] },
-  { key: 'peacock', name: 'Peacock', iosId: '1508186374', androidPackage: 'com.peacocktv.peacockandroid', schemes: ['peacock://'],
+  { key: 'peacock', name: 'Peacock', iosId: '1508186374', androidPackage: 'com.peacocktv.peacockandroid', schemes: ['peacock://'], iosLink: 'https://www.peacocktv.com/watch/home',
     channels: ['nbc', 'peacock', 'usa net', 'usa network', 'usa'] },
-  { key: 'foxsports', name: 'FOX Sports', iosId: '294056623', androidPackage: 'com.foxsports.android', schemes: ['foxsports://'],
+  { key: 'foxsports', name: 'FOX Sports', iosId: '294056623', androidPackage: 'com.foxsports.android', schemes: ['foxsports://'], iosLink: 'https://www.foxsports.com/live/',
     channels: ['fox', 'fs1', 'fs2', 'fox sports 1', 'fox sports 2', 'big ten network', 'btn', 'fox deportes'] },
-  { key: 'prime', name: 'Prime Video', iosId: '545519333', androidPackage: 'com.amazon.avod.thirdpartyclient', schemes: ['aiv://'],
+  { key: 'prime', name: 'Prime Video', iosId: '545519333', androidPackage: 'com.amazon.avod.thirdpartyclient', schemes: ['aiv://'], iosLink: 'https://app.primevideo.com/',
     channels: ['prime video', 'amazon prime video', 'amazon prime', 'prime'] },
-  { key: 'netflix', name: 'Netflix', iosId: '363590051', androidPackage: 'com.netflix.mediaclient', schemes: ['nflx://'],
+  { key: 'netflix', name: 'Netflix', iosId: '363590051', androidPackage: 'com.netflix.mediaclient', schemes: ['nflx://'], iosLink: 'https://www.netflix.com/browse/',
     channels: ['netflix'] },
   { key: 'appletv', name: 'Apple TV', iosId: '1174078549', androidPackage: 'com.apple.atve.androidtv.appletv', schemes: ['videos://'],
     channels: ['apple tv', 'apple tv+', 'mls season pass'] },
-  { key: 'hbomax', name: 'HBO Max', iosId: '1666653815', androidPackage: 'com.wbd.stream', schemes: ['hbomax://'],
+  { key: 'hbomax', name: 'HBO Max', iosId: '1666653815', androidPackage: 'com.wbd.stream', schemes: ['hbomax://'], iosLink: 'https://play.hbomax.com/',
     channels: ['tnt', 'tbs', 'trutv', 'hbo max', 'max'] },
   { key: 'nfl', name: 'NFL', iosId: '389781154', androidPackage: 'com.gotv.nflgamecenter.us.lite', schemes: ['nfl://'],
     channels: ['nfl network', 'nfl net', 'nfln', 'nfl+'] },
@@ -51,13 +61,43 @@ export const WATCH_APPS: WatchApp[] = [
     channels: ['mlb network', 'mlb net', 'mlbn', 'mlb.tv'] },
   { key: 'nba', name: 'NBA', iosId: '484672289', androidPackage: 'com.nbaimd.gametime.nba2011', schemes: ['nba://'],
     channels: ['nba tv', 'nba league pass', 'league pass'] },
-  { key: 'youtube', name: 'YouTube', iosId: '544007664', androidPackage: 'com.google.android.youtube', schemes: ['youtube://'],
+  { key: 'youtube', name: 'YouTube', iosId: '544007664', androidPackage: 'com.google.android.youtube', schemes: ['youtube://'], iosLink: 'https://www.youtube.com/',
     channels: ['youtube'] },
-  { key: 'disney', name: 'Disney+', iosId: '1446075923', androidPackage: 'com.disney.disneyplus', schemes: ['disneyplus://'],
+  { key: 'disney', name: 'Disney+', iosId: '1446075923', androidPackage: 'com.disney.disneyplus', schemes: ['disneyplus://'], iosLink: 'https://www.disneyplus.com/browse/sports',
     channels: ['disney+'] },
   { key: 'hulu', name: 'Hulu', iosId: '376510438', androidPackage: 'com.hulu.plus', schemes: ['hulu://'],
     channels: ['hulu'] },
 ];
+
+/** Live TV services a person may watch every channel through. Not matched by channel name. */
+export const TV_SERVICES: WatchApp[] = [
+  { key: 'youtubetv', name: 'YouTube TV', iosId: '1193350206', androidPackage: 'com.google.android.apps.youtube.unplugged', schemes: ['youtubetv://'], iosLink: 'https://tv.youtube.com/', channels: [] },
+  { key: 'hululive', name: 'Hulu + Live TV', iosId: '376510438', androidPackage: 'com.hulu.plus', schemes: ['hulu://'], channels: [] },
+  { key: 'fubo', name: 'Fubo', iosId: '905401434', androidPackage: 'tv.fubo.mobile', schemes: ['fubotv://'], iosLink: 'https://www.fubo.tv/', channels: [] },
+  { key: 'sling', name: 'Sling TV', iosId: '945077360', androidPackage: 'com.sling', schemes: ['slingtv://'], channels: [] },
+  { key: 'directv', name: 'DIRECTV', iosId: '1136238277', androidPackage: 'com.att.tv', schemes: ['directv://'], channels: [] },
+];
+
+export function tvServiceFor(key: string | null | undefined): WatchApp | null {
+  return TV_SERVICES.find(s => s.key === key) ?? null;
+}
+
+/** Ordinary TV channels: the ones a live TV service carries. Streaming-only names (ESPN+,
+ *  Paramount+, Peacock, Prime Video, Netflix, Apple TV) are deliberately absent. The last line
+ *  holds channels with no app of their own: they get a button only once a TV service is chosen. */
+const LINEAR_CHANNELS = new Set<string>([
+  'espn', 'espn2', 'espnu', 'espnews', 'espn deportes', 'abc', 'sec network', 'secn', 'acc network', 'accn',
+  'cbs', 'cbs sports network', 'cbssn', 'nbc', 'usa net', 'usa network', 'usa',
+  'fox', 'fs1', 'fs2', 'fox sports 1', 'fox sports 2', 'big ten network', 'btn', 'fox deportes',
+  'tnt', 'tbs', 'trutv', 'nfl network', 'nfl net', 'nfln', 'mlb network', 'mlb net', 'mlbn', 'nba tv',
+  'the cw', 'cw', 'telemundo', 'universo', 'nhl network', 'nhl net', 'golf channel', 'tennis channel',
+]);
+
+const norm = (channel: string) => (channel ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+export function isLinearChannel(channel: string): boolean {
+  return LINEAR_CHANNELS.has(norm(channel));
+}
 
 const BY_CHANNEL = new Map<string, WatchApp>();
 for (const app of WATCH_APPS) for (const c of app.channels) BY_CHANNEL.set(c, app);
@@ -65,7 +105,7 @@ for (const app of WATCH_APPS) for (const c of app.channels) BY_CHANNEL.set(c, ap
 /** The app a channel's games stream in, or null when the channel is not one we know. Exact names
  *  only (after trimming and lower-casing): "NBC Sports Chicago" must not match "NBC". */
 export function watchAppFor(channel: string): WatchApp | null {
-  return BY_CHANNEL.get((channel ?? '').trim().toLowerCase().replace(/\s+/g, ' ')) ?? null;
+  return BY_CHANNEL.get(norm(channel)) ?? null;
 }
 
 export interface WatchGroup {
@@ -76,8 +116,9 @@ export interface WatchGroup {
 }
 
 /** Sorts a game's channels into one group per app (first seen first), then one last group for the
- *  channels with no app. "ESPN, ABC" is one ESPN button; "FOX, NFL Network" is two buttons. */
-export function groupBroadcasts(broadcasts: string[] | undefined): WatchGroup[] {
+ *  channels with no app. "ESPN, ABC" is one ESPN button; "FOX, NFL Network" is two buttons.
+ *  With a TV `service` chosen, every ordinary TV channel goes to that service instead. */
+export function groupBroadcasts(broadcasts: string[] | undefined, service?: WatchApp | null): WatchGroup[] {
   const groups: WatchGroup[] = [];
   const plain: string[] = [];
   const seen = new Set<string>();
@@ -85,7 +126,7 @@ export function groupBroadcasts(broadcasts: string[] | undefined): WatchGroup[] 
     const name = (raw ?? '').trim();
     if (!name || seen.has(name.toLowerCase())) continue;
     seen.add(name.toLowerCase());
-    const app = watchAppFor(name);
+    const app = service && isLinearChannel(name) ? service : watchAppFor(name);
     if (!app) { plain.push(name); continue; }
     const g = groups.find(x => x.app?.key === app.key);
     if (g) g.channels.push(name); else groups.push({ app, channels: [name] });
