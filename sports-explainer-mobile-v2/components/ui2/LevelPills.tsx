@@ -11,7 +11,8 @@ import Segments, { SegmentOption } from './Segments';
 export const LEVEL_ORDER: Level[] = ['kid', 'beginner', 'intermediate', 'expert'];
 
 export interface LevelPillsProps {
-  value: Level;
+  /** null: nothing picked yet (no pill is active), as on the first onboarding step. */
+  value: Level | null;
   onChange: (level: Level) => void;
   language: Language;
   style?: StyleProp<ViewStyle>;
@@ -26,7 +27,8 @@ export default function LevelPills({ value, onChange, language, style }: LevelPi
   return (
     <Segments
       options={options}
-      value={value}
+      // Segments marks the option whose key equals value; null matches none.
+      value={value as Level}
       onChange={onChange}
       accessibilityLabel={S.secExpertise}
       // One text size for all four in every language ("Intermediate" used to shrink to fit).
