@@ -22,10 +22,13 @@ export interface ScoreRowsProps<G extends RowGame> {
   onPress: (g: G) => void;
   onToggleFavorite: (g: G) => void;
   language: Language;
+  /** The status line for a row. Default: the game's own status. The Live screen passes the
+   *  phone-local start time for a game that has not started (ESPN's detail is Eastern time). */
+  statusText?: (g: G) => string;
   style?: StyleProp<ViewStyle>;
 }
 
-export default function ScoreRows<G extends RowGame>({ games, selectedId, isFavorite, onPress, onToggleFavorite, language, style }: ScoreRowsProps<G>) {
+export default function ScoreRows<G extends RowGame>({ games, selectedId, isFavorite, onPress, onToggleFavorite, language, statusText, style }: ScoreRowsProps<G>) {
   const { theme } = useTheme();
   const S = UI_STRINGS[language];
   if (!games.length) return null;
@@ -35,6 +38,7 @@ export default function ScoreRows<G extends RowGame>({ games, selectedId, isFavo
       {games.map((g, i) => {
         const sel = g.id === selectedId;
         const fav = isFavorite(g);
+        const status = statusText ? statusText(g) : g.status;
         const side = (abbr: string, score: string, logo?: string, flag?: string) => (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <View style={{ width: 22, alignItems: 'center' }}><TeamMark logo={logo} flag={flag} size={20} /></View>
@@ -57,7 +61,7 @@ export default function ScoreRows<G extends RowGame>({ games, selectedId, isFavo
               onPress={() => onPress(g)}
               accessibilityRole="button"
               accessibilityState={{ selected: sel }}
-              accessibilityLabel={`${g.awayTeam} ${g.awayScore}, ${g.homeTeam} ${g.homeScore}. ${g.isLive ? `${S.gvLive}, ` : ''}${g.status}`}
+              accessibilityLabel={`${g.awayTeam} ${g.awayScore}, ${g.homeTeam} ${g.homeScore}. ${g.isLive ? `${S.gvLive}, ` : ''}${status}`}
               accessibilityHint={sel ? S.gvRowHint : undefined}>
               <View style={{ flex: 1, gap: 4 }}>
                 {side(g.awayTeam, g.awayScore, g.awayLogo, g.awayFlag)}
@@ -70,7 +74,7 @@ export default function ScoreRows<G extends RowGame>({ games, selectedId, isFavo
                     <T variant="eyebrow" tone="live" style={{ fontSize: 10.5 }}>{S.gvLive}</T>
                   </View>
                 ) : null}
-                <T variant="small" numberOfLines={2} style={{ fontSize: 12.5, lineHeight: 16, textAlign: 'right' }}>{g.status}</T>
+                <T variant="small" numberOfLines={2} style={{ fontSize: 12.5, lineHeight: 16, textAlign: 'right' }}>{status}</T>
               </View>
             </TouchableOpacity>
             <TouchableOpacity

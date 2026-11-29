@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { View, Image, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, Theme } from '../lib/theme';
-import { Game, GameProbable } from '../lib/scoreboard';
+import { Game, GameProbable, toLocalDayString } from '../lib/scoreboard';
 import { Language } from '../lib/api';
 import { UI_STRINGS } from '../lib/strings';
 import WatchOn from './WatchOn';
@@ -26,14 +26,24 @@ interface Props {
 export const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // Device-LOCAL start time (never the game's tz / UTC). English weekday+month abbrevs match DateStrip.
-export const fmtLocal = (ms?: number): string => {
-  if (!ms) return '';
-  const d = new Date(ms);
+const fmtLocalTime = (d: Date): string => {
   let h = d.getHours();
   const m = d.getMinutes();
   const ampm = h >= 12 ? 'PM' : 'AM';
   h = h % 12 || 12;
-  return `${WD[d.getDay()]}, ${MO[d.getMonth()]} ${d.getDate()} · ${h}:${String(m).padStart(2, '0')} ${ampm}`;
+  return `${h}:${String(m).padStart(2, '0')} ${ampm}`;
+};
+export const fmtLocal = (ms?: number): string => {
+  if (!ms) return '';
+  const d = new Date(ms);
+  return `${WD[d.getDay()]}, ${MO[d.getMonth()]} ${d.getDate()} · ${fmtLocalTime(d)}`;
+};
+// The same device-LOCAL start in a short form for a score row: just the time ("12:00 PM") when the
+// game falls on the day being shown (`shownDay`, dashed YYYY-MM-DD local), else "Sun 12:00 PM".
+export const fmtLocalShort = (ms: number, shownDay?: string): string => {
+  const d = new Date(ms);
+  const day = toLocalDayString(d);
+  return day === shownDay ? fmtLocalTime(d) : `${WD[d.getDay()]} ${fmtLocalTime(d)}`;
 };
 
 export default function TuneInCard({ game, language, variant = 'tunein' }: Props) {

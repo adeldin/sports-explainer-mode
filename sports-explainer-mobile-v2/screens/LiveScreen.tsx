@@ -32,7 +32,7 @@ import VisionModal from '../components/VisionModal';
 import SportStrip from '../components/SportStrip';
 import UpdateBanner from '../components/UpdateBanner';
 import DateStrip from '../components/DateStrip';
-import TuneInCard from '../components/TuneInCard';
+import TuneInCard, { fmtLocalShort } from '../components/TuneInCard';
 import WatchOn from '../components/WatchOn';
 import LockedSection from '../components/LockedSection';
 import GolfLeaderboard from '../components/GolfLeaderboard';
@@ -1338,6 +1338,11 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
     />
   ) : null);
 
+  // A game that has not started shows its start in the PHONE's local time, built from the start date
+  // the same way the UP NEXT card does (ESPN's ready-made detail, "11/29 - 1:00 PM EST", is Eastern).
+  // Live and finished games keep their own status.
+  const preStatus = (g: Game) => (g.state === 'pre' && g.startTime ? fmtLocalShort(g.startTime, selectedDay) : g.status);
+
   // --- Game view pieces ---
   const posterHeader = selectedGame ? (gs?.header ?? headerFromGame(selectedGame)) : null;
   // Period maths for the chart and clock labels: football, basketball, hockey, baseball (lib/gameSummary.ts).
@@ -1352,7 +1357,9 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
     : { ...headerFromGame(selectedGame), state: boardState as 'pre' | 'in' | 'post', completed: isFinal };
   // Soccer reads the way its fans expect: a running minute (67'), HT, FT, AET or FT (pens).
   const soccerWords = { ft: S.scFullTime, ht: S.scHalfTime, aet: S.scAfterExtra, pens: S.scAfterPens };
-  const posterCenter = !selectedGame ? '' : posterCenterLabel(centerSrc, flowCfg, S.gvFinal, selectedGame.status, soccerWords);
+  const posterCenter = !selectedGame ? ''
+    : boardState === 'pre' ? preStatus(selectedGame)
+    : posterCenterLabel(centerSrc, flowCfg, S.gvFinal, selectedGame.status, soccerWords);
   // Baseball moments read "Top 7th" (translated); every other sport uses period and clock.
   const momentLabel = flow.innings
     ? (period: number, _clock: string, half?: 'top' | 'bottom') => inningLabel(period, half, { top: S.inTop, bottom: S.inBot })
@@ -1769,6 +1776,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                 }}
                 onToggleFavorite={g => onGameStar(g.id)}
                 language={language}
+                statusText={preStatus}
               />
             </>
           ) : onlyMyTeams && games.length > 0 ? (
