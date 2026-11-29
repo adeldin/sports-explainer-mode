@@ -39,7 +39,7 @@ const FIXED = [
   'sports.reorder.live', 'sports.reorder.settings',
   'paywall.shown', 'onboarding.complete',
   'update.shown', 'update.tap', 'settings.update',
-  'game.open', 'game.flow.scrub', 'game.numbers.note', 'game.numbers.ask', 'game.players.decode',
+  'game.open', 'game.watch.open', 'game.flow.scrub', 'game.numbers.note', 'game.numbers.ask', 'game.players.decode',
 ];
 
 export const FEATURES: readonly string[] = [

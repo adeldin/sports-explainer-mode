@@ -295,3 +295,43 @@ World Cup.
 14. The new soccer labels (nine stat names, two roles, PEN column, FT, HT, AET, FT (pens)) are in
     all ten languages. The short shootout column heads are worth a native check: French TAB,
     German ELF, Italian RIG, Japanese and Korean PK, Chinese 点球, Arabic ترجيح.
+
+## Watch buttons (added 2026-11-29, for Anthony's review)
+
+On a game that has not started, "Watch on CBS" is now a button. A tap opens the app that
+channel's games stream in; if the app is not on the phone, it opens the app's page in the App
+Store or Google Play. The list lives in `sports-explainer-mobile-v2/lib/watchApps.ts`.
+
+Which channel opens which app (this is the part to check; each line is a claim about where a
+channel can be watched):
+
+| Channel names as ESPN writes them | Opens |
+| --- | --- |
+| ESPN, ESPN2, ESPNU, ESPN+, ESPNEWS, ESPN Deportes, ABC, SEC Network, ACC Network | ESPN |
+| CBS, Paramount+, CBS Sports Network | Paramount+ |
+| NBC, Peacock, USA Net | Peacock |
+| FOX, FS1, FS2, Big Ten Network, FOX Deportes | FOX Sports |
+| Prime Video | Prime Video |
+| Netflix | Netflix |
+| Apple TV, MLS Season Pass | Apple TV |
+| TNT, TBS, truTV, HBO Max | HBO Max |
+| NFL Network | NFL |
+| MLB Network | MLB |
+| NBA TV | NBA |
+| YouTube | YouTube |
+| Disney+ | Disney+ |
+| Hulu | Hulu |
+
+Things to know:
+
+1. Most of these apps need a paid plan or a TV provider sign-in to play the game. The button
+   only opens the app; it promises nothing about access.
+2. Every other channel (regional sports channels, Universo, Telemundo, The CW, NHL Network) has
+   no button. It shows as a plain line in the same style as the date and the stadium.
+3. The App Store and Google Play listings were each checked on 2026-11-29 (name and publisher).
+4. Not checked: whether a tap opens an app that IS installed without passing through the store
+   page. That depends on each app's own link name, taken from public write-ups, and could not be
+   tried on a simulator. If a link name is wrong, the store page opens and its button reads
+   "Open", so it costs one extra tap. Seen working on Android: Apple TV not installed opens its
+   Google Play page.
+5. A game on two apps ("FOX, NFL Network") shows two buttons.

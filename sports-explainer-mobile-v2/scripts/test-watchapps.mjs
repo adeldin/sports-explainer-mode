@@ -1,0 +1,37 @@
+// Which app a TV channel opens, and how channels are grouped into buttons. No network.
+//   npx tsx scripts/test-watchapps.mjs
+import { WATCH_APPS, watchAppFor, groupBroadcasts, storeUrls } from '../lib/watchApps.ts';
+
+let pass = 0, fail = 0;
+const ok = (name, cond) => { cond ? pass++ : fail++; console.log(`  ${cond ? 'PASS' : 'FAIL'} — ${name}`); };
+const keyOf = c => watchAppFor(c)?.key ?? null;
+
+console.log('=== channel to app ===');
+ok('CBS opens Paramount+', keyOf('CBS') === 'paramount');
+ok('NBC opens Peacock', keyOf('NBC') === 'peacock');
+ok('FOX opens FOX Sports', keyOf('FOX') === 'foxsports');
+ok('ESPN, ESPN2 and ABC open ESPN', ['ESPN', 'ESPN2', 'ABC'].every(c => keyOf(c) === 'espn'));
+ok('Prime Video, Netflix, Peacock by their own names', keyOf('Prime Video') === 'prime' && keyOf('Netflix') === 'netflix' && keyOf('Peacock') === 'peacock');
+ok('case and spaces do not matter', keyOf('  usa  net ') === 'peacock');
+ok('a regional channel is NOT matched by its first word', keyOf('NBC Sports Chicago') === null && keyOf('FOX Sports Detroit') === null);
+ok('an unknown channel has no app', keyOf('Universo') === null && keyOf('') === null);
+
+console.log('=== grouping into buttons ===');
+const g1 = groupBroadcasts(['ESPN', 'ABC']);
+ok('"ESPN, ABC" is one ESPN button', g1.length === 1 && g1[0].app.key === 'espn' && g1[0].channels.join(',') === 'ESPN,ABC');
+const g2 = groupBroadcasts(['FOX', 'NFL Network']);
+ok('"FOX, NFL Network" is two buttons, in order', g2.length === 2 && g2[0].app.key === 'foxsports' && g2[1].app.key === 'nfl');
+const g3 = groupBroadcasts(['USA Net', 'Universo']);
+ok('"USA Net, Universo": one button, then Universo as plain text', g3.length === 2 && g3[0].app.key === 'peacock' && g3[1].app === null && g3[1].channels[0] === 'Universo');
+ok('repeats and blanks are dropped', groupBroadcasts(['CBS', 'cbs', ' ', 'CBS']).length === 1);
+ok('no channels gives nothing', groupBroadcasts(undefined).length === 0 && groupBroadcasts([]).length === 0);
+
+console.log('=== the data itself ===');
+const ids = WATCH_APPS.map(a => a.iosId), pkgs = WATCH_APPS.map(a => a.androidPackage);
+ok('every app has a numeric App Store id, a package and a scheme', WATCH_APPS.every(a => /^\d{9,10}$/.test(a.iosId) && /^[a-z0-9_.]+$/.test(a.androidPackage) && a.schemes.length > 0 && a.schemes.every(s => /^[a-z][a-z0-9+.-]*:\/\/$/.test(s))));
+ok('no store id or package is used twice', new Set(ids).size === ids.length && new Set(pkgs).size === pkgs.length);
+const all = WATCH_APPS.flatMap(a => a.channels);
+ok('no channel belongs to two apps, and all are lower case', new Set(all).size === all.length && all.every(c => c === c.toLowerCase().trim()));
+ok('store addresses', storeUrls(WATCH_APPS[0], 'ios')[0] === 'https://apps.apple.com/app/id317469184' && storeUrls(WATCH_APPS[0], 'android')[0] === 'market://details?id=com.espn.score_center');
+
+console.log(`\n${fail === 0 ? 'ALL PASS' : 'SOME FAILED'} — ${pass} passed, ${fail} failed`);
