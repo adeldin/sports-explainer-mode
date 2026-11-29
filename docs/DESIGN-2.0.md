@@ -75,6 +75,9 @@ moment a screen wants the eye on.
   `WhyMark` (dotted marker underline for explainable labels) and `CoachNote` (drawn marker circle
   with a question mark, a bold lead line, the explanation).
 - `SportIcon` (SvgXml from `lib/sportIconsXml.ts`) and `SportTile`.
+- `ScreenHeader`: the one page header for every tab. SPORTSWISE wordmark ("WISE" in orange) in the
+  display face, the tab's name after it on tabs other than Live, a one-line tagline, and a slot on
+  the right for the tab's own button. No tab draws its header by hand.
 - `GlassTabBar`: floating pill, blur, active tab is an orange pill with icon and label. Hidden in
   immersive (landscape game) mode exactly as the current bar is.
 - `ScorePoster`: stadium photo behind a dark gradient, team colour bars, huge score, score by

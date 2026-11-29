@@ -12,5 +12,6 @@ export { default as WhyMark } from './WhyMark';
 export { default as CoachNote } from './CoachNote';
 export { default as SportIcon, hasSportIcon } from './SportIcon';
 export { default as SportTile, tileOuterSize } from './SportTile';
+export { default as ScreenHeader } from './ScreenHeader';
 export { default as GlassTabBar, useTabBarSpace, TabBarSpacer, TAB_BAR_HEIGHT } from './GlassTabBar';
 export { FONT, SPACE, RADIUS, TILE_WHITE, withAlpha } from './tokens';

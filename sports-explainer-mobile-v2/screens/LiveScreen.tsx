@@ -56,7 +56,7 @@ import { favKey, parseFavKey, isFavTeam, isFavGame, toggledFavorites } from '../
 // only: every bit of state, fetching, refresh and free-limit logic stays in this screen.
 import { derivePlayHeadline } from '../lib/playHeadline';
 import { fetchGameSummary, GAME_SUMMARY_SPORTS, headerFromGame, swingLabel, flowConfig, posterCenterLabel, inningLabel, type GameSummary } from '../lib/gameSummary';
-import { T, Segments, LevelPills, Cta, SPACE } from '../components/ui2';
+import { T, Segments, LevelPills, Cta, ScreenHeader, SPACE } from '../components/ui2';
 import { ScorePoster, GameFlow, NumbersPanel, PlayersPanel } from '../components/live2';
 import TodayHero from '../components/live2/TodayHero';
 import ScoreRows from '../components/live2/ScoreRows';
@@ -1600,15 +1600,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
             strip and the date strip keep their own state and never re-run on a view switch. */}
         <View style={inGame ? styles.hidden : undefined}>
           {/* Header */}
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.headerTitle}>Sports<Text style={styles.headerTitleAccent}>wise</Text></Text>
-              <Text style={styles.headerTagline}>Watch and ask why.</Text>
-            </View>
-            <View style={styles.headerRight}>
-              {visionButton}
-            </View>
-          </View>
+          <ScreenHeader tagline="Watch and ask why." right={visionButton} />
 
           {/* "Update available" nudge: renders nothing unless this install is behind the store. */}
           <UpdateBanner S={S} />
@@ -2165,11 +2157,6 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // Full-screen layer drawn behind `safe`; centers the capture card on-screen
   // (real layout + full opacity for a reliable rasterize) but stays hidden.
   captureLayer: { ...StyleSheet.absoluteFillObject, zIndex: -1, alignItems: 'center', justifyContent: 'center' },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 12 },
-  headerTitle: { fontSize: 22, fontFamily: 'SpaceGrotesk_600SemiBold', color: t.textPrimary },
-  headerTitleAccent: { color: t.accent },
-  headerTagline: { color: t.textMuted, fontSize: 11, fontStyle: 'italic', marginTop: 1 },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   visionBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: t.surface, borderWidth: 1, borderColor: t.borderStrong, alignItems: 'center', justifyContent: 'center' },
   visionBtnIcon: { fontSize: 18 },
   tabsContainer: { height: 70, marginBottom: 10 },
