@@ -653,7 +653,19 @@ async function handleFetchGames(sport) {
       return Array.from(new Set(names)).join(', ');
     };
     const state = statusType?.state || 'pre';
-    const statusLabel = statusType?.shortDetail || statusType?.description || '';
+    // Not-yet-started games: ESPN's shortDetail ("11/28 - 11:40 AM EST") is always US Eastern time.
+    // For a plain scheduled game with a known time, show the start in the browser's own time zone
+    // instead (same wording as the app). Live, final, postponed and TBD keep ESPN's label.
+    const preLocal = (() => {
+      if (statusType?.state !== 'pre') return '';
+      if (statusType?.name && statusType.name !== 'STATUS_SCHEDULED') return '';
+      if (comp.timeValid === false) return '';
+      const ms = dateStr ? Date.parse(dateStr) : NaN;
+      if (!Number.isFinite(ms)) return '';
+      const d = new Date(ms);
+      return `${d.getMonth() + 1}/${d.getDate()} - ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+    })();
+    const statusLabel = preLocal || statusType?.shortDetail || statusType?.description || '';
     return {
       id: String(id),
       home: name(home), away: name(away),                 // legacy (displayName) — popup/selector

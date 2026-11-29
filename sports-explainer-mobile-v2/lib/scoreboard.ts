@@ -276,6 +276,23 @@ export async function fetchScoreboard(
     // Core events carry status on competitions[0].status (resolved in expandEvent);
     // site events carry it on the event. Prefer whichever is present.
     const st = comp?.status?.type ? comp.status : e.status;
+    // Not-yet-started cards: ESPN's ready-made shortDetail ("11/28 - 11:40 AM EST") is always written
+    // in US Eastern time, whatever the phone's time zone. Seen 2026-11-28 on a Central-time phone: the
+    // card said 11:40 AM EST while the Next games sheet said 10:40 AM. For a plain scheduled game, build
+    // the same "M/D - h:mm AM" text from the real start (event date) in the PHONE's time, worded like
+    // the Next games sheet. Anything else (live clock, final, postponed, delayed, time TBD) returns
+    // undefined so ESPN's own label stays.
+    const preLocal = ((): string | undefined => {
+      if (st?.type?.state !== 'pre') return undefined;
+      const name = st?.type?.name;
+      if (name && name !== 'STATUS_SCHEDULED') return undefined;
+      if (comp?.timeValid === false || e?.timeValid === false) return undefined;
+      const ms = e?.date ? Date.parse(e.date) : NaN;
+      if (!Number.isFinite(ms)) return undefined;
+      const d = new Date(ms);
+      const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+      return `${d.getMonth() + 1}/${d.getDate()} - ${time}`;
+    })();
     return {
       id: String(e.id),
       homeTeam: teamName(home),
@@ -286,7 +303,7 @@ export async function fetchScoreboard(
       awayScore: scoreOf(away),
       homeLogo: logoOf(home),
       awayLogo: logoOf(away),
-      status: st?.type?.shortDetail || st?.type?.description || '',
+      status: preLocal || st?.type?.shortDetail || st?.type?.description || '',
       isLive: st?.type?.state === 'in',
       state: st?.type?.state,                          // ADDITIVE
       startTime: e.date ? Date.parse(e.date) : undefined, // ADDITIVE
