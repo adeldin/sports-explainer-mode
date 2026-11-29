@@ -1,19 +1,21 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { View, Text, TouchableOpacity, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Pressable, ScrollView, StyleSheet } from 'react-native';
 import Animated, {
   useSharedValue, useAnimatedStyle, withTiming, withSequence, withDelay, runOnJS, Easing,
   interpolateColor,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 
-import { useAppState, RANK_EMOJI } from '../../lib/appState';
+import { useAppState } from '../../lib/appState';
+import { T, FONT } from '../ui2';
+import { StateCard, Prompt, useScoreFeedback, GameScoreHeader, GOOD, BAD } from './kit';
 import { useTheme, Theme } from '../../lib/theme';
 import { getGlossary, GlossaryEntry } from '../../lib/glossary';
 import type { AcademyGameProps } from '../../lib/academyGames';
 import { markHappyMoment, clearHappyMoment } from '../../lib/reviewPrompt';
 
-const CORRECT = '#34C759';
-const WRONG = '#FF3B30';
+const CORRECT = GOOD;
+const WRONG = BAD;
 
 // Tunable: pairs dealt per round, and points awarded per correct pair (a 5-pair round
 // ≈ 25, comparable to a strong quiz streak). Flat + level-agnostic, like Term Match was.
@@ -124,7 +126,13 @@ function BoardTile({
 
   const disabled = mode === 'cleared';
   return (
-    <Pressable onPress={onPress} disabled={disabled} style={styles.tilePress}>
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={styles.tilePress}
+      accessibilityRole="button"
+      accessibilityLabel={text}
+      accessibilityState={{ selected: mode === 'selected', disabled }}>
       <Animated.View
         style={[
           styles.tile,
@@ -132,11 +140,12 @@ function BoardTile({
           mode === 'cleared' && styles.tileCleared,
           aStyle,
         ]}>
-        <Text
+        <T
+          variant="small"
           style={[styles.tileText, (mode === 'cleared') && styles.tileTextCleared]}
           numberOfLines={3}>
           {text}
-        </Text>
+        </T>
       </Animated.View>
     </Pressable>
   );
@@ -148,8 +157,8 @@ function BoardTile({
 //
 // Combo-on-exit is a non-issue: there's no persistent combo, and every correct pair already
 // banked via awardPoints() before the player can leave.
-export default function MatchGame({ sportKeys, categoryEmoji }: AcademyGameProps) {
-  const { points, rank, awardPoints } = useAppState();
+export default function MatchGame({ sportKeys }: AcademyGameProps) {
+  const { awardPoints } = useAppState();
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
@@ -174,34 +183,10 @@ export default function MatchGame({ sportKeys, categoryEmoji }: AcademyGameProps
 
   useEffect(() => () => { if (wrongTimer.current) clearTimeout(wrongTimer.current); }, []);
 
-  // "+N" float + points pulse (same slim-header pattern as QuizGame / Term Match).
-  const [pointsFloat, setPointsFloat] = useState<string | null>(null);
-  const pointsFloatOpacity = useSharedValue(0);
-  const pointsFloatY = useSharedValue(0);
-  const pointsPulse = useSharedValue(1);
-
-  const flashPointsGain = (amount: number) => {
-    setPointsFloat(`+${amount}`);
-    pointsFloatOpacity.value = 0;
-    pointsFloatY.value = 0;
-    pointsFloatOpacity.value = withSequence(
-      withTiming(1, { duration: 160, easing: Easing.out(Easing.quad) }),
-      withDelay(400, withTiming(0, { duration: 350 }, finished => {
-        if (finished) runOnJS(setPointsFloat)(null);
-      })),
-    );
-    pointsFloatY.value = withTiming(-44, { duration: 900, easing: Easing.out(Easing.quad) });
-    pointsPulse.value = withSequence(
-      withTiming(1.22, { duration: 150, easing: Easing.out(Easing.quad) }),
-      withTiming(1, { duration: 220 }),
-    );
-  };
-
-  const pointsFloatStyle = useAnimatedStyle(() => ({
-    opacity: pointsFloatOpacity.value,
-    transform: [{ translateY: pointsFloatY.value }],
-  }));
-  const pointsPulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pointsPulse.value }] }));
+  // "+N" float + points pulse (the kit's shared header). No combo in this game, so no
+  // milestone banner and no rank-up panel, as before.
+  const feedback = useScoreFeedback(0);
+  const flashPointsGain = (amount: number) => feedback.flashPointsGain(amount, false);
 
   const roundComplete = !!round && cleared.length === round.size;
   useEffect(() => { if (roundComplete) markHappyMoment('round-complete'); }, [roundComplete]);
@@ -241,35 +226,24 @@ export default function MatchGame({ sportKeys, categoryEmoji }: AcademyGameProps
 
   return (
     <View style={styles.root}>
-      {/* Slim in-game header — the anchor for the "+N" float / points pulse. */}
-      <View style={styles.statHeader}>
-        <Animated.Text style={[styles.statPts, pointsPulseStyle]} numberOfLines={1}>
-          {categoryEmoji ? `${categoryEmoji}  ` : ''}{RANK_EMOJI[rank.name] ?? '🔰'} {rank.name} · {points} pts
-        </Animated.Text>
-        {pointsFloat && (
-          <Animated.View style={[styles.pointsFloat, pointsFloatStyle]} pointerEvents="none">
-            <Text style={styles.pointsFloatText}>{pointsFloat}</Text>
-          </Animated.View>
-        )}
-      </View>
+      {/* Slim in-game header: rank and points only (no streak line in Match Up). */}
+      <GameScoreHeader fx={feedback} sport={sportKeys[0]} />
 
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         {!round ? (
           // Dead path at full parity (every sport has ≥ N labeled terms) — guarded anyway.
-          <View style={styles.card}>
-            <Text style={styles.emptyText}>Not enough terms yet for this sport.</Text>
-          </View>
+          <StateCard icon="link" body="Not enough terms yet for this sport." />
         ) : roundComplete ? (
-          <View style={styles.card}>
-            <Text style={styles.doneTitle}>Round complete! 🎉</Text>
-            <Text style={styles.doneBody}>Nice pairing. Deal a fresh board?</Text>
-            <TouchableOpacity onPress={nextRound} activeOpacity={0.85} style={styles.nextBtn}>
-              <Text style={styles.nextBtnText}>Next round →</Text>
-            </TouchableOpacity>
-          </View>
+          <StateCard
+            icon="trophy"
+            title="Round complete!"
+            body="Nice pairing. Deal a fresh board?"
+            actionLabel="Next round"
+            onAction={nextRound}
+          />
         ) : (
           <>
-            <Text style={styles.prompt}>Tap a term, then its meaning.</Text>
+            <Prompt style={{ marginBottom: 16 }}>Tap a term, then its meaning.</Prompt>
             <View style={styles.board}>
               <View style={styles.col}>
                 {round.termTiles.map(t => (
@@ -284,7 +258,7 @@ export default function MatchGame({ sportKeys, categoryEmoji }: AcademyGameProps
                 ))}
               </View>
             </View>
-            <Text style={styles.progress}>{cleared.length} / {round.size} matched</Text>
+            <T variant="small" tone="muted" tabular style={styles.progress}>{cleared.length} / {round.size} matched</T>
           </>
         )}
       </ScrollView>
@@ -294,33 +268,18 @@ export default function MatchGame({ sportKeys, categoryEmoji }: AcademyGameProps
 
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
-  statHeader: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, alignItems: 'center', gap: 4 },
-  statPts: { color: t.accent, fontSize: 15, fontWeight: '900' },
-  pointsFloat: { position: 'absolute', top: 4, right: 20 },
-  pointsFloatText: { color: t.accent, fontSize: 20, fontWeight: '900' },
   scrollContent: { paddingHorizontal: 16, paddingBottom: 48 },
-  prompt: { color: t.textPrimary, fontSize: 16, fontWeight: '800', marginBottom: 16 },
-  // Two-column board: terms left, shuffled labels right.
+  // Two-column board: terms left, shuffled labels right (a different shade).
   board: { flexDirection: 'row', gap: 12 },
   col: { flex: 1, gap: 10 },
-  tilePress: { borderRadius: 14 },
+  tilePress: { borderRadius: 16 },
   tile: {
-    minHeight: 64, borderRadius: 14, borderWidth: 1, borderColor: t.border, backgroundColor: t.surfaceAlt,
+    minHeight: 64, borderRadius: 16, borderWidth: 1, borderColor: t.border, backgroundColor: t.surfaceAlt,
     alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 10,
   },
   tileSelected: { borderColor: t.accent, borderWidth: 2 },
   tileCleared: { borderColor: CORRECT },
-  tileText: { color: t.textPrimary, fontSize: 14, fontWeight: '700', textAlign: 'center', lineHeight: 18 },
-  tileTextCleared: { color: '#ffffff', fontWeight: '800' },
-  progress: { color: t.textMuted, fontSize: 13, fontWeight: '700', textAlign: 'center', marginTop: 16 },
-  // Round-complete + empty cards.
-  card: {
-    backgroundColor: t.surface, borderRadius: 18, padding: 20, borderWidth: 1, borderColor: t.border,
-    alignItems: 'center',
-  },
-  doneTitle: { color: t.accent, fontSize: 20, fontWeight: '900', marginBottom: 6 },
-  doneBody: { color: t.textSecondary, fontSize: 14, lineHeight: 20, marginBottom: 16, textAlign: 'center' },
-  nextBtn: { backgroundColor: t.accent, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 22 },
-  nextBtnText: { color: t.onAccent, fontSize: 15, fontWeight: '900' },
-  emptyText: { color: t.textSecondary, fontSize: 15, lineHeight: 22, textAlign: 'center' },
+  tileText: { color: t.textPrimary, fontFamily: FONT.textBold, textAlign: 'center', fontSize: 14, lineHeight: 18 },
+  tileTextCleared: { color: '#ffffff' },
+  progress: { fontFamily: FONT.textBold, textAlign: 'center', marginTop: 16 },
 });
