@@ -181,7 +181,12 @@ export default function AcademyScreen({ route }: AcademyScreenProps) {
   const isFocused = useIsFocused();
   useEffect(() => {
     if (!activeGameId || !isFocused) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setActiveGameId(null); return true; });
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setActiveGameId(null);
+      // The same rating rule as the on-screen back button.
+      askForReviewIfHappy(() => navigation.isFocused() && activeGameRef.current === null);
+      return true;
+    });
     return () => sub.remove();
   }, [activeGameId, isFocused]);
 

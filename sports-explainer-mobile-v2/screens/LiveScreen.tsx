@@ -1470,7 +1470,10 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
             renders the no-events state intentionally when the match is early/goalless. Free. */}
         {isSoccer(sport) && result && (
           <MatchTimeline
-            events={result.events || []}
+            // The server's events when it sent any; otherwise ESPN's key events from the game
+            // summary. (Seen 2026-11-29: the server sent none for a Premier League match with a
+            // goal, two cards and a substitution, and the card read "No key events yet".)
+            events={result.events?.length ? result.events : (gs?.timeline ?? [])}
             language={language}
             teams={selectedGame ? {
               home: { name: selectedGame.homeTeamFull ?? selectedGame.homeTeam, logo: selectedGame.homeLogo },

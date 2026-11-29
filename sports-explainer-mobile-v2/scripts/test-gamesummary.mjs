@@ -35,8 +35,7 @@ import {
   parseGameSummary, parseWinChance, parseHeader, regulationSeconds, clockLabel, periodLabel,
   biggestSwings, GAME_SUMMARY_SPORTS, headerFromGame, shortPlayLabel,
   swingLabel, clockSeconds, flowConfig, boardPeriodLabels, SWING_MIN_POINTS,
-  posterCenterLabel, isNamedBreak, inningLabel, englishOrdinal, pitchingDecision, HALF_INNING_SECONDS,
-} from '../lib/gameSummary.ts';
+  posterCenterLabel, isNamedBreak, inningLabel, englishOrdinal, pitchingDecision, HALF_INNING_SECONDS, parseSoccerTimeline } from '../lib/gameSummary.ts';
 import { UI_STRINGS } from '../lib/strings.ts';
 import { teamStatNote, playerStatNote, STAT_NOTES_FOR_REVIEW } from '../lib/statNotes.ts';
 
@@ -780,6 +779,21 @@ console.log('\n=== 26. Soccer definitions, labels and possession ===');
   check('every new soccer label is in all ten languages', Object.keys(UI_STRINGS).length === 10 && Object.values(UI_STRINGS).every(S => newKeys.every(k => typeof S[k] === 'string' && S[k].trim())));
   check('no long dashes in the new soccer labels', Object.values(UI_STRINGS).every(S => newKeys.every(k => !/[‒-―]/.test(S[k]))));
   check('the four poster words differ in every language', Object.values(UI_STRINGS).every(S => new Set([S.scFullTime, S.scHalfTime, S.scAfterExtra, S.scAfterPens]).size === 4));
+}
+
+console.log('\nSoccer: Match Timeline rows from ESPN key events');
+{
+  const epl = parseSoccerTimeline(load('summary-epl-401879226.json'));
+  check('Brentford 4 Man Utd 0: four goals', epl.filter(e => e.type === 'Goal').length === 4);
+  check('first goal: minute, team, scorer and assist', epl[0].minute === 19 && epl[0].team === 'Brentford' && epl[0].player === 'Callum Wilson' && epl[0].detail === 'assist Dango Ouattara');
+  check('a substitution names who came off', epl.some(e => e.type === 'Substitution' && e.player === 'Luke Shaw' && e.detail === 'for Lisandro Martínez'));
+  check('only the kinds the timeline draws', epl.every(e => ['Goal', 'Yellow Card', 'Red Card', 'Substitution', 'Missed Penalty'].includes(e.type)));
+  const og = parseSoccerTimeline(load('summary-laliga-401882804-og.json'));
+  check('an own goal says so', og.some(e => e.type === 'Goal' && e.detail === 'own goal'));
+  check('a missed penalty and a red card are kept', og.some(e => e.type === 'Missed Penalty') && og.some(e => e.type === 'Red Card'));
+  const pens = parseSoccerTimeline(load('summary-worldcup-760489-pens.json'));
+  check('shootout kicks are left out', pens.filter(e => e.type === 'Goal').length === 2 || pens.filter(e => e.type === 'Goal').every(e => (e.minute ?? 0) <= 120));
+  check('no data gives no rows', parseSoccerTimeline(null).length === 0 && parseSoccerTimeline({}).length === 0);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

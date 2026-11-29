@@ -97,6 +97,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Sport } from './api';
 import { flattenSummaryPlays } from './scoringPlays';
+import type { MatchEvent } from './matchTimeline';
 
 // ---------- exported types ----------
 
@@ -286,6 +287,9 @@ export interface GameSummary {
   leaders: PlayerLeader[] | null;
   winChance: WinChanceSeries | null;
   scoringChances: ScoringChance[] | null;
+  /** Soccer only: goals, cards, substitutions and missed penalties from ESPN's key events, for the
+   *  Match Timeline when the server sent none. */
+  timeline?: MatchEvent[];
 }
 
 // ---------- per-sport config ----------
@@ -564,7 +568,39 @@ export function parseGameSummary(sport: Sport, data: any, eventId = ''): GameSum
     leaders: parseLeaders(sport, data),
     winChance,
     scoringChances: parseScoringChances(sport, data, winChance, header),
+    timeline: cfg.soccer ? parseSoccerTimeline(data) : undefined,
   };
+}
+
+/** ESPN's soccer key events as Match Timeline rows. Only the kinds the timeline draws: goals (own
+ *  goals and penalties said so), yellow and red cards, substitutions, missed penalties. Kick-off,
+ *  half-time, delays and shootout kicks are left out. The minute is the whole minute ("45'+2'" is
+ *  45), as the timeline shows one number. English labels, like the server's own events. */
+export function parseSoccerTimeline(data: any): MatchEvent[] {
+  const out: MatchEvent[] = [];
+  const events: any[] = Array.isArray(data?.keyEvents) ? data.keyEvents : [];
+  for (const e of events) {
+    const per = Number(e?.period?.number);
+    if (e?.shootout === true || (Number.isFinite(per) && per > 4)) continue;
+    const kind = String(e?.type?.type ?? e?.type?.text ?? '').toLowerCase();
+    const parts: any[] = Array.isArray(e?.participants) ? e.participants : [];
+    const name = (i: number): string | undefined => parts[i]?.athlete?.displayName || undefined;
+    const m = /\d+/.exec(String(e?.clock?.displayValue ?? ''));
+    const base = { minute: m ? Number(m[0]) : undefined, team: e?.team?.displayName || undefined, player: name(0) };
+    if (e?.scoringPlay === true) {
+      const own = /own/.test(kind), pen = /penalty/.test(kind);
+      out.push({ ...base, type: 'Goal', detail: own ? 'own goal' : pen ? 'penalty' : name(1) ? `assist ${name(1)}` : undefined });
+    } else if (/penalty/.test(kind) && /(miss|saved)/.test(kind)) {
+      out.push({ ...base, type: 'Missed Penalty' });
+    } else if (/red/.test(kind)) {
+      out.push({ ...base, type: 'Red Card', detail: /yellow/.test(kind) ? 'second yellow' : undefined });
+    } else if (/yellow/.test(kind)) {
+      out.push({ ...base, type: 'Yellow Card' });
+    } else if (/substitution/.test(kind)) {
+      out.push({ ...base, type: 'Substitution', detail: name(1) ? `for ${name(1)}` : undefined });
+    }
+  }
+  return out;
 }
 
 // ---------- small helpers ----------
