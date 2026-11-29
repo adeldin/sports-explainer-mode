@@ -124,7 +124,7 @@ export default function SettingsScreen({ onOpenMySports }: Props) {
             means underneath. Tapping a pill changes the level at once. */}
         <Section label={S.secExpertise}>
           <LevelPills value={level} onChange={setLevel} language={language} />
-          <LevelGuide value={level} language={language} style={{ marginTop: 10 }} />
+          <LevelGuide value={level} language={language} onChange={setLevel} style={{ marginTop: 10 }} />
         </Section>
 
         <Section label={S.secAppearance}>

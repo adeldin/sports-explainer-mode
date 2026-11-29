@@ -125,8 +125,12 @@ export default function Onboarding({ language, onComplete }: Props) {
 
           {/* The same level control as Settings and the Today hero, with what each level means. */}
           <View style={{ flex: 1, justifyContent: 'center', gap: 12 }}>
-            <LevelPills value={selectedLevel} onChange={setSelectedLevel} language={language} />
-            <LevelGuide value={selectedLevel} language={language} />
+            {/* Own wrapper: the pills row is a sideways scroller, which would otherwise stretch to
+                fill this centred column. */}
+            <View>
+              <LevelPills value={selectedLevel} onChange={setSelectedLevel} language={language} />
+            </View>
+            <LevelGuide value={selectedLevel} language={language} onChange={setSelectedLevel} />
           </View>
 
           <Cta
