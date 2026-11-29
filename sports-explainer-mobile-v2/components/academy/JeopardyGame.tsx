@@ -247,6 +247,7 @@ export default function JeopardyGame({ sportKeys }: AcademyGameProps) {
           <CrestFallback />
         ) : (
           <CrestHero
+            key={round.subject.id}
             uri={round.subject.logo}
             zoom={round.zoom}
             seed={Number(round.subject.id) || round.subject.displayName.length}

@@ -240,7 +240,9 @@ export default function TeamPickGame({ sportKeys, variant }: AcademyGameProps & 
       <GameScoreHeader fx={feedback} combo={combo} idle={variant === 'kit-clash' ? 'Two colors, one team!' : 'Know the crest, name the team!'} sport={sportKeys[0]} />
 
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        {status === 'loading' ? (
+        {status === 'loading' || (status === 'ready' && !deck.length && subjects.length > 0) ? (
+          // The second case is the one render between the team list arriving and the deck being
+          // dealt: keep the spinner instead of flashing the offline card for a frame.
           <StateCard loading body="Calling up the teams…" />
         ) : status === 'error' || !round || !teaching ? (
           // The friendly offline state: live data will fail sometimes; a blank
@@ -265,6 +267,9 @@ export default function TeamPickGame({ sportKeys, variant }: AcademyGameProps & 
               <KitSwatches primary={round.subject.color} alt={round.subject.altColor} />
             ) : round.mode === 'crest' ? (
               <CrestHero
+                // Keyed by team so a crest that failed earlier does not leave the next team's
+                // panel stuck on the placeholder.
+                key={round.subject.id}
                 uri={round.subject.logo}
                 zoom={round.zoom}
                 seed={Number(round.subject.id) || round.subject.displayName.length}

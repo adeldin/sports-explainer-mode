@@ -248,6 +248,7 @@ export default function HigherOrLowerGame({ sportKeys }: AcademyGameProps) {
                 accessibilityLabel={judged ? `${round.a.displayName}, ${round.aDisplay}` : round.a.displayName}
                 onPress={() => choose(0)}>
                 <TeamStatCard
+                  key={round.a.displayName}
                   name={round.a.displayName}
                   abbr={round.a.abbr}
                   logo={round.a.logo}
@@ -266,6 +267,7 @@ export default function HigherOrLowerGame({ sportKeys }: AcademyGameProps) {
                 accessibilityLabel={judged ? `${round.b.displayName}, ${round.bDisplay}` : round.b.displayName}
                 onPress={() => choose(1)}>
                 <TeamStatCard
+                  key={round.b.displayName}
                   name={round.b.displayName}
                   abbr={round.b.abbr}
                   logo={round.b.logo}

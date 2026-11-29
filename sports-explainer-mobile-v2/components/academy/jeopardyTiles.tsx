@@ -251,6 +251,7 @@ export function TablePair({ round, chosen, onChoose }: {
     <View style={s.compareRow}>
       <TouchableOpacity style={s.cardTouch} activeOpacity={0.85} disabled={judged} accessibilityRole="button" accessibilityLabel={judged ? `${round.a.displayName}, ${round.aDisplay}` : round.a.displayName} onPress={() => onChoose(0)}>
         <TeamStatCard
+          key={round.a.displayName}
           name={round.a.displayName} abbr={round.a.abbr} logo={round.a.logo}
           judged={judged} isAnswer={round.answer === 0} isChosen={chosen === 0}
           statValue={round.aDisplay}
@@ -259,6 +260,7 @@ export function TablePair({ round, chosen, onChoose }: {
       <VsBadge />
       <TouchableOpacity style={s.cardTouch} activeOpacity={0.85} disabled={judged} accessibilityRole="button" accessibilityLabel={judged ? `${round.b.displayName}, ${round.bDisplay}` : round.b.displayName} onPress={() => onChoose(1)}>
         <TeamStatCard
+          key={round.b.displayName}
           name={round.b.displayName} abbr={round.b.abbr} logo={round.b.logo}
           judged={judged} isAnswer={round.answer === 1} isChosen={chosen === 1}
           statValue={round.bDisplay}
@@ -374,8 +376,9 @@ const makeStyles = (t: Theme) => StyleSheet.create({
     height: 52, borderRadius: RADIUS.chip, borderWidth: 1.5, borderColor: withAlpha(t.accent, 0.55),
     backgroundColor: withAlpha(t.accent, 0.1), alignItems: 'center', justifyContent: 'center',
   },
-  tileDone: { borderColor: t.border, backgroundColor: t.surface, opacity: 0.55 },
-  tileMissed: { borderColor: t.border, backgroundColor: t.surface, opacity: 0.55 },
+  // Answered tiles fade; the edge says won (green) or missed (red), not only the tick or cross.
+  tileDone: { borderColor: withAlpha(GOOD, 0.7), backgroundColor: t.surface, opacity: 0.55 },
+  tileMissed: { borderColor: withAlpha(BAD, 0.7), backgroundColor: t.surface, opacity: 0.55 },
   tileValue: { fontSize: 22, lineHeight: 24 },
   // clue chrome
   chipRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
