@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { View, ScrollView, StyleSheet } from 'react-native';
+import { T } from '../ui2';
 import Animated, {
   useSharedValue, useAnimatedStyle, withTiming, withSequence, withDelay, runOnJS, Easing,
 } from 'react-native-reanimated';
@@ -8,12 +9,13 @@ import { Circle, Rect, Line, Ellipse, Polygon, Text as SvgText } from 'react-nat
 import * as Haptics from 'expo-haptics';
 
 import { Level } from '../../lib/api';
-import { useAppState, getRank, RANK_EMOJI } from '../../lib/appState';
+import { useAppState, getRank } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import { scheduleQuizReminder } from '../../lib/notifications';
 import {
   FootballField, SoccerPitch, BaseballDiamond, BasketballCourt, HockeyRink,
   TennisCourt, CricketGround, GolfHole, RugbyPitch, VerdictCard, NextButton, LosMarker, FE,
+  StateCard, Prompt, useScoreFeedback, GameScoreHeader,
 } from './kit';
 import {
   ZONE_TAP, SURFACE_FOR_SPORT, poolForLevel, zoneSportForKeys, regionCenter,
@@ -21,7 +23,7 @@ import {
 } from '../../lib/zoneTap';
 import type { ZoneMark } from '../../lib/zoneTap';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { markHappyMoment, clearHappyMoment } from '../../lib/reviewPrompt';
+import { clearHappyMoment } from '../../lib/reviewPrompt';
 
 // Same scoring contract as QuizGame (the canonical award block, copied verbatim):
 // base points by the answered scenario's difficulty tier + a capped combo bonus.
@@ -140,8 +142,8 @@ function shuffle<T>(arr: T[]): T[] {
 // Answers are tapped regions, not multiple choice; after the tap the correct region
 // highlights and the VerdictCard re-explains the spot at all four depths (the teaching
 // beat). Scenario banks live in lib/zoneTap + lib/zoneTapBank/* (pure data).
-export default function ZoneTapGame({ sportKeys, categoryEmoji }: AcademyGameProps) {
-  const { level, notificationsEnabled, dailyStreak, recordQuizActivity, points, rank, awardPoints } = useAppState();
+export default function ZoneTapGame({ sportKeys }: AcademyGameProps) {
+  const { level, notificationsEnabled, dailyStreak, recordQuizActivity, points, awardPoints } = useAppState();
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
@@ -197,52 +199,10 @@ export default function ZoneTapGame({ sportKeys, categoryEmoji }: AcademyGamePro
 
   // In-session consecutive-correct counter (resets on a wrong answer or on unmount).
   const [combo, setCombo] = useState(0);
-  const [milestone, setMilestone] = useState<string | null>(null);
-  const prevCombo = useRef(0);
-  const comboScale = useSharedValue(1);
-  const milestoneOpacity = useSharedValue(0);
+  // The header's bounce, milestone banner, "+N" float, points pulse and rank-up moment (kit).
+  const feedback = useScoreFeedback(combo);
+  const { flashPointsGain, celebrateRankUp } = feedback;
 
-  // "+N" micro-reward float + the points-number pulse.
-  const [pointsFloat, setPointsFloat] = useState<string | null>(null);
-  const pointsFloatOpacity = useSharedValue(0);
-  const pointsFloatY = useSharedValue(0);
-  const pointsPulse = useSharedValue(1);
-
-  // Rank-up beat (one-time, on crossing a tier).
-  const [rankUp, setRankUp] = useState<string | null>(null);
-  const rankUpOpacity = useSharedValue(0);
-  const rankUpScale = useSharedValue(0.8);
-
-  // Bounce the combo counter on each increment; bigger bounce + a milestone banner at
-  // 3 / 5 / 7 / 10. (Copied verbatim from QuizGame — the shared feedback grammar.)
-  useEffect(() => {
-    const prev = prevCombo.current;
-    prevCombo.current = combo;
-    if (combo <= prev || combo === 0) return;
-    if (combo === 5) markHappyMoment('five-in-a-row');
-
-    const isMilestone = combo === 3 || combo === 5 || combo === 7 || combo === 10;
-    comboScale.value = withSequence(
-      withTiming(isMilestone ? 1.3 : 1.15, { duration: isMilestone ? 180 : 120, easing: Easing.out(Easing.quad) }),
-      withTiming(1, { duration: isMilestone ? 220 : 140 }),
-    );
-
-    if (isMilestone) {
-      setMilestone(
-        combo === 3 ? 'Heating up! 🔥'
-        : combo === 5 ? 'On fire! 🔥🔥'
-        : combo === 7 ? 'Unstoppable! ⚡'
-        : 'Legendary! 🏆',
-      );
-      milestoneOpacity.value = withSequence(
-        withTiming(1, { duration: 200 }),
-        withDelay(1600, withTiming(0, { duration: 300 }, finished => {
-          if (finished) runOnJS(setMilestone)(null);
-        })),
-      );
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [combo]);
 
   // Any answer (right OR wrong) counts as activity — daily streak + the "come back"
   // reminder, both once per mount (verbatim from QuizGame).
@@ -260,49 +220,7 @@ export default function ZoneTapGame({ sportKeys, categoryEmoji }: AcademyGamePro
     }
   };
 
-  const flashPointsGain = (amount: number, hasCombo: boolean) => {
-    setPointsFloat(`+${amount}${hasCombo ? ' 🔥' : ''}`);
-    pointsFloatOpacity.value = 0;
-    pointsFloatY.value = 0;
-    pointsFloatOpacity.value = withSequence(
-      withTiming(1, { duration: 160, easing: Easing.out(Easing.quad) }),
-      withDelay(450, withTiming(0, { duration: 350 }, finished => {
-        if (finished) runOnJS(setPointsFloat)(null);
-      })),
-    );
-    pointsFloatY.value = withTiming(-46, { duration: 960, easing: Easing.out(Easing.quad) });
-    pointsPulse.value = withSequence(
-      withTiming(1.22, { duration: 150, easing: Easing.out(Easing.quad) }),
-      withTiming(1, { duration: 220 }),
-    );
-  };
 
-  const celebrateRankUp = (newRankName: string) => {
-    setRankUp(`${RANK_EMOJI[newRankName] ?? '🎉'} ${newRankName}`);
-    rankUpScale.value = 0.8;
-    rankUpScale.value = withSequence(
-      withTiming(1.1, { duration: 220, easing: Easing.out(Easing.quad) }),
-      withTiming(1, { duration: 180 }),
-    );
-    rankUpOpacity.value = withSequence(
-      withTiming(1, { duration: 220 }),
-      withDelay(1700, withTiming(0, { duration: 400 }, finished => {
-        if (finished) runOnJS(setRankUp)(null);
-      })),
-    );
-  };
-
-  const comboStyle = useAnimatedStyle(() => ({ transform: [{ scale: comboScale.value }] }));
-  const milestoneStyle = useAnimatedStyle(() => ({ opacity: milestoneOpacity.value }));
-  const pointsFloatStyle = useAnimatedStyle(() => ({
-    opacity: pointsFloatOpacity.value,
-    transform: [{ translateY: pointsFloatY.value }],
-  }));
-  const pointsPulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pointsPulse.value }] }));
-  const rankUpStyle = useAnimatedStyle(() => ({
-    opacity: rankUpOpacity.value,
-    transform: [{ scale: rankUpScale.value }],
-  }));
 
   const choose = async (spot: ZoneSpot) => {
     if (!scenario || chosen !== null) return;
@@ -450,59 +368,27 @@ export default function ZoneTapGame({ sportKeys, categoryEmoji }: AcademyGamePro
     art = <RugbyPitch>{spotNodes}</RugbyPitch>;
   }
 
-  const comboLabel =
-    combo >= 5 ? `🔥🔥 ${combo} in a row!`
-    : combo >= 3 ? `🔥 ${combo} in a row!`
-    : combo >= 1 ? `🎯 ${combo} in a row!`
-    : 'Tap the spot on the field! 📍';
 
   return (
     <View style={styles.root}>
-      {/* Slim in-game header — the anchor for the points feedback (QuizGame pattern). */}
-      <View style={styles.statHeader}>
-        <Animated.Text style={[styles.statPts, pointsPulseStyle]} numberOfLines={1}>
-          {categoryEmoji ? `${categoryEmoji}  ` : ''}{RANK_EMOJI[rank.name] ?? '🔰'} {rank.name} · {points} pts
-        </Animated.Text>
-        <Animated.View style={comboStyle}>
-          <Text style={combo > 0 ? styles.comboActive : styles.comboIdle} numberOfLines={1}>{comboLabel}</Text>
-        </Animated.View>
-
-        {pointsFloat && (
-          <Animated.View style={[styles.pointsFloat, pointsFloatStyle]} pointerEvents="none">
-            <Text style={styles.pointsFloatText}>{pointsFloat}</Text>
-          </Animated.View>
-        )}
-        {milestone && (
-          <Animated.View style={[styles.milestoneWrap, milestoneStyle]} pointerEvents="none">
-            <Text style={styles.milestoneText}>{milestone}</Text>
-          </Animated.View>
-        )}
-        {rankUp && (
-          <Animated.View style={[styles.rankUpOverlay, rankUpStyle]} pointerEvents="none">
-            <Text style={styles.rankUpKicker}>RANK UP!</Text>
-            <Text style={styles.rankUpName}>{rankUp}</Text>
-          </Animated.View>
-        )}
-      </View>
+      <GameScoreHeader fx={feedback} combo={combo} idle='Tap the spot on the field!' sport={sportKeys[0]} />
 
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         {!scenario || !art ? (
           // Dead path (every category maps to a bank + surface) — guarded anyway,
           // because a blank game reads as a broken app.
-          <View style={styles.card}>
-            <Text style={styles.emptyText}>No field scenarios for this sport yet — try another category.</Text>
-          </View>
+          <StateCard icon="locate" body="No field scenarios for this sport yet. Try another category." />
         ) : (
           <>
-            <Text style={styles.prompt}>{scenario.prompt}</Text>
+            <Prompt>{scenario.prompt}</Prompt>
 
             {art}
 
-            <Text style={styles.hint}>
+            <T variant="small" tone="secondary" style={styles.hint}>
               {judged
-                ? (chosen === scenario.answer ? 'Nailed it — the green zone is the spot.' : 'The green zone shows the right spot.')
+                ? (chosen === scenario.answer ? 'Nailed it, the green zone is the spot.' : 'The green zone shows the right spot.')
                 : 'Tap one of the highlighted zones.'}
-            </Text>
+            </T>
 
             {/* The teaching beat: correct/incorrect tag + tier chip + the spot,
                 re-explained at any of the four depths via the difficulty tabs. */}
@@ -528,28 +414,7 @@ export default function ZoneTapGame({ sportKeys, categoryEmoji }: AcademyGamePro
 
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
-  statHeader: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, alignItems: 'center', gap: 4 },
-  statPts: { color: t.accent, fontSize: 15, fontWeight: '900' },
-  comboActive: { color: t.accent, fontSize: 16, fontWeight: '900', textAlign: 'center' },
-  comboIdle: { color: t.textMuted, fontSize: 13, fontWeight: '600', textAlign: 'center' },
-  pointsFloat: { position: 'absolute', top: 4, right: 20 },
-  pointsFloatText: { color: t.accent, fontSize: 20, fontWeight: '900' },
-  milestoneWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  milestoneText: { color: t.accentText, fontSize: 22, fontWeight: '900', textAlign: 'center' },
-  rankUpOverlay: {
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    alignItems: 'center', justifyContent: 'center',
-    backgroundColor: t.accent, borderRadius: 14,
-  },
-  rankUpKicker: { color: t.onAccent, fontSize: 12, fontWeight: '900', letterSpacing: 2 },
-  rankUpName: { color: t.onAccent, fontSize: 22, fontWeight: '900', marginTop: 4 },
   scrollContent: { paddingHorizontal: 16, paddingBottom: 48 },
-  prompt: { color: t.textPrimary, fontSize: 16, fontWeight: '800', marginBottom: 12, lineHeight: 22 },
-  hint: { color: t.textSecondaryOnDark, fontSize: 12.5, fontWeight: '600', marginTop: 10 },
+  hint: { marginTop: 10 },
   nextRow: { marginTop: 14, alignItems: 'flex-start' },
-  card: {
-    backgroundColor: t.surface, borderRadius: 18, padding: 20, borderWidth: 1, borderColor: t.border,
-    alignItems: 'center',
-  },
-  emptyText: { color: t.textSecondary, fontSize: 15, lineHeight: 22, textAlign: 'center' },
 });
