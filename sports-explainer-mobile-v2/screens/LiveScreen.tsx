@@ -9,6 +9,7 @@ import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import ViewShot from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
+import { Ionicons } from '@expo/vector-icons';
 
 // Components
 import EmptyState from '../components/EmptyState';
@@ -56,7 +57,7 @@ import { favKey, parseFavKey, isFavTeam, isFavGame, toggledFavorites } from '../
 // only: every bit of state, fetching, refresh and free-limit logic stays in this screen.
 import { derivePlayHeadline } from '../lib/playHeadline';
 import { fetchGameSummary, GAME_SUMMARY_SPORTS, headerFromGame, swingLabel, flowConfig, posterCenterLabel, inningLabel, type GameSummary } from '../lib/gameSummary';
-import { T, Segments, LevelPills, Cta, ScreenHeader, SPACE } from '../components/ui2';
+import { T, Card, Segments, LevelPills, Cta, TextLink, LiveDot, ScreenHeader, SPACE, FONT } from '../components/ui2';
 import { ScorePoster, GameFlow, NumbersPanel, PlayersPanel } from '../components/live2';
 import TodayHero from '../components/live2/TodayHero';
 import ScoreRows from '../components/live2/ScoreRows';
@@ -199,7 +200,14 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
   const tabSpace = useTabBarSpace(); // room for the floating 2.0 tab bar
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const S = UI_STRINGS[language];
-  const followUps = [`🤔 ${S.fuWhy}`, `📜 ${S.fuRule}`, `👋 ${S.fuNew}`, `👀 ${S.fuNext}`];
+  // The four follow-up chips. 2.0 draws each mark with Ionicons (the old chips led with emoji);
+  // the words sent as the question are the chip's own label.
+  const followUps: { q: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+    { q: S.fuWhy, icon: 'help-circle-outline' },
+    { q: S.fuRule, icon: 'book-outline' },
+    { q: S.fuNew, icon: 'happy-outline' },
+    { q: S.fuNext, icon: 'eye-outline' },
+  ];
   // Learn Mode = explicit Learn sport (tennis/golf/cricket) OR a Live sport with no games.
   // Both show the educational state (no PLAY card; ask box + FAQ).
   //
@@ -502,9 +510,9 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
               const comp = ev.competitions?.[0];
               const sorted = (comp?.competitors || []).slice().sort((a: any, b: any) => (a.order ?? 999) - (b.order ?? 999));
               const leader = sorted[0];
-              setLearnContext(leader?.athlete?.displayName ? `${ev.name} — ${leader.athlete.displayName} (${leader.score})` : ev.name);
+              setLearnContext(leader?.athlete?.displayName ? `${ev.name} · ${leader.athlete.displayName} (${leader.score})` : ev.name);
             } else {
-              setLearnContext(ev.status?.type?.shortDetail ? `${ev.name} — ${ev.status.type.shortDetail}` : ev.name);
+              setLearnContext(ev.status?.type?.shortDetail ? `${ev.name} · ${ev.status.type.shortDetail}` : ev.name);
             }
           }
         } catch { /* leave null → EmptyState shows "no tournaments this week" */ }
@@ -705,15 +713,15 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
           style={[styles.askSend, (!askText.trim() || anyLoading) && styles.askSendDisabled]}
           onPress={handleAsk}
           disabled={!askText.trim() || anyLoading}>
-          <Text style={[styles.askSendText, (!askText.trim() || anyLoading) && { color: theme.textMuted }]}>↑</Text>
+          <Ionicons name="arrow-up" size={22} color={!askText.trim() || anyLoading ? theme.textMuted : theme.onAccent} />
         </TouchableOpacity>
       </View>
       {answers.filter(a => a.source === 'ask').map(a => (
         <View key={a.id} style={styles.answerCard}>
-          <Text style={styles.answerHeader}>{a.question}</Text>
+          <T variant="small" tone="accent" weight="bold" style={{ marginBottom: 8 }}>{a.question}</T>
           {a.status === 'loading'
-            ? <Text style={styles.thinkingText}>{S.thinking}</Text>
-            : <Text style={styles.answerText}>{a.answer}</Text>}
+            ? <T variant="small" tone="muted" style={{ fontStyle: 'italic' }}>{S.thinking}</T>
+            : <T variant="body" tone="secondary" style={{ lineHeight: 23 }}>{a.answer}</T>}
         </View>
       ))}
     </>
@@ -1208,43 +1216,47 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
   // still-free teaching surfaces (Academy + Coach's Corner, NOT cap-gated) sit below as orange
   // text-links. Rendered in the Today hero AND in the Game view's play slot, so a capped free user
   // meets it wherever they look. `bare` drops the card frame when it sits inside the hero.
-  const renderExplainCap = (bare = false) => (
-    <View style={[styles.capCard, bare && styles.capCardBare]}>
-      <Text style={styles.capTitle}>{S.capExplainTitle.replace('{n}', String(caps.DAILY_FREE))}</Text>
-      <Text style={styles.capBody}>{S.capExplainBody}</Text>
+  const renderExplainCap = (bare = false) => {
+    const capBody = (
+    <>
+      <View style={styles.capTitleRow}>
+        <Ionicons name="checkmark-done-circle" size={22} color={theme.accentText} />
+        <T variant="title" style={{ flex: 1, fontSize: 19, lineHeight: 24 }}>{S.capExplainTitle.replace('{n}', String(caps.DAILY_FREE))}</T>
+      </View>
+      <T variant="small" tone="secondary" style={{ lineHeight: 20 }}>{S.capExplainBody}</T>
       {/* Locked play sections: mirror PlayCard (THE PLAY / WHY IT MATTERS / THE RULE) +
           CoachCard's hardcoded "COACH'S READ" eyebrow. Static skeleton bars via the shared
           <LockedSection>; NO real content, NO generation (this branch never fetches). */}
-      <LockedSection label={`🎙️ ${S.thePlay}`} />
-      <LockedSection label={`💡 ${S.whyItMatters}`} />
-      <LockedSection label={`📜 ${S.theRule}`} />
-      <LockedSection label="🧠 COACH'S READ" />
+      <LockedSection label={S.thePlay} />
+      <LockedSection label={S.whyItMatters} />
+      <LockedSection label={S.theRule} />
+      <LockedSection label="COACH'S READ" />
       {/* PRIMARY: Pro (the conversion ask), reusing the existing paywall trigger. */}
-      <TouchableOpacity style={styles.teaseCta} onPress={presentPaywall} activeOpacity={0.85}>
-        <Text style={styles.capBtnText}>{S.capCta.replace(' →', ' →')}</Text>
-      </TouchableOpacity>
-      {/* SECONDARY: still-free teaching surfaces, as text-links. */}
-      <TouchableOpacity
-        style={styles.capBtnSecondary}
+      <Cta size="lg" label={S.capCta} icon="arrow-forward" onPress={presentPaywall} haptic={false} style={{ marginTop: 18 }} />
+      {/* SECONDARY: still-free teaching surfaces, as text-links (the tab bar's own icons). */}
+      <TextLink
+        icon="school"
+        label={S.capAcademyCta}
         onPress={async () => { await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); navigation.navigate('Academy', { sport }); }}
-        activeOpacity={0.7}>
-        <Text style={styles.capBtnSecondaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.9}>{S.capAcademyCta.replace(' →', ' →')}</Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.capBtnSecondary}
+        style={{ marginTop: 8 }}
+      />
+      <TextLink
+        icon="clipboard"
+        label={S.capCoachCta}
         onPress={async () => { await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); navigation.navigate("Coach's Corner"); }}
-        activeOpacity={0.7}>
-        <Text style={styles.capBtnSecondaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.9}>{S.capCoachCta.replace(' →', ' →')}</Text>
-      </TouchableOpacity>
-    </View>
-  );
+        style={{ paddingTop: 2 }}
+      />
+    </>
+    );
+    return bare ? <View>{capBody}</View> : <Card style={styles.gameBlock}>{capBody}</Card>;
+  };
 
   // Common Questions: the same block in both views (bottom of Today, and above GAME INFO on a game).
   const renderFaq = () => (
     <View style={styles.faqSection}>
       <TouchableOpacity style={styles.faqHeadingRow} onPress={() => setFaqSectionOpen(v => !v)} activeOpacity={0.7}>
-        <Text style={styles.faqHeading}>{faqsFor(sport).label[language]}</Text>
-        <Text style={styles.faqHeadingChevron}>{faqSectionOpen ? '▾' : '▸'}</Text>
+        <T variant="body" weight="bold" style={{ flex: 1 }}>{faqsFor(sport).label[language]}</T>
+        <Ionicons name={faqSectionOpen ? 'chevron-down' : 'chevron-forward'} size={17} color={theme.textSecondary} />
       </TouchableOpacity>
       {faqSectionOpen && (
         <>
@@ -1253,14 +1265,14 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
             return (
               <View key={q.en} style={styles.faqItem}>
                 <TouchableOpacity style={styles.faqRow} onPress={() => toggleFaq(text)} activeOpacity={0.7}>
-                  <Text style={styles.faqQ}>{text}</Text>
-                  <Text style={styles.faqChevron}>{activeFaq === text ? '−' : '+'}</Text>
+                  <T variant="small" weight="semi" tone="secondary" style={styles.faqQ}>{text}</T>
+                  <Ionicons name={activeFaq === text ? 'remove' : 'add'} size={18} color={theme.accentText} />
                 </TouchableOpacity>
                 {activeFaq === text && (
                   <View style={styles.faqAnswerBox}>
                     {faqAnswers[text]
-                      ? <Text style={styles.faqAnswer}>{faqAnswers[text]}</Text>
-                      : <Text style={styles.faqThinking}>{S.thinking}</Text>}
+                      ? <T variant="small" tone="primary" style={{ lineHeight: 21 }}>{faqAnswers[text]}</T>
+                      : <T variant="small" tone="muted" style={{ fontStyle: 'italic' }}>{S.thinking}</T>}
                   </View>
                 )}
               </View>
@@ -1268,9 +1280,9 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
           })}
           {faqsFor(sport).questions.length > 4 && (
             <TouchableOpacity onPress={() => setFaqExpanded(v => !v)} style={styles.faqMoreBtn}>
-              <Text style={styles.faqMoreText}>
+              <T variant="small" weight="bold" tone="accent">
                 {faqExpanded ? S.showLess : `${S.showMore} (${faqsFor(sport).questions.length - 4})`}
-              </Text>
+              </T>
             </TouchableOpacity>
           )}
         </>
@@ -1288,16 +1300,20 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
           await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
           navigation.navigate('Academy', { sport });
         }}
-        activeOpacity={0.7}>
-        <Text style={styles.learnCtaPillText}>{S.capAcademyCta}</Text>
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={S.capAcademyCta}>
+        <Ionicons name="school" size={18} color={theme.accentText} />
+        <T variant="body" weight="bold" tone="accent" style={{ flexShrink: 1, textAlign: 'center' }}>{S.capAcademyCta}</T>
+        <Ionicons name="chevron-forward" size={17} color={theme.accentText} />
       </TouchableOpacity>
-      <Text style={styles.learnExplainer}>{learnContext ? S.learnModeFollowAlong : S.learnModeExplainer}</Text>
-      <View style={styles.learnAskCard}>
-        <Text style={styles.learnPrompt}>
+      <T variant="small" tone="secondary" style={styles.learnExplainer}>{learnContext ? S.learnModeFollowAlong : S.learnModeExplainer}</T>
+      <Card>
+        <T variant="body" weight="bold" style={styles.learnPrompt}>
           {S.askLearnPlaceholder.replace('{sport}', S[SPORT_FULL_NAME[sport]]).replace('…', '')}
-        </Text>
+        </T>
         {renderAskBox(S.askLearnPlaceholder.replace('{sport}', S[SPORT_FULL_NAME[sport]]))}
-      </View>
+      </Card>
     </View>
   );
 
@@ -1499,8 +1515,9 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
       style={styles.visionBtn}
       onPress={() => { trackFeature('live.vision'); Haptics.selectionAsync(); setVisionOpen(true); }}
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      accessibilityRole="button"
       accessibilityLabel={S.visionTitle}>
-      <Text style={styles.visionBtnIcon}>📸</Text>
+      <Ionicons name="camera-outline" size={20} color={theme.textPrimary} />
     </TouchableOpacity>
   );
 
@@ -1724,10 +1741,13 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
               <TouchableOpacity
                 onPress={async () => { await Haptics.selectionAsync(); setOnlyMyTeams(v => !v); }}
                 style={[styles.myTeamsChip, onlyMyTeams && styles.tFilterChipActive]}
-                activeOpacity={0.8}>
-                <Text style={[styles.tFilterChipText, onlyMyTeams && styles.tFilterChipTextActive]}>
-                  {onlyMyTeams ? '★' : '☆'}  Only my teams
-                </Text>
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityState={{ selected: onlyMyTeams }}>
+                <Ionicons name={onlyMyTeams ? 'star' : 'star-outline'} size={14} color={onlyMyTeams ? '#ffffff' : theme.textSecondary} />
+                <T variant="small" weight="bold" style={[styles.tFilterChipText, onlyMyTeams && styles.tFilterChipTextActive]}>
+                  Only my teams
+                </T>
               </TouchableOpacity>
             </View>
           )}
@@ -1756,19 +1776,17 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
             // way out — otherwise this reads as "no games today" while a full slate sits behind
             // a toggle the user may have forgotten is on.
             <View style={styles.rugbyEmptyLeague}>
-              <Text style={styles.rugbyEmptyLeagueText}>None of your teams are playing here.</Text>
-              <TouchableOpacity onPress={async () => { await Haptics.selectionAsync(); setOnlyMyTeams(false); }} activeOpacity={0.8}>
-                <Text style={styles.showAllLink}>Show all games →</Text>
-              </TouchableOpacity>
+              <T variant="body" weight="semi" tone="secondary" style={{ textAlign: 'center' }}>None of your teams are playing here.</T>
+              <TextLink label="Show all games" onPress={async () => { await Haptics.selectionAsync(); setOnlyMyTeams(false); }} style={{ marginTop: 2 }} />
             </View>
           ) : leagueFilter && leagueFilter.value !== 'all' ? (
             // Merged tile, a specific league selected with no games in-window → "no games".
             // `noLeagueGames` already carries a {league} placeholder in all ten locales, so this
             // reads correctly for Soccer without a single new translation.
             <View style={styles.rugbyEmptyLeague}>
-              <Text style={styles.rugbyEmptyLeagueText}>
+              <T variant="body" weight="semi" tone="secondary" style={{ textAlign: 'center' }}>
                 {S.noLeagueGames.replace('{league}', leagueFilter.leagues.find(l => l.sportKey === leagueFilter.value)?.label ?? '')}
-              </Text>
+              </T>
             </View>
           ) : SPORT_CONFIG[sport]?.liveFormat === 'tennis' && tennisMatches.length > 0 ? (
             // Live tennis — an arm of the in-ScrollView score slot (page scrolls as ONE, so the
@@ -1787,9 +1805,9 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                       onPress={async () => { await Haptics.selectionAsync(); setTennisEvent(opt.key); }}
                       style={[styles.tFilterChip, tennisEvent === opt.key && styles.tFilterChipActive]}
                       activeOpacity={0.8}>
-                      <Text style={[styles.tFilterChipText, tennisEvent === opt.key && styles.tFilterChipTextActive]}>
+                      <T variant="small" weight="bold" style={[styles.tFilterChipText, tennisEvent === opt.key && styles.tFilterChipTextActive]}>
                         {opt.label}
-                      </Text>
+                      </T>
                     </TouchableOpacity>
                   ))}
                 </View>
@@ -1802,9 +1820,9 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                     onPress={async () => { await Haptics.selectionAsync(); setTennisFilter(f); }}
                     style={[styles.tFilterChip, tennisFilter === f && styles.tFilterChipActive]}
                     activeOpacity={0.8}>
-                    <Text style={[styles.tFilterChipText, tennisFilter === f && styles.tFilterChipTextActive]}>
+                    <T variant="small" weight="bold" style={[styles.tFilterChipText, tennisFilter === f && styles.tFilterChipTextActive]}>
                       {f === 'all' ? S.tennisFilterAll : f === 'mens' ? S.tennisFilterMens : S.tennisFilterWomens}
-                    </Text>
+                    </T>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -1835,14 +1853,14 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                             ? <Image source={{ uri: side === 'home' ? item.homeFlag : item.awayFlag }} style={styles.tFlag} resizeMode="contain" />
                             : <View style={styles.tFlagSpacer} />}
                           {(side === 'home' ? item.homeSeed : item.awaySeed) != null &&
-                            <Text style={styles.tSeed}>({side === 'home' ? item.homeSeed : item.awaySeed})</Text>}
-                          <Text style={styles.tTeamName} numberOfLines={1}>{side === 'home' ? item.home : item.away}</Text>
+                            <T variant="small" tone="muted" weight="bold" style={styles.tSeed}>({side === 'home' ? item.homeSeed : item.awaySeed})</T>}
+                          <T variant="body" weight="bold" style={styles.tTeamName} numberOfLines={1}>{side === 'home' ? item.home : item.away}</T>
                         </View>
                         <View style={styles.tSetScores}>
                           {item.sets.map((s, i) => (
-                            <Text key={i} style={[styles.tSetCell, i === lastIdx ? styles.tSetCellCurrent : styles.tSetCellDone]}>
+                            <T key={i} variant="head" tabular tone={i === lastIdx ? 'primary' : 'secondary'} style={styles.tSetCell}>
                               {side === 'home' ? s.home : s.away}
-                            </Text>
+                            </T>
                           ))}
                         </View>
                       </View>
@@ -1855,13 +1873,13 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                         activeOpacity={0.85}>
                         <View style={styles.tTopRow}>
                           <View style={styles.tLiveBadge}>
-                            <View style={styles.tLiveDot} />
-                            <Text style={styles.tLiveText}>LIVE</Text>
-                            {!!item.statusDetail && <Text style={styles.tStatusDetail}>· {item.statusDetail}</Text>}
+                            <LiveDot size={6} />
+                            <T variant="eyebrow" tone="live" style={styles.tLiveText}>LIVE</T>
+                            {!!item.statusDetail && <T variant="eyebrow" tone="muted" style={styles.tStatusDetail}>· {item.statusDetail}</T>}
                           </View>
-                          {!!item.category && <Text style={styles.tLeague} numberOfLines={1}>{item.category}</Text>}
+                          {!!item.category && <T variant="small" tone="muted" weight="semi" style={styles.tLeague} numberOfLines={1}>{item.category}</T>}
                         </View>
-                        {!!caption && <Text style={styles.tCaption} numberOfLines={1}>{caption}</Text>}
+                        {!!caption && <T variant="small" tone="muted" weight="semi" style={styles.tCaption} numberOfLines={1}>{caption}</T>}
                         <View style={styles.tMatchup}>
                           {renderSide('home')}
                           {renderSide('away')}
@@ -1877,7 +1895,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
 
               {/* Eyebrow label — shows only when a match is selected (so it never sits above an empty read) */}
               {selectedTennisMatch && (
-                <Text style={styles.tCurrentSelLabel}>{S.currentSelection.toUpperCase()}</Text>
+                <T variant="eyebrow" tone="accent" style={styles.tCurrentSelLabel}>{S.currentSelection}</T>
               )}
 
               {/* Selected-match detail — NORMAL flow (the page scroll handles it; not independently scrollable) */}
@@ -1900,27 +1918,42 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
             />
           ) : SPORT_CONFIG[sport]?.liveFormat === 'leaderboard' && pickedGolfPreview ? (
             // A future tournament: no field yet, so show what IS known rather than an empty board.
-            <View style={styles.tournamentCard}>
-              <Text style={styles.tournamentText}>🏌️ {pickedGolfPreview.name}</Text>
-              <Text style={styles.golfPreviewLine}>
-                {new Date(pickedGolfPreview.startTime).toLocaleDateString(undefined,
-                  { weekday: 'short', month: 'short', day: 'numeric' })}
-                {pickedGolfPreview.endTime
-                  ? ` – ${new Date(pickedGolfPreview.endTime).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
-                  : ''}
-              </Text>
+            <Card style={styles.tournamentCard}>
+              <View style={styles.infoRow}>
+                <Ionicons name="golf" size={17} color={theme.accentText} />
+                <T variant="body" weight="bold" style={{ flexShrink: 1 }}>{pickedGolfPreview.name}</T>
+              </View>
+              <View style={styles.infoRow}>
+                <Ionicons name="calendar-outline" size={15} color={theme.textMuted} />
+                <T variant="small" weight="semi" tone="secondary" style={{ flexShrink: 1 }}>
+                  {new Date(pickedGolfPreview.startTime).toLocaleDateString(undefined,
+                    { weekday: 'short', month: 'short', day: 'numeric' })}
+                  {pickedGolfPreview.endTime
+                    ? ` - ${new Date(pickedGolfPreview.endTime).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
+                    : ''}
+                </T>
+              </View>
               {!!pickedGolfPreview.courseName && (
-                <Text style={styles.golfPreviewLine}>📍 {pickedGolfPreview.courseName}
-                  {pickedGolfPreview.location ? ` · ${pickedGolfPreview.location}` : ''}</Text>
+                <View style={styles.infoRow}>
+                  <Ionicons name="location-outline" size={15} color={theme.textMuted} />
+                  <T variant="small" weight="semi" tone="secondary" style={{ flexShrink: 1 }}>{pickedGolfPreview.courseName}
+                    {pickedGolfPreview.location ? ` · ${pickedGolfPreview.location}` : ''}</T>
+                </View>
               )}
               {!!pickedGolfPreview.purse && (
-                <Text style={styles.golfPreviewLine}>💰 {pickedGolfPreview.purse}</Text>
+                <View style={styles.infoRow}>
+                  <Ionicons name="cash-outline" size={15} color={theme.textMuted} />
+                  <T variant="small" weight="semi" tone="secondary" style={{ flexShrink: 1 }}>{pickedGolfPreview.purse}</T>
+                </View>
               )}
-            </View>
+            </Card>
           ) : learnMode && learnContext ? (
-            <View style={styles.tournamentCard}>
-              <Text style={styles.tournamentText}>🏆 {learnContext}</Text>
-            </View>
+            <Card style={styles.tournamentCard}>
+              <View style={styles.infoRow}>
+                <Ionicons name="trophy-outline" size={17} color={theme.accentText} />
+                <T variant="body" weight="bold" style={{ flexShrink: 1 }}>{learnContext}</T>
+              </View>
+            </Card>
           ) : !loading ? (
             <EmptyState
               sport={sport}
@@ -1982,7 +2015,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
               ) : recap && hasRecapContent(recap) ? (
                 <RecapCard recap={recap} isPro={caps.isPro} sport={selectedSport} language={language} onUnlock={presentPaywall} />
               ) : !recapLoading ? (
-                <View style={styles.capCard}><Text style={styles.capBody}>{S.recapNoData}</Text></View>
+                <Card style={styles.gameBlock}><T variant="small" tone="secondary">{S.recapNoData}</T></Card>
               ) : null}
               {/* The suggestion card, after the recap. */}
               {renderWatchNextMain()}
@@ -2039,25 +2072,26 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
               {/* Story (scoring plays, play-by-play, soccer's match timeline), Numbers, Players. */}
               {renderSegments()}
 
-              <TouchableOpacity style={styles.shareBtn} onPress={handleShare}>
-                <Text style={styles.shareBtnText}>↑ {S.share}</Text>
-              </TouchableOpacity>
+              <Cta tone="quiet" size="lg" icon="share-outline" label={S.share} onPress={handleShare} haptic={false} style={styles.gameBlock} />
 
               {/* Follow-up Chips */}
               <View style={styles.followUpSection} ref={askSectionRef} collapsable={false}>
-                <Text style={styles.followUpTitle}>{S.askFollowUp}</Text>
+                <T variant="body" weight="bold" style={{ marginBottom: 12 }}>{S.askFollowUp}</T>
                 <View style={styles.chipsWrap}>
                   {[followUps.slice(0, 2), followUps.slice(2, 4)].map((row, i) => (
                     <View key={i} style={styles.chipRow}>
-                      {row.map(q => {
+                      {row.map(({ q, icon }) => {
                         const qLoading = answers.some(a => a.question === q && a.status === 'loading');
                         return (
                           <TouchableOpacity
                             key={q}
                             style={[styles.chip, qLoading && styles.chipActive]}
                             onPress={() => handleFollowUp(q, 'chip')}
-                            disabled={anyLoading}>
-                            <Text style={[styles.chipText, qLoading && styles.chipTextActive]} numberOfLines={1}>{q}</Text>
+                            disabled={anyLoading}
+                            accessibilityRole="button"
+                            accessibilityLabel={q}>
+                            <Ionicons name={icon} size={15} color={qLoading ? theme.accentText : theme.textSecondary} />
+                            <T variant="small" tone={qLoading ? 'accent' : 'primary'} weight="medium" numberOfLines={1} style={{ flexShrink: 1 }}>{q}</T>
                           </TouchableOpacity>
                         );
                       })}
@@ -2068,23 +2102,24 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                 {qaBlocked ? (
                   // Per-game Q&A cap hit — graceful "keep going" row in place of the ask box.
                   <View style={styles.capInline}>
-                    <Text style={styles.capInlineTitle}>{S.capQaTitle.replace('{n}', String(caps.QA_FREE_PER_GAME))}</Text>
-                    <Text style={styles.capInlineBody}>{S.capQaBody}</Text>
-                    <TouchableOpacity style={styles.capBtn} onPress={presentPaywall} activeOpacity={0.85}>
-                      <Text style={styles.capBtnText}>{S.capCta}</Text>
-                    </TouchableOpacity>
+                    <View style={styles.capTitleRow}>
+                      <Ionicons name="chatbubbles" size={18} color={theme.accentText} />
+                      <T variant="body" weight="bold" style={{ flex: 1 }}>{S.capQaTitle.replace('{n}', String(caps.QA_FREE_PER_GAME))}</T>
+                    </View>
+                    <T variant="small" tone="secondary" style={{ marginBottom: 14 }}>{S.capQaBody}</T>
+                    <Cta size="lg" label={S.capCta} icon="arrow-forward" onPress={presentPaywall} haptic={false} />
                   </View>
                 ) : (
                   <>
                     {/* Free-tier Q&A scarcity pill — amber, prominent, hidden for Pro/trial (∞). */}
                     {selectedGameId && caps.qaLeft(selectedGameId) !== Infinity && (
                       <View style={styles.capPill}>
-                        <Text style={styles.capPillText}>{S.capQaLeft.replace('{n}', String(caps.qaLeft(selectedGameId)))}</Text>
+                        <T variant="small" weight="bold" style={styles.capPillText}>{S.capQaLeft.replace('{n}', String(caps.qaLeft(selectedGameId)))}</T>
                       </View>
                     )}
                     {/* Discovery hint — only when no typed answer is present/pending under the box */}
                     {!answers.some(a => a.source === 'ask') && (
-                      <Text style={styles.askHint}>{S.askHint}</Text>
+                      <T variant="small" tone="muted" style={styles.askHint}>{S.askHint}</T>
                     )}
                     {/* Free-text ask box — typed answers render inline beneath it; chips → card layers */}
                     {renderAskBox(S.askPlaceholder)}
@@ -2158,7 +2193,6 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // (real layout + full opacity for a reliable rasterize) but stays hidden.
   captureLayer: { ...StyleSheet.absoluteFillObject, zIndex: -1, alignItems: 'center', justifyContent: 'center' },
   visionBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: t.surface, borderWidth: 1, borderColor: t.borderStrong, alignItems: 'center', justifyContent: 'center' },
-  visionBtnIcon: { fontSize: 18 },
   tabsContainer: { height: 70, marginBottom: 10 },
   sportTabsContent: { paddingHorizontal: 16, gap: 8 },
   sportTab: { alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 14, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, minWidth: 64 },
@@ -2183,21 +2217,14 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   ruleCard: { backgroundColor: t.ruleBg, borderRadius: 16, padding: 16, marginHorizontal: 16, marginBottom: 16, borderLeftWidth: 4, borderLeftColor: t.ruleLabel, borderWidth: 1, borderColor: t.ruleBorder },
   ruleLabel: { color: t.ruleLabel, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 },
   ruleText: { color: t.ruleText, fontSize: 15, lineHeight: 22 },
-  shareBtn: { marginHorizontal: 16, marginBottom: 16, backgroundColor: t.surface, borderWidth: 1, borderColor: t.borderStrong, borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
-  shareBtnText: { color: t.textPrimary, fontSize: 15, fontWeight: '700' },
   complexityBadge: { alignSelf: 'flex-start', backgroundColor: t.warnBg, borderWidth: 1, borderColor: t.warn, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, marginBottom: 10 },
   complexityText: { color: t.warn, fontSize: 10, fontWeight: '900', letterSpacing: 1 },
-  faqSection: { marginHorizontal: 16, marginTop: 4, marginBottom: 16, backgroundColor: t.surface, borderRadius: 16, borderWidth: 1, borderColor: t.border },
+  faqSection: { marginHorizontal: 16, marginTop: 4, marginBottom: 16, backgroundColor: t.surface, borderRadius: 22, borderWidth: 1, borderColor: t.border },
   faqHeadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 14 },
-  faqHeading: { color: t.textPrimary, fontSize: 14, fontWeight: '800' },
-  faqHeadingChevron: { color: t.textSecondary, fontSize: 13, fontWeight: '800' },
   faqItem: { borderTopWidth: 1, borderTopColor: t.border },
   faqRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 13, gap: 10 },
-  faqQ: { color: t.textSecondary, fontSize: 14, fontWeight: '600', flex: 1, lineHeight: 19 },
-  faqChevron: { color: t.accentText, fontSize: 18, fontWeight: '800', width: 18, textAlign: 'center' },
+  faqQ: { flex: 1 },
   faqAnswerBox: { paddingHorizontal: 14, paddingBottom: 14, paddingTop: 2 },
-  faqAnswer: { color: t.textPrimary, fontSize: 14, lineHeight: 21 },
-  faqThinking: { color: t.textMuted, fontSize: 13, fontStyle: 'italic' },
   // Glossary: clean thin SOLID underline in the accent — reads as a tappable link and
   // renders cleanly on iOS (the dotted version looked ragged, esp. under hyphenated
   // terms like "at-bat"). Inherits the surrounding text's size/weight/lineHeight;
@@ -2211,41 +2238,35 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   glossaryDefClose: { color: t.textMuted, fontSize: 16, fontWeight: '700', paddingHorizontal: 4 },
   glossaryDefText: { color: t.textPrimary, fontSize: 14, lineHeight: 21 },
   faqMoreBtn: { paddingVertical: 12, alignItems: 'center', borderTopWidth: 1, borderTopColor: t.border },
-  faqMoreText: { color: t.accentText, fontSize: 13, fontWeight: '700' },
   // Carded to match the other sections (was a bare padded block that ran into Share above).
-  followUpSection: { marginHorizontal: 16, marginBottom: 16, padding: 16, backgroundColor: t.surface, borderRadius: 16, borderWidth: 1, borderColor: t.border },
-  followUpTitle: { color: t.textPrimary, fontSize: 16, fontWeight: '800', marginBottom: 12 },
+  followUpSection: { marginHorizontal: 16, marginBottom: 16, padding: 16, backgroundColor: t.surface, borderRadius: 22, borderWidth: 1, borderColor: t.border },
   // Off-season educational ask block
   learnBlock: { marginTop: 8, paddingHorizontal: 16 },
-  learnAskCard: { marginTop: 8, padding: 16, backgroundColor: t.surface, borderRadius: 16, borderWidth: 1, borderColor: t.border },
-  learnPrompt: { color: t.textPrimary, fontSize: 16, fontWeight: '800', textAlign: 'center', marginTop: 4, marginBottom: 12 },
+  learnPrompt: { textAlign: 'center', marginTop: 4 },
   // Header status chip (small).
   // Empty-state body CTA (enlarged, full-width, centered).
-  learnCtaPill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch', backgroundColor: t.accent + '22', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: t.accent + '55' },
-  learnCtaPillText: { color: t.accent, fontSize: 14, fontWeight: '800', letterSpacing: 0.3, textAlign: 'center' },
+  learnCtaPill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, alignSelf: 'stretch', backgroundColor: t.accent + '22', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 999, borderWidth: 1, borderColor: t.accent + '55' },
   learnBadge: { alignSelf: 'flex-start', backgroundColor: t.accent, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, marginBottom: 8 },
   learnBadgeText: { color: t.onAccent, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 },
-  learnExplainer: { color: t.textSecondary, fontSize: 13, textAlign: 'center', marginBottom: 12 },
-  tournamentCard: { marginHorizontal: 16, marginBottom: 10, padding: 16, borderRadius: 14, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
-  golfPreviewLine: { color: t.textSecondaryOnDark, fontSize: 14, fontWeight: '600', marginTop: 6, textAlign: 'center' },
-  tournamentText: { color: t.textPrimary, fontSize: 15, fontWeight: '700' },
+  learnExplainer: { textAlign: 'center', marginTop: 12, marginBottom: 12 },
+  tournamentCard: { marginHorizontal: 16, marginBottom: 10, gap: 6 },
+  infoRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 
   // Live-tennis (single-scroll page): inline filter row + a bounded internally-scrolling match-list card.
   tFilterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
   tFilterWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
   myTeamsRow: { flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 8 },
   filterGutter: { paddingHorizontal: SPACE.gutter },
-  showAllLink: { color: t.accent, fontSize: 13, fontWeight: '800', marginTop: 8 },
   myTeamsChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
     paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20,
     backgroundColor: t.surface, borderWidth: 1, borderColor: t.border,
   },
   tFilterChip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
   tFilterChipActive: { backgroundColor: t.accent, borderColor: t.accent },
-  tFilterChipText: { color: t.textSecondary, fontSize: 13, fontWeight: '700' },
+  tFilterChipText: { color: t.textSecondary },
   tFilterChipTextActive: { color: '#ffffff' },
   rugbyEmptyLeague: { paddingHorizontal: 16, paddingVertical: 28, alignItems: 'center' },
-  rugbyEmptyLeagueText: { color: t.textSecondary, fontSize: 15, fontWeight: '600', textAlign: 'center' },
   // Bounded "match list" well — subtle surfaceAlt band + hairline edges, clips its inner scroll so it
   // reads as a distinct compact list region within the page (inner tMatchCards keep their own chrome).
   // Transparent bounded list — the dark-blue tMatchCards show directly on the page bg (distinct cards,
@@ -2253,18 +2274,17 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   tListCard: { maxHeight: 340, overflow: 'hidden' },
   // Light-blue handle divider — section break between the match list and the detail card below.
   tListDivider: { height: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: t.border, marginTop: 8, marginBottom: 10 },
-  tCurrentSelLabel: { color: t.accent, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8, marginHorizontal: 16 },
+  tCurrentSelLabel: { marginBottom: 8, marginHorizontal: 16 },
 
   // Live-tennis match selector — VERTICAL stacked cards mirroring GameCard (topRow/matchup tokens).
-  tMatchCard: { marginHorizontal: 16, marginBottom: 12, padding: 14, borderRadius: 14, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
+  tMatchCard: { marginHorizontal: 16, marginBottom: 12, padding: 14, borderRadius: 22, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
   tMatchCardSel: { borderColor: t.accent, borderWidth: 2 },           // selected → accent border (GameCard pattern)
   tTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   tLiveBadge: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  tLiveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: t.live },
-  tLiveText: { color: t.live, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
-  tStatusDetail: { color: t.textMuted, fontSize: 10, fontWeight: '700', letterSpacing: 0.5, marginLeft: 2 },
-  tLeague: { color: t.textMuted, fontSize: 11, fontWeight: '600', flex: 1, textAlign: 'right', marginLeft: 8 },
-  tCaption: { color: t.textMuted, fontSize: 11, fontWeight: '600', marginTop: -2, marginBottom: 8 }, // round · court
+  tLiveText: { fontSize: 10, letterSpacing: 1 },
+  tStatusDetail: { fontSize: 10, letterSpacing: 0.5, marginLeft: 2 },
+  tLeague: { fontSize: 11, flex: 1, textAlign: 'right', marginLeft: 8 },
+  tCaption: { fontSize: 11, marginTop: -2, marginBottom: 8 }, // round · court
   tMatchup: { gap: 6 },                                                // two teamRows, 6px gap (GameCard.matchup)
   tTeamRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   tTeamLeft: { flexDirection: 'row', alignItems: 'center', flex: 1, gap: 7, marginRight: 8 },
@@ -2272,21 +2292,17 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   tServeDotSpacer: { width: 7, height: 7 },                            // keep names aligned when not serving
   tFlag: { width: 22, height: 16, borderRadius: 2 },                   // mirrors GameCard logo treatment (contain)
   tFlagSpacer: { width: 22, height: 16 },                              // reserve space when a flag is absent
-  tSeed: { color: t.textMuted, fontSize: 13, fontWeight: '700' },      // ESPN-style "(4)" before the name
-  tTeamName: { color: t.textPrimary, fontSize: 15, fontWeight: '700', flexShrink: 1 }, // GameCard teamName bumped 13→15
+  tSeed: { fontSize: 13 },      // ESPN-style "(4)" before the name
+  tTeamName: { flexShrink: 1 },
   tSetScores: { flexDirection: 'row', gap: 6 },
-  tSetCell: { width: 18, textAlign: 'center', fontSize: 16, fontVariant: ['tabular-nums'] },
-  tSetCellDone: { color: t.textSecondary, fontWeight: '700' },
-  tSetCellCurrent: { color: t.textPrimary, fontWeight: '900' },        // in-progress set stands out
+  tSetCell: { width: 18, textAlign: 'center', fontSize: 20, lineHeight: 22 },
   // Scheduled-game "hasn't started yet" card (Bug 1) — neutral navy surface; the future
   // Live Now card can sit alongside this in the same slot.
   chipsWrap: { gap: 8 },                          // column of rows; 8px gap between the two rows
   chipRow: { flexDirection: 'row', gap: 8 },      // two chips per row, 8px gap between them
-  chip: { flex: 1, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, alignItems: 'center' },
+  chip: { flex: 1, flexDirection: 'row', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, alignItems: 'center', justifyContent: 'center' },
   chipActive: { backgroundColor: t.surfaceActive, borderColor: t.accent },
-  chipText: { color: t.textPrimary, fontSize: 13, fontWeight: '500' },
-  chipTextActive: { color: t.accentText },
-  askHint: { color: t.textMuted, fontSize: 12, lineHeight: 16, marginTop: 12 },
+  askHint: { fontSize: 12, lineHeight: 16, marginTop: 12 },
   // Free-tier caps — subtle indicator + the graceful "keep going" blocked states (brand
   // navy/orange; celebratory, not error-toned). Shared orange CTA → RC drop-in paywall.
   // Scarcity pill — amber, padded, self-aligned so it hugs its content (not full-width). Static
@@ -2296,34 +2312,17 @@ const makeStyles = (t: Theme) => StyleSheet.create({
     paddingVertical: 6, paddingHorizontal: 14, borderRadius: 999,
     backgroundColor: 'rgba(245,166,35,0.14)', borderWidth: 1, borderColor: 'rgba(245,166,35,0.40)',
   },
-  capPillText: { color: '#F5A623', fontSize: 13, fontWeight: '800', letterSpacing: 0.2 },
+  capPillText: { color: '#F5A623', letterSpacing: 0.2 },
   // 2.0 view parts.
   hidden: { display: 'none' },
   gameBlock: { marginHorizontal: SPACE.gutter, marginBottom: 16 },
   heroOpenRow: { marginHorizontal: 16, marginTop: -4, marginBottom: 18 },
-  capCardBare: { marginHorizontal: 0, marginBottom: 0, padding: 0, borderWidth: 0, borderLeftWidth: 0, backgroundColor: 'transparent' },
-  capCard: { marginHorizontal: 16, marginBottom: 16, padding: 20, backgroundColor: t.surface, borderRadius: 16, borderWidth: 1, borderColor: t.border, borderLeftWidth: 4, borderLeftColor: t.accent, alignItems: 'flex-start' },
-  capTitle: { color: t.textPrimary, fontSize: 18, fontWeight: '800', lineHeight: 24, marginBottom: 8 },
-  capBody: { color: t.textSecondary, fontSize: 14, lineHeight: 21, marginBottom: 16 },
-  capInline: { marginTop: 12, padding: 14, backgroundColor: t.explanationBg, borderRadius: 12, borderWidth: 1, borderColor: t.border, borderLeftWidth: 4, borderLeftColor: t.accent },
-  capInlineTitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 6 },
-  capInlineBody: { color: t.textSecondary, fontSize: 13, lineHeight: 19, marginBottom: 14 },
-  capBtn: { backgroundColor: t.accent, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 18, alignSelf: 'stretch', alignItems: 'center' },
-  capBtnText: { color: '#ffffff', fontSize: 15, fontWeight: '800' },
-  // Capped-tease Pro CTA — like capBtn but with a top margin (it follows the locked skeleton rows).
-  teaseCta: { backgroundColor: t.accent, borderRadius: 12, paddingVertical: 13, paddingHorizontal: 18, alignSelf: 'stretch', alignItems: 'center', marginTop: 18 },
-  // Secondary text-links (Academy / Coach's Corner) — no fill, full-width centered so long labels wrap
-  // cleanly under the filled Pro button; orange, visually subordinate to the primary Pro button.
-  capBtnSecondary: { alignSelf: 'stretch', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 12, marginTop: 10 },
-  capBtnSecondaryText: { color: t.accentText, fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  capTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  capInline: { marginTop: 12, padding: 14, backgroundColor: t.surfaceAlt, borderRadius: 16, borderWidth: 1, borderColor: t.border },
   askRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
-  askInput: { flex: 1, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, color: t.textPrimary, fontSize: 14 },
+  askInput: { flex: 1, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, color: t.textPrimary, fontSize: 14, fontFamily: FONT.text },
   askSend: { width: 44, height: 44, borderRadius: 12, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' },
   askSendDisabled: { backgroundColor: t.surfaceAlt, borderWidth: 1, borderColor: t.border },
-  askSendText: { color: t.onAccent, fontSize: 18, fontWeight: '900' },
   thinkingRow: { marginTop: 16, alignItems: 'center' },
-  thinkingText: { color: t.textMuted, fontSize: 13, fontStyle: 'italic' },
   answerCard: { marginTop: 16, padding: 16, backgroundColor: t.surfaceAlt, borderRadius: 14, borderWidth: 1, borderColor: t.border },
-  answerHeader: { color: t.accentText, fontSize: 13, fontWeight: '700', marginBottom: 8 },
-  answerText: { color: t.textSecondary, fontSize: 15, lineHeight: 23 },
 });

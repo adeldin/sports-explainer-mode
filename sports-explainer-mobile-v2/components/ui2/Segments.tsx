@@ -22,10 +22,13 @@ export interface SegmentsProps<K extends string> {
    *  scrolls sideways when they do not fit, instead of shrinking the long labels. For labels whose
    *  length differs a lot by language (the level names). */
   scrollable?: boolean;
+  /** Side padding inside each pill in the scrollable mode. Default 14. A smaller value lets four
+   *  long labels fit a phone-width card without scrolling (the level pills). */
+  pillPadding?: number;
   style?: StyleProp<ViewStyle>;
 }
 
-export default function Segments<K extends string>({ options, value, onChange, accessibilityLabel, scrollable, style }: SegmentsProps<K>) {
+export default function Segments<K extends string>({ options, value, onChange, accessibilityLabel, scrollable, pillPadding = 14, style }: SegmentsProps<K>) {
   const { theme } = useTheme();
   const dark = theme.mode === 'dark';
   const activeBg = dark ? theme.textPrimary : theme.surface;
@@ -50,7 +53,7 @@ export default function Segments<K extends string>({ options, value, onChange, a
             accessibilityLabel={o.accessibilityLabel ?? o.label}
             accessibilityState={{ selected: active }}
             style={{
-              ...(scrollable ? { flexGrow: 1, paddingHorizontal: 14 } : { flex: 1, paddingHorizontal: 8 }),
+              ...(scrollable ? { flexGrow: 1, paddingHorizontal: pillPadding } : { flex: 1, paddingHorizontal: 8 }),
               minHeight: 36, alignItems: 'center', justifyContent: 'center',
               borderRadius: RADIUS.pill, backgroundColor: active ? activeBg : 'transparent',
             }}>
