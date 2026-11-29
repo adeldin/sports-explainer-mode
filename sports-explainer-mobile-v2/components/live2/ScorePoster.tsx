@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ImageBackground, View, StyleProp, ViewStyle, ImageSourcePropType } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { darkTheme } from '../../lib/theme';
@@ -12,8 +12,8 @@ import { TeamMark } from './TodayHero';
 // The score as a poster: a stadium photo under a dark gradient, team colour bars, the huge score,
 // a centre label ("Final", "Q4 7:20", "Halftime", soccer's "67'" or "FT (pens)") and the score by
 // period (baseball: by inning, then R H E; soccer: by half, then the penalty shootout after the
-// total when there was one). Each team's crest sits large and faint behind its score. Sports
-// without a photo get a plain dark gradient. The poster is dark
+// total when there was one). Each team's crest shows small after its letters and large and faint
+// with its score. Sports without a photo get a plain dark gradient. The poster is dark
 // in BOTH themes, so its text always uses the dark ("night game") tokens.
 // Reference: the approved demo's .poster, .duel and .linescore (~/Desktop/sportswise-next).
 
@@ -50,7 +50,7 @@ export interface ScorePosterProps {
   /** Small line at the top. Default: attendance when known. */
   eyebrow?: string;
   /** Each team's crest or flag, from the day's game list (the same marks the Today rows show).
-   *  Falls back to the crest in the summary data. Drawn large and faint behind the score. */
+   *  Falls back to the crest in the summary data. */
   marks?: { away?: TeamMarkSource; home?: TeamMarkSource };
   /** Draw one cell of the score table in marker yellow (the period that decided it). */
   highlight?: { side: 'away' | 'home'; period: number };
@@ -60,38 +60,60 @@ export interface ScorePosterProps {
 export interface TeamMarkSource { logo?: string; flag?: string }
 
 const D = darkTheme; // the poster is always dark
-// The crest behind the score: big, faint, and pushed in from the edge so part of it shows beside
-// the digits. Faint enough that a white or grey score on top of it still reads at a glance.
-const MARK_SIZE = 128;
+// Each team's crest appears twice (Anthony, 2026-11-29): small and sharp after the team's letters,
+// and big and faint with the score. The big one is never half under the digits: a score of two or
+// more digits has it centred behind them, wider than the digits so it shows all round; a one-digit
+// score (soccer, hockey, baseball) leaves room, so it sits whole beside the digit, on the side
+// toward the middle of the poster. The team letters and the name line are drawn above it (zIndex).
+const MARK_BEHIND = 140;
+const POSTER_PAD = 16; // the poster's side padding
+const MARK_BESIDE = 92;
+const MARK_SMALL = 24;
 const MARK_OPACITY = 0.22;
 
 function Side({ team, color, align, losing, mark }: { team: SummaryTeam; color: string; align: 'left' | 'right'; losing: boolean; mark?: TeamMarkSource }) {
   const right = align === 'right';
   const logo = mark?.logo ?? team.logo;
   const flag = mark?.flag;
+  const hasMark = !!(logo || flag);
+  const scoreText = String(team.scoreText ?? team.score ?? '');
+  const beside = scoreText.length <= 1;
+  // The crest behind the digits is as wide as they are plus the poster's own edge padding on each
+  // side, so a narrow score ("17") never pushes it past the poster's edge, where it was cut off.
+  const [scoreW, setScoreW] = useState(0);
+  const behindSize = scoreW ? Math.max(96, Math.min(MARK_BEHIND, Math.round(scoreW) + 2 * POSTER_PAD)) : MARK_BEHIND;
+  const hidden = { pointerEvents: 'none' as const, accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
   return (
     <View style={{ flex: 1, minWidth: 0, alignItems: right ? 'flex-end' : 'flex-start', gap: 2 }}>
-      {logo || flag ? (
-        <View
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={[{ position: 'absolute', top: 8, opacity: MARK_OPACITY }, right ? { right: 34 } : { left: 34 }]}>
-          <TeamMark logo={logo} flag={flag} size={MARK_SIZE} onDark />
-        </View>
-      ) : null}
-      <View style={{ flexDirection: right ? 'row-reverse' : 'row', alignItems: 'center', gap: 8 }}>
+      <View style={{ flexDirection: right ? 'row-reverse' : 'row', alignItems: 'center', gap: 8, zIndex: 1 }}>
         <View style={{ width: 10, height: 22, borderRadius: 3, backgroundColor: color }} />
         <T variant="head" style={{ color: D.textPrimary, fontSize: 26, lineHeight: 28, letterSpacing: 1 }}>{team.abbr}</T>
+        {hasMark ? <View {...hidden}><TeamMark logo={logo} flag={flag} size={MARK_SMALL} onDark /></View> : null}
       </View>
-      {/* The score is drawn on the face's own full line (120 for a 100px size) and pulled back in
-          with margins. On a line shorter than the face (the variant's 92) the iPhone sets the digits
-          about 9px higher than Android does: their tops were cut off, then ran into the team name. */}
-      <T variant="score" adjustsFontSizeToFit numberOfLines={1} style={{ color: losing ? D.textMuted : D.textPrimary, lineHeight: 120, marginTop: -14, marginBottom: -14 }}>
-        {team.scoreText ?? team.score ?? ''}
-      </T>
+      <View style={{ alignSelf: 'stretch', flexDirection: right ? 'row-reverse' : 'row', alignItems: 'center', gap: 14 }}>
+        <View
+          style={{ flexShrink: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center' }}
+          onLayout={e => setScoreW(e.nativeEvent.layout.width)}>
+          {hasMark && !beside ? (
+            <View {...hidden} style={{ position: 'absolute', opacity: MARK_OPACITY }}>
+              <TeamMark logo={logo} flag={flag} size={behindSize} onDark />
+            </View>
+          ) : null}
+          {/* The score is drawn on the face's own full line (120 for a 100px size) and pulled back in
+              with margins. On a line shorter than the face (the variant's 92) the iPhone sets the digits
+              about 9px higher than Android does: their tops were cut off, then ran into the team name. */}
+          <T variant="score" adjustsFontSizeToFit numberOfLines={1} style={{ color: losing ? D.textMuted : D.textPrimary, lineHeight: 120, marginTop: -14, marginBottom: -14 }}>
+            {scoreText}
+          </T>
+        </View>
+        {hasMark && beside ? (
+          <View {...hidden} style={{ opacity: MARK_OPACITY }}>
+            <TeamMark logo={logo} flag={flag} size={MARK_BESIDE} onDark />
+          </View>
+        ) : null}
+      </View>
       {(team.shortName || team.record) ? (
-        <T variant="small" numberOfLines={1} style={{ color: D.textSecondary, fontSize: 12, lineHeight: 16 }}>
+        <T variant="small" numberOfLines={1} style={{ color: D.textSecondary, fontSize: 12, lineHeight: 16, zIndex: 1 }}>
           {[team.shortName, team.record].filter(Boolean).join(' · ')}
         </T>
       ) : null}
@@ -127,7 +149,7 @@ export default function ScorePoster({ header, sport, centerLabel, language, eyeb
         colors={[withAlpha(D.background, 0.62), withAlpha(D.background, 0.92)]}
         style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}
       />
-      <View style={{ paddingTop: 18, paddingHorizontal: 16, paddingBottom: 14 }}>
+      <View style={{ paddingTop: 18, paddingHorizontal: POSTER_PAD, paddingBottom: 14 }}>
         {top ? <T variant="eyebrow" style={{ color: D.textSecondary }}>{top}</T> : null}
         <View
           style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: 10 }}

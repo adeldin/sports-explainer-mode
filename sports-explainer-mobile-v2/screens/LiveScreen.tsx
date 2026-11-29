@@ -58,7 +58,7 @@ import { favKey, parseFavKey, isFavTeam, isFavGame, toggledFavorites } from '../
 // only: every bit of state, fetching, refresh and free-limit logic stays in this screen.
 import { derivePlayHeadline, firstSentence } from '../lib/playHeadline';
 import { fetchGameSummary, GAME_SUMMARY_SPORTS, headerFromGame, swingLabel, flowConfig, posterCenterLabel, inningLabel, type GameSummary } from '../lib/gameSummary';
-import { T, Card, Segments, LevelPills, Cta, TextLink, LiveDot, ScreenHeader, SPACE, FONT } from '../components/ui2';
+import { T, Card, Segments, LevelPills, Cta, TextLink, LineCounter, useSeeMore, LiveDot, ScreenHeader, SPACE, FONT } from '../components/ui2';
 import { ScorePoster, GameFlow, NumbersPanel, PlayersPanel } from '../components/live2';
 import TodayHero from '../components/live2/TodayHero';
 import ScoreRows from '../components/live2/ScoreRows';
@@ -1566,6 +1566,8 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
   // Live: the play's headline and plain explanation (the text THE PLAY card opens with), the level
   // pills (the same setLevel Settings uses, so the same reload and reset follow), or the daily
   // limit card when capped. Finished: the first sentence of the recap once it has loaded.
+  const heroPlay = result ? derivePlayHeadline(result.rawPlay || result.playType, result.simple, S.playHeadlineFallback) : '';
+  const heroMore = useSeeMore(`${selectedGameId}|${heroPlay}|${result?.simple ?? ''}`, { head: 3, body: 4 });
   const renderHero = () => {
     if (!selectedGame) return null;
     if (selectedGameState === 'pre') {
@@ -1579,7 +1581,6 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
       );
     }
     let body: React.ReactNode = null;
-    const heroPlay = result ? derivePlayHeadline(result.rawPlay || result.playType, result.simple, S.playHeadlineFallback) : '';
     if (isLive) {
       body = (
         <>
@@ -1593,12 +1594,20 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
           ) : result ? (
             <>
               <T variant="eyebrow">{S.thePlay}</T>
-              {/* The play in full (it was cut at three lines with "…"). A long one, as soccer's
-                  often are, is set a size smaller so it does not push the explanation off the page. */}
-              <T variant="title" style={heroPlay.length > 90 ? { fontSize: 18, lineHeight: 23 } : undefined}>
-                {heroPlay}
-              </T>
-              <T variant="body">{result.simple}</T>
+              {/* The play and its explanation fold to a few lines; "Show more" opens both (Anthony,
+                  2026-11-29: not massive paragraphs, but nothing cut off for good either). */}
+              <View>
+                <T variant="title" numberOfLines={heroMore.lines('head')}>{heroPlay}</T>
+                <LineCounter variant="title" text={heroPlay} onCount={heroMore.counter('head')} />
+              </View>
+              <View>
+                <T variant="body" numberOfLines={heroMore.lines('body')}>{result.simple}</T>
+                <LineCounter variant="body" text={result.simple} onCount={heroMore.counter('body')} />
+              </View>
+              {heroMore.overflow && (
+                <TextLink label={heroMore.open ? S.showLess : S.showMore} onPress={() => { Haptics.selectionAsync(); heroMore.toggle(); }}
+                  chevron={false} align="start" style={{ paddingVertical: 4 }} />
+              )}
             </>
           ) : null}
           <LevelPills value={level} onChange={setLevel} language={language} />

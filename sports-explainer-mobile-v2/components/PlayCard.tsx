@@ -7,7 +7,7 @@ import { Sport, Language, ExplanationResponse } from '../lib/api';
 import { UI_STRINGS } from '../lib/strings';
 import { derivePlayHeadline } from '../lib/playHeadline';
 import GlossaryText from './GlossaryText';
-import { Card, T, SPACE } from './ui2';
+import { Card, T, TextLink, LineCounter, useSeeMore, SPACE } from './ui2';
 
 // The layered "Play Card" (Step D, Phase 1). Glanceable derived headline + the core
 // lesson + WHY (open by default) + THE RULE (collapsed), each modeled as a layer. Glossary
@@ -56,6 +56,10 @@ export default function PlayCard({ result, sport, language, lastUpdated, feedbac
 
   const showRule = !!result.ruleDetail && result.showRule;
 
+  // Long plays and explanations are folded to a few lines with "Show more" under them (Anthony,
+  // 2026-11-29). A new play folds them again.
+  const more = useSeeMore(`${headline}|${result.simple}`, { head: 3, body: 5 });
+
   // A collapsible layer row: tappable header (label + chevron) + body when open.
   // 2.0: the layer's mark is an Ionicons icon (the old labels led with emoji) and the chevron is
   // drawn, not a text triangle.
@@ -77,14 +81,17 @@ export default function PlayCard({ result, sport, language, lastUpdated, feedbac
 
   return (
     <Card style={styles.card}>
-      {/* Headline: the play as ESPN worded it, in full. (It was cut at two lines with "…", and a
-          soccer play is often longer than that, so the end could not be read anywhere.) */}
+      {/* Headline: the play as ESPN worded it. (It was cut at two lines with "…" and the end could
+          not be read anywhere; now a long one folds at three lines and "Show more" opens it.) */}
       <View style={[styles.labelRow, { marginBottom: 8 }]}>
         <Ionicons name="mic" size={14} color={theme.textSecondary} />
         <T variant="eyebrow">{S.thePlay}</T>
       </View>
       <View style={styles.headlineRow}>
-        <T variant="title" style={styles.headline}>{headline}</T>
+        <View>
+          <T variant="title" style={styles.headline} numberOfLines={more.lines('head')}>{headline}</T>
+          <LineCounter variant="title" style={styles.headline} text={headline} onCount={more.counter('head')} />
+        </View>
         {lastUpdated && <T variant="small" tone="muted" style={styles.contextTime}>{S.updated} {lastUpdated}</T>}
       </View>
       {result.complexity === 'high' && (
@@ -96,8 +103,15 @@ export default function PlayCard({ result, sport, language, lastUpdated, feedbac
 
       {/* Core lesson — open by default (the 'simple' layer). */}
       {open.has('simple') && (
-        <GlossaryText text={result.simple} sport={sport} baseStyle={styles.explanationText} weight="semi"
-          language={language} styles={styles} onToggleTerm={toggleGlossaryTerm} />
+        <View>
+          <GlossaryText text={result.simple} sport={sport} baseStyle={styles.explanationText} weight="semi"
+            language={language} styles={styles} onToggleTerm={toggleGlossaryTerm} numberOfLines={more.lines('body')} />
+          <LineCounter variant="body" weight="semi" style={styles.explanationText} text={result.simple} onCount={more.counter('body')} />
+        </View>
+      )}
+      {more.overflow && (
+        <TextLink label={more.open ? S.showLess : S.showMore} onPress={() => { Haptics.selectionAsync(); more.toggle(); }}
+          chevron={false} align="start" style={styles.moreLink} />
       )}
 
       {/* WHY IT MATTERS — its own layer, open by default. */}
@@ -156,6 +170,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   complexityBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', backgroundColor: t.warnBg, borderWidth: 1, borderColor: t.warn, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, marginBottom: 10 },
   complexityText: { color: t.warn, fontSize: 10, letterSpacing: 1 },
   explanationText: { fontSize: 17, lineHeight: 25 },
+  moreLink: { paddingVertical: 8, marginBottom: -4 },
   // Collapsible layer
   layer: { marginTop: 14, borderTopWidth: 1, borderTopColor: t.border, paddingTop: 12 },
   layerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
