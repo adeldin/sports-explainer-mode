@@ -6,7 +6,7 @@ import * as Haptics from 'expo-haptics';
 import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
-import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton } from '../FieldEngine';
+import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton } from './kit';
 import {
   BasketballCourt, Basketball, OutlinedLabel, boldSegments, BASKETBALL_COURT_RATIO, RIM, HOOPS,
 } from './fields/BasketballCourt';

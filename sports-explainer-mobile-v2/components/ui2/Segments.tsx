@@ -22,10 +22,12 @@ export interface SegmentsProps<K extends string> {
    *  scrolls sideways when they do not fit, instead of shrinking the long labels. For labels whose
    *  length differs a lot by language (the level names). */
   scrollable?: boolean;
+  /** A shorter, tighter track for dense places (a landscape game's side column). Default off. */
+  compact?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
-export default function Segments<K extends string>({ options, value, onChange, accessibilityLabel, scrollable, style }: SegmentsProps<K>) {
+export default function Segments<K extends string>({ options, value, onChange, accessibilityLabel, scrollable, compact, style }: SegmentsProps<K>) {
   const { theme } = useTheme();
   const dark = theme.mode === 'dark';
   const activeBg = dark ? theme.textPrimary : theme.surface;
@@ -36,7 +38,7 @@ export default function Segments<K extends string>({ options, value, onChange, a
       accessibilityRole="tablist"
       accessibilityLabel={accessibilityLabel}
       style={[{
-        flexDirection: 'row', padding: 4, gap: 4, borderRadius: RADIUS.pill,
+        flexDirection: 'row', padding: compact ? 3 : 4, gap: compact ? 3 : 4, borderRadius: RADIUS.pill,
         backgroundColor: theme.surfaceAlt, borderWidth: 1, borderColor: theme.border,
       }, scrollable ? { flexGrow: 1 } : style]}>
       {options.map(o => {
@@ -50,8 +52,8 @@ export default function Segments<K extends string>({ options, value, onChange, a
             accessibilityLabel={o.accessibilityLabel ?? o.label}
             accessibilityState={{ selected: active }}
             style={{
-              ...(scrollable ? { flexGrow: 1, paddingHorizontal: 14 } : { flex: 1, paddingHorizontal: 8 }),
-              minHeight: 36, alignItems: 'center', justifyContent: 'center',
+              ...(scrollable ? { flexGrow: 1, paddingHorizontal: compact ? 10 : 14 } : { flex: 1, paddingHorizontal: compact ? 5 : 8 }),
+              minHeight: compact ? 28 : 36, alignItems: 'center', justifyContent: 'center',
               borderRadius: RADIUS.pill, backgroundColor: active ? activeBg : 'transparent',
             }}>
             <T
@@ -59,7 +61,10 @@ export default function Segments<K extends string>({ options, value, onChange, a
               numberOfLines={1}
               adjustsFontSizeToFit={!scrollable}
               minimumFontScale={0.8}
-              style={{ fontFamily: active ? FONT.textBold : FONT.textSemi, color: active ? activeText : theme.textSecondary }}>
+              style={[
+                { fontFamily: active ? FONT.textBold : FONT.textSemi, color: active ? activeText : theme.textSecondary },
+                compact && { fontSize: 12, lineHeight: 16 },
+              ]}>
               {o.label}
             </T>
           </TouchableOpacity>

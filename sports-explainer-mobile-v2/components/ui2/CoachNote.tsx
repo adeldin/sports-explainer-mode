@@ -19,7 +19,8 @@ export interface CoachNoteProps {
   style?: StyleProp<ViewStyle>;
 }
 
-function MarkerCircle({ size = 34 }: { size?: number }) {
+/** The drawn marker circle on its own, for an explanation block that needs its own layout. */
+export function MarkerCircle({ size = 34 }: { size?: number }) {
   const { theme } = useTheme();
   return (
     <Svg width={size} height={size} viewBox="0 0 40 40" accessible={false}>

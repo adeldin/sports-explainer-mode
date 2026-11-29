@@ -22,7 +22,7 @@ import { useAppState } from '../../lib/appState';
 import type { Level } from '../../lib/api';
 import ZoomableField from '../ZoomableField';
 import FormationDiagram from '../FormationDiagram';
-import { DifficultyTabs, NextButton, FE } from '../FieldEngine';
+import { DifficultyTabs, NextButton, FE } from './kit';
 import { FormationQuizQuestion, buildFormationQuestionPool } from '../../lib/formationQuiz';
 import { synthTeam } from '../../lib/canonicalFormations';
 

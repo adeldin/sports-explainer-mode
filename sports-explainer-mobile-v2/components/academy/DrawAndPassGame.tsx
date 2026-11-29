@@ -7,7 +7,7 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton } from '../FieldEngine';
+import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton } from './kit';
 import { RugbyPitch, RugbyBall, PitchLabel, BurstRing, RUGBY, RUGBY_TAG, RUGBY_PITCH_RATIO } from './fields/RugbyPitch';
 import {
   SCENARIOS, T_RATE, R_ACTOR, bandsFor, outcomeFor, STATE_LINE,

@@ -6,7 +6,7 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { ScenarioPills, VerdictCard, NextButton, LandscapeGameShell } from '../FieldEngine';
+import { ScenarioPills, VerdictCard, NextButton, LandscapeGameShell } from './kit';
 import { RugbyPitch, RugbyBall, PitchLabel, RUGBY, RUGBY_PITCH_RATIO } from './fields/RugbyPitch';
 
 // ─────────────────────────────────────────────────────────────────────────────

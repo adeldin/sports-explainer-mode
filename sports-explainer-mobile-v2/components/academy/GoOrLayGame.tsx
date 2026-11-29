@@ -7,7 +7,7 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FE } from '../FieldEngine';
+import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FE } from './kit';
 import {
   SCENARIOS, OPTIONS, NARRATION, HINT_IDLE, HINT_DONE, PROMPT_DONE,
   VB, BX, CY, GX, GY, GR, pxOf,

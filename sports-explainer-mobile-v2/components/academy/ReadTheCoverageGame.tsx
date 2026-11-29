@@ -7,7 +7,7 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { FootballField, LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FOOTBALL_FIELD_RATIO, FIELD, FE } from '../FieldEngine';
+import { FootballField, LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FOOTBALL_FIELD_RATIO, FIELD, FE } from './kit';
 import {
   COVERAGES, MOF_ZONE, OFFENSE, verdictTitleFor, verdictBodyFor,
   type Coverage, type Depth,

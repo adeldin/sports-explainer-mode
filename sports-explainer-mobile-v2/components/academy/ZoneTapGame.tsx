@@ -14,7 +14,7 @@ import { scheduleQuizReminder } from '../../lib/notifications';
 import {
   FootballField, SoccerPitch, BaseballDiamond, BasketballCourt, HockeyRink,
   TennisCourt, CricketGround, GolfHole, RugbyPitch, VerdictCard, NextButton, LosMarker, FE,
-} from '../FieldEngine';
+} from './kit';
 import {
   ZONE_TAP, SURFACE_FOR_SPORT, poolForLevel, zoneSportForKeys, regionCenter,
   ZoneScenario, ZoneSpot, ZoneRegion, ZoneSurface,

@@ -9,7 +9,7 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { ScenarioPills, DifficultyTabs, NextButton, LandscapeGameShell, FE } from '../FieldEngine';
+import { ScenarioPills, DifficultyTabs, NextButton, LandscapeGameShell, FE } from './kit';
 import { CricketOvalScene, CricketBall, ActorDot, BurstRing, CK } from './fields/CricketOval';
 import {
   RS_SCENARIOS, RS_FOOT, RS_SUB, drsVerdict, deliverySegs, ballAtScrub, tokenSub, LANE,

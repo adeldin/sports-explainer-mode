@@ -6,7 +6,7 @@ import Slider from '@react-native-community/slider';
 import * as Haptics from 'expo-haptics';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { SoccerPitch, ScenarioPills, NextButton, LandscapeGameShell, SOCCER_PITCH_RATIO, FE } from '../FieldEngine';
+import { SoccerPitch, ScenarioPills, NextButton, LandscapeGameShell, SOCCER_PITCH_RATIO, FE } from './kit';
 import { SCENARIOS, posAt, computeVerdict, offsideLineAt, R, type Call } from '../../lib/onsideOrOff';
 
 // Onside or Off? — soccer diagnose-live/rewind-like-a-fan module. Judge blind (like a linesman),

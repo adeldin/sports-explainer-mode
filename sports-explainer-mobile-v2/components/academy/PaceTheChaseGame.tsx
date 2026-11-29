@@ -7,7 +7,7 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FE } from '../FieldEngine';
+import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FE } from './kit';
 import { CricketOvalScene, CricketBall, ActorDot, OutlinedLabel, clampLabelX, CK } from './fields/CricketOval';
 import {
   SCENARIOS, OPTIONS, OUTCOME_PROMPT, PROMPT_RUNUP, HINT_IDLE, HINT_DONE, SUB, FOOT,

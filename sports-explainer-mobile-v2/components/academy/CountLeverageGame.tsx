@@ -7,7 +7,7 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FE } from '../FieldEngine';
+import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FE } from './kit';
 import {
   SCEN, TGT, Z, RELEASE, BATTER_BOX, PITCHER_BOX, MOUND_FAR,
   pitchCtrl, bez, lerp, clamp01, resultLabel,

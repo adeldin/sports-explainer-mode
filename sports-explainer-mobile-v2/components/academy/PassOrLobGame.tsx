@@ -7,7 +7,7 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FE } from '../FieldEngine';
+import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FE } from './kit';
 import { TennisCourt, TENNIS_COURT_RATIO } from './fields/TennisCourt';
 import {
   SCENARIOS, OPTIONS, NARRATION, DTL, CC, SMASH_R, LOB_APEX,

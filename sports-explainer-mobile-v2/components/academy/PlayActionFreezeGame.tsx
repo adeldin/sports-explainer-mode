@@ -7,7 +7,7 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { FootballField, LandscapeGameShell, DifficultyTabs, NextButton, FOOTBALL_FIELD_RATIO, FIELD, FE } from '../FieldEngine';
+import { FootballField, LandscapeGameShell, DifficultyTabs, NextButton, FOOTBALL_FIELD_RATIO, FIELD, FE } from './kit';
 import {
   OPTIONS, QB, QB_MESH, RB0, RB_MESH, RB_BLOCK, MESH_FRAC, OLINE, DLINE, SLOT,
   MIKE, WILL, FREE_SAFETY, LEFT_CORNER, RIGHT_CORNER, NICKEL, SAM, WHY, SITUATION, correctOption,

@@ -8,7 +8,7 @@ import { useTheme, Theme } from '../../lib/theme';
 import {
   FootballField, SoccerPitch, BaseballDiamond, BasketballCourt, HockeyRink,
   TennisCourt, CricketGround, GolfHole, RugbyPitch, LosMarker,
-} from '../FieldEngine';
+} from './kit';
 import { markNodes } from './ZoneTapGame';
 import type { ZoneScenario, ZoneSpot, ZoneRegion } from '../../lib/zoneTap';
 import type { ZoneSurface } from '../../lib/zoneTap';

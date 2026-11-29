@@ -5,7 +5,7 @@ import { Circle, Text as SvgText } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { BaseballDiamond, LandscapeGameShell, ScenarioPills, NextButton, BASEBALL_DIAMOND_RATIO, FE } from '../FieldEngine';
+import { BaseballDiamond, LandscapeGameShell, ScenarioPills, NextButton, BASEBALL_DIAMOND_RATIO, FE } from './kit';
 import {
   SCENARIOS, nextBaseIfForced, fldName, lerp, dist,
   HOME, FIRST, SECOND, THIRD, MOUND, BASEPOS, START, FIELD_AT, FREEZE_FRAC,

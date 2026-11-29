@@ -8,7 +8,7 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FE } from '../FieldEngine';
+import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FE } from './kit';
 import { CricketOval, CRICKET_OVAL_RATIO, ActorDot, CricketBall, BurstRing, GoodBurst, OutlinedLabel, clampLabelX, CK } from './fields/CricketOval';
 import {
   TRAP_SCENARIOS, TRAP_BAT, TRAP_NONSTRIKER, TRAP_FOOT, TRAP_SUB,

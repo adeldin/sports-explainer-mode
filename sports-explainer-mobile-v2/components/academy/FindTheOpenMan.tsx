@@ -7,7 +7,7 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { FootballField, LandscapeGameShell, ScenarioPills, VerdictCard, NextButton, FOOTBALL_FIELD_RATIO, FIELD, FE } from '../FieldEngine';
+import { FootballField, LandscapeGameShell, ScenarioPills, VerdictCard, NextButton, FOOTBALL_FIELD_RATIO, FIELD, FE } from './kit';
 import { PLAYS, openReceiver, routeName, type Play, type Receiver, type Depth, type Pt } from '../../lib/findTheOpenMan';
 
 // Find the Open Man — read-the-coverage tap-a-receiver module. Snap → the play develops → freeze at the

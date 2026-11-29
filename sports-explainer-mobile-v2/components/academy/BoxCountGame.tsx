@@ -6,7 +6,7 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { FootballField, ScenarioPills, VerdictCard, NextButton, LandscapeGameShell, FOOTBALL_FIELD_RATIO, FieldPlayer } from '../FieldEngine';
+import { FootballField, ScenarioPills, VerdictCard, NextButton, LandscapeGameShell, FOOTBALL_FIELD_RATIO, FieldPlayer } from './kit';
 import { SCENARIOS, OFFENSE, BOX, BLOCKERS, inBox, type Call } from '../../lib/boxCount';
 
 // Box Count's OWN state-highlight colors (the engine is agnostic about what these mean):

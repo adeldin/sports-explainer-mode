@@ -8,7 +8,7 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { SoccerPitch, ScenarioPills, DifficultyTabs, NextButton, LandscapeGameShell, SOCCER_PITCH_RATIO, FE } from '../FieldEngine';
+import { SoccerPitch, ScenarioPills, DifficultyTabs, NextButton, LandscapeGameShell, SOCCER_PITCH_RATIO, FE } from './kit';
 import {
   SCENARIOS, ROLE, themPosAt, usPosAt, ballLiveAt, classifyPress, scrubMessage, resolvedStateLine,
   timelineBands, type Pt, type PressKind, type Depth, type PressScenario,

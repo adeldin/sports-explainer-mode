@@ -7,7 +7,7 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton } from '../FieldEngine';
+import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton } from './kit';
 import { CourtCanvas, HalfCourtPaint, Basketball, OutlinedLabel, boldSegments, RIM, HOOPS } from './fields/BasketballCourt';
 import {
   SCEN, BSTATES, FTPOS, FT_RELEASE, FT1_MISS, FT2_MISS, baseCast,

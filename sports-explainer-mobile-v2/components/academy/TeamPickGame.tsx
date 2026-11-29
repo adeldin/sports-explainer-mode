@@ -10,7 +10,7 @@ import { Level } from '../../lib/api';
 import { useAppState, getRank, RANK_EMOJI } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import { scheduleQuizReminder } from '../../lib/notifications';
-import { VerdictCard, NextButton } from '../FieldEngine';
+import { VerdictCard, NextButton } from './kit';
 import {
   TeamInfo, TeamRound, PickVariant,
   crestSportForKeys, getTeamPool, crestPool, kitPool,

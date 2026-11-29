@@ -7,7 +7,7 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { BaseballDiamond, LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, BASEBALL_DIAMOND_RATIO, FE } from '../FieldEngine';
+import { BaseballDiamond, LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, BASEBALL_DIAMOND_RATIO, FE } from './kit';
 import { lerp, type Fielder, type Pt } from '../../lib/wheresThePlay';
 import {
   SCEN, START, TAG3, T_RATE, clamp01, ballAt, classifyGo, buildTagResolve, tweenPos,

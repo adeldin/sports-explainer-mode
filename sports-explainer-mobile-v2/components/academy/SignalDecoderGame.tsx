@@ -9,7 +9,7 @@ import { Level } from '../../lib/api';
 import { useAppState, getRank, RANK_EMOJI } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import { scheduleQuizReminder } from '../../lib/notifications';
-import { VerdictCard, NextButton } from '../FieldEngine';
+import { VerdictCard, NextButton } from './kit';
 import { SIGNAL_DECODER, poolForLevel, signalSportForKeys, SignalScenario } from '../../lib/signalDecoder';
 import { SignalArt } from '../../lib/signalArt';
 import type { AcademyGameProps } from '../../lib/academyGames';
