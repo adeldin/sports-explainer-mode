@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme, Theme } from '../lib/theme';
@@ -7,6 +7,7 @@ import { Sport, Language, ExplanationResponse } from '../lib/api';
 import { UI_STRINGS } from '../lib/strings';
 import { derivePlayHeadline } from '../lib/playHeadline';
 import GlossaryText from './GlossaryText';
+import { Card, T, SPACE } from './ui2';
 
 // A live Q&A entry (Phase 2): a chip-tap or free-text question whose answer renders as a
 // card layer. State lives in LiveScreen (which owns the ask flow); PlayCard just renders.
@@ -88,47 +89,56 @@ export default function PlayCard({ result, sport, language, lastUpdated, answers
   const showRule = !!result.ruleDetail && result.showRule;
 
   // A collapsible layer row: tappable header (label + chevron) + body when open.
-  const Layer = ({ id, label, text, baseStyle }: { id: string; label: string; text: string; baseStyle: any }) => (
+  // 2.0: the layer's mark is an Ionicons icon (the old labels led with emoji) and the chevron is
+  // drawn, not a text triangle.
+  const Layer = ({ id, label, icon, text, baseStyle, weight }: { id: string; label: string; icon: keyof typeof Ionicons.glyphMap; text: string; baseStyle: any; weight?: 'regular' | 'medium' }) => (
     <View style={styles.layer}>
-      <TouchableOpacity style={styles.layerHeader} onPress={() => toggle(id)} activeOpacity={0.7}>
-        <Text style={styles.layerLabel}>{label}</Text>
-        <Text style={styles.layerChevron}>{open.has(id) ? '▾' : '▸'}</Text>
+      <TouchableOpacity style={styles.layerHeader} onPress={() => toggle(id)} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open.has(id) }}>
+        <View style={styles.labelRow}>
+          <Ionicons name={icon} size={14} color={theme.accentText} />
+          <T variant="eyebrow" tone="accent" style={styles.layerLabel}>{label}</T>
+        </View>
+        <Ionicons name={open.has(id) ? 'chevron-down' : 'chevron-forward'} size={16} color={theme.accentText} />
       </TouchableOpacity>
       {open.has(id) && (
-        <GlossaryText text={text} sport={sport} baseStyle={baseStyle} language={language}
+        <GlossaryText text={text} sport={sport} baseStyle={baseStyle} language={language} weight={weight}
           styles={styles} onToggleTerm={toggleGlossaryTerm} />
       )}
     </View>
   );
 
   return (
-    <View style={styles.card}>
+    <Card style={styles.card}>
       {/* Headline — glanceable, derived (no backend). The play in one line. */}
-      <Text style={styles.eyebrow}>🎙️ {S.thePlay}</Text>
+      <View style={[styles.labelRow, { marginBottom: 8 }]}>
+        <Ionicons name="mic" size={14} color={theme.textSecondary} />
+        <T variant="eyebrow">{S.thePlay}</T>
+      </View>
       <View style={styles.headlineRow}>
-        <Text style={styles.headline} numberOfLines={2}>{headline}</Text>
-        {lastUpdated && <Text style={styles.contextTime}>{S.updated} {lastUpdated}</Text>}
+        <T variant="title" style={styles.headline} numberOfLines={2}>{headline}</T>
+        {lastUpdated && <T variant="small" tone="muted" style={styles.contextTime}>{S.updated} {lastUpdated}</T>}
       </View>
       {result.complexity === 'high' && (
         <View style={styles.complexityBadge}>
-          <Text style={styles.complexityText}>⚡ {S.complexPlay}</Text>
+          <Ionicons name="flash" size={11} color={theme.warn} />
+          <T variant="eyebrow" style={styles.complexityText}>{S.complexPlay}</T>
         </View>
       )}
 
       {/* Core lesson — open by default (the 'simple' layer). */}
       {open.has('simple') && (
-        <GlossaryText text={result.simple} sport={sport} baseStyle={styles.explanationText}
+        <GlossaryText text={result.simple} sport={sport} baseStyle={styles.explanationText} weight="semi"
           language={language} styles={styles} onToggleTerm={toggleGlossaryTerm} />
       )}
 
       {/* WHY IT MATTERS — its own layer, open by default. */}
       {!!result.whyItMatters && (
-        <Layer id="whyItMatters" label={`💡 ${S.whyItMatters}`} text={result.whyItMatters} baseStyle={styles.insightText} />
+        <Layer id="whyItMatters" label={S.whyItMatters} icon="bulb" text={result.whyItMatters} baseStyle={styles.insightText} weight="medium" />
       )}
 
       {/* THE RULE — collapsed by default; the tap-to-reveal proof of the layered pattern. */}
       {showRule && (
-        <Layer id="rule" label={`📜 ${S.theRule}`} text={result.ruleDetail} baseStyle={styles.ruleText} />
+        <Layer id="rule" label={S.theRule} icon="book" text={result.ruleDetail} baseStyle={styles.ruleText} />
       )}
 
       {/* Live Q&A (Phase 2) — chip taps + free-text asks append here as layers. Each is a
@@ -138,12 +148,12 @@ export default function PlayCard({ result, sport, language, lastUpdated, answers
       {answers.map(a => (
         <View key={a.id} style={styles.layer}>
           <TouchableOpacity style={styles.layerHeader} onPress={() => toggle(`qa-${a.id}`)} activeOpacity={0.7}>
-            <Text style={styles.qaQuestion} numberOfLines={2}>{a.question}</Text>
-            <Text style={styles.layerChevron}>{open.has(`qa-${a.id}`) ? '▾' : '▸'}</Text>
+            <T variant="small" tone="accent" weight="bold" style={styles.qaQuestion} numberOfLines={2}>{a.question}</T>
+            <Ionicons name={open.has(`qa-${a.id}`) ? 'chevron-down' : 'chevron-forward'} size={16} color={theme.accentText} />
           </TouchableOpacity>
           {open.has(`qa-${a.id}`) && (
             a.status === 'loading'
-              ? <Text style={styles.qaThinking}>{S.thinking}</Text>
+              ? <T variant="small" tone="muted" style={styles.qaThinking}>{S.thinking}</T>
               : <GlossaryText text={a.answer ?? ''} sport={sport} baseStyle={styles.qaAnswer}
                   language={language} styles={styles} onToggleTerm={toggleGlossaryTerm} />
           )}
@@ -154,13 +164,14 @@ export default function PlayCard({ result, sport, language, lastUpdated, answers
       {openTerm && (
         <View style={styles.glossaryDefBox}>
           <View style={styles.glossaryDefHeader}>
-            <Text style={styles.glossaryDefTerm}>{openTerm.term}</Text>
+            <T variant="body" tone="accent" weight="bold" style={styles.glossaryDefTerm}>{openTerm.term}</T>
             <TouchableOpacity onPress={() => { Haptics.selectionAsync(); setOpenTerm(null); }}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <Text style={styles.glossaryDefClose}>✕</Text>
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              accessibilityRole="button" accessibilityLabel="Close">
+              <Ionicons name="close" size={18} color={theme.textMuted} />
             </TouchableOpacity>
           </View>
-          <Text style={styles.glossaryDefText}>{openTerm.def}</Text>
+          <T variant="small" tone="primary" style={styles.glossaryDefText}>{openTerm.def}</T>
         </View>
       )}
 
@@ -176,45 +187,42 @@ export default function PlayCard({ result, sport, language, lastUpdated, answers
           accessibilityState={{ disabled: !!feedbackGiven }}
           accessibilityLabel={feedbackGiven ? S.feedbackThanks : S.feedbackPrompt}>
           <Ionicons name={feedbackGiven ? 'bulb' : 'bulb-outline'} size={16} color={feedbackGiven ? theme.accentText : theme.textMuted} />
-          <Text style={[styles.feedbackText, feedbackGiven && styles.feedbackTextOn]}>
+          <T variant="small" weight="semi" tone={feedbackGiven ? 'accent' : 'muted'} style={{ flexShrink: 1 }}>
             {feedbackGiven ? S.feedbackThanks : S.feedbackPrompt}
-          </Text>
+          </T>
         </TouchableOpacity>
       )}
-    </View>
+    </Card>
   );
 }
 
 const makeStyles = (t: Theme) => StyleSheet.create({
-  card: { backgroundColor: t.explanationBg, borderRadius: 16, padding: 20, marginHorizontal: 16, marginBottom: 16, borderLeftWidth: 4, borderLeftColor: t.stripe, borderWidth: 1, borderColor: t.border },
-  eyebrow: { color: t.textSecondary, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 },
+  // 2.0: the shared Card (surface, 1px border, radius 22) in the gutter, in place of the old striped card.
+  card: { marginHorizontal: SPACE.gutter, marginBottom: 16, padding: 18 },
+  labelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   headlineRow: { flexDirection: 'column', gap: 4, marginBottom: 12 },
-  headline: { color: t.textPrimary, fontSize: 18, fontWeight: '800', lineHeight: 24 },
-  contextTime: { color: t.textMuted, fontSize: 11 },
-  complexityBadge: { alignSelf: 'flex-start', backgroundColor: t.warnBg, borderWidth: 1, borderColor: t.warn, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, marginBottom: 10 },
-  complexityText: { color: t.warn, fontSize: 10, fontWeight: '900', letterSpacing: 1 },
-  explanationText: { color: t.textPrimary, fontSize: 18, fontWeight: '600', lineHeight: 26 },
+  headline: { fontSize: 19, lineHeight: 25 },
+  contextTime: { fontSize: 11, lineHeight: 14 },
+  complexityBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', backgroundColor: t.warnBg, borderWidth: 1, borderColor: t.warn, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, marginBottom: 10 },
+  complexityText: { color: t.warn, fontSize: 10, letterSpacing: 1 },
+  explanationText: { fontSize: 17, lineHeight: 25 },
   // Collapsible layer
   layer: { marginTop: 14, borderTopWidth: 1, borderTopColor: t.border, paddingTop: 12 },
-  layerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  layerLabel: { color: t.accentText, fontSize: 11, fontWeight: '900', letterSpacing: 1 },
+  layerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  layerLabel: { letterSpacing: 1 },
   // One-tap feedback row — understated, separated by a hairline top border like the layers.
   feedbackRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: t.border },
-  feedbackText: { color: t.textMuted, fontSize: 13, fontWeight: '600' },
-  feedbackTextOn: { color: t.accentText },   // amber confirmation once tapped
-  layerChevron: { color: t.accentText, fontSize: 14, fontWeight: '800' },
-  insightText: { color: t.textPrimary, fontSize: 16, fontWeight: '500', lineHeight: 24, marginTop: 8 },
-  ruleText: { color: t.ruleText, fontSize: 15, lineHeight: 22, marginTop: 8 },
+  insightText: { fontSize: 16, lineHeight: 24, marginTop: 8 },
+  ruleText: { color: t.ruleText, lineHeight: 22, marginTop: 8 },
   // Live Q&A layers — question header reads as a normal sentence (not the all-caps eyebrow
   // styling of the fixed layers), answer body matches the insight text weight.
-  qaQuestion: { color: t.accentText, fontSize: 13, fontWeight: '700', flex: 1, marginRight: 8, lineHeight: 18 },
-  qaAnswer: { color: t.textPrimary, fontSize: 15, lineHeight: 22, marginTop: 8 },
-  qaThinking: { color: t.textMuted, fontSize: 14, fontStyle: 'italic', marginTop: 8 },
+  qaQuestion: { flex: 1, lineHeight: 18 },
+  qaAnswer: { lineHeight: 22, marginTop: 8 },
+  qaThinking: { fontSize: 14, fontStyle: 'italic', marginTop: 8 },
   // Glossary (mirrors the prior inline styling)
   glossaryTerm: { color: t.accent, textDecorationLine: 'underline', textDecorationStyle: 'solid' },
-  glossaryDefBox: { marginTop: 14, padding: 14, backgroundColor: t.surface, borderRadius: 12, borderWidth: 1, borderColor: t.border, borderLeftWidth: 4, borderLeftColor: t.accent },
+  glossaryDefBox: { marginTop: 14, padding: 14, backgroundColor: t.surfaceAlt, borderRadius: 16, borderWidth: 1, borderColor: t.border },
   glossaryDefHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
-  glossaryDefTerm: { color: t.accentText, fontSize: 15, fontWeight: '800', flex: 1 },
-  glossaryDefClose: { color: t.textMuted, fontSize: 16, fontWeight: '700', paddingHorizontal: 4 },
-  glossaryDefText: { color: t.textPrimary, fontSize: 14, lineHeight: 21 },
+  glossaryDefTerm: { flex: 1 },
+  glossaryDefText: { fontSize: 14, lineHeight: 21 },
 });

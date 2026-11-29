@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, ReactNode } from 'react';
-import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme, Theme } from '../lib/theme';
 import { Sport, Level, Language, CoachSituation, CoachFull, fetchCoachState, fetchCoachFull } from '../lib/api';
@@ -7,7 +8,7 @@ import { UI_STRINGS } from '../lib/strings';
 import { hasSufficientState, deriveSituationTag, hasCoachContent } from '../lib/coach';
 import { summarizeSoccerPulse } from '../lib/soccerPulse';
 import GlossaryText from './GlossaryText';
-import { Cta } from './ui2';
+import { Cta, Card, T, SPACE } from './ui2';
 
 // Coach's Corner (premium #3) — the live strategic-insight layer BELOW the PlayCard. Collapsible,
 // Weather-app glanceable. Three render states keyed on the normalized situation + isPro:
@@ -68,17 +69,20 @@ export default function CoachCard({ sport, gameId, level, language, isPro, onUnl
     }
   };
 
-  // The Groq read body (strategicRead + 👀 NEXT + glossary def box) — shared verbatim by the
+  // The Groq read body (strategicRead + NEXT + glossary def box) — shared verbatim by the
   // soccer (Gate C) and 4-sports expanded paths so the two stay in lockstep.
   const renderFullRead = () => (
     <View>
       {!!full?.strategicRead && (
-        <GlossaryText text={full.strategicRead} sport={sport} baseStyle={styles.readText}
+        <GlossaryText text={full.strategicRead} sport={sport} baseStyle={styles.readText} weight="medium"
           language={language} styles={styles} onToggleTerm={toggleGlossaryTerm} />
       )}
       {!!full?.whatItSetsUp && (
         <View style={styles.nextRow}>
-          <Text style={styles.nextLabel}>👀 NEXT</Text>
+          <View style={[styles.eyebrowRow, { marginBottom: 6 }]}>
+            <Ionicons name="eye" size={13} color={theme.accentText} />
+            <T variant="eyebrow" tone="accent" style={styles.nextLabel}>NEXT</T>
+          </View>
           <GlossaryText text={full.whatItSetsUp} sport={sport} baseStyle={styles.nextText}
             language={language} styles={styles} onToggleTerm={toggleGlossaryTerm} />
         </View>
@@ -86,31 +90,32 @@ export default function CoachCard({ sport, gameId, level, language, isPro, onUnl
       {openTerm && (
         <View style={styles.glossaryDefBox}>
           <View style={styles.glossaryDefHeader}>
-            <Text style={styles.glossaryDefTerm}>{openTerm.term}</Text>
+            <T variant="body" tone="accent" weight="bold" style={styles.glossaryDefTerm}>{openTerm.term}</T>
             <TouchableOpacity onPress={() => { Haptics.selectionAsync(); setOpenTerm(null); }}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <Text style={styles.glossaryDefClose}>✕</Text>
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              accessibilityRole="button" accessibilityLabel="Close">
+              <Ionicons name="close" size={18} color={theme.textMuted} />
             </TouchableOpacity>
           </View>
-          <Text style={styles.glossaryDefText}>{openTerm.def}</Text>
+          <T variant="small" tone="primary" style={styles.glossaryDefText}>{openTerm.def}</T>
         </View>
       )}
     </View>
   );
 
-  // The EXPANDED Pro content: a collapse control (▾, taps to minimize — fixes the one-way expand)
+  // The EXPANDED Pro content: a collapse control (a chevron, taps to minimize — fixes the one-way expand)
   // followed by spinner / read / fallback. `fallback` shows when the read is empty/failed (soccer →
   // the deterministic line; 4 sports → coming-soon).
   const renderExpanded = (fallback: ReactNode) => (
     <>
       <TouchableOpacity style={styles.collapseRow} activeOpacity={0.7} onPress={toggleExpand}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-        <Text style={styles.chevron}>▾</Text>
+        <Ionicons name="chevron-down" size={17} color={theme.accentCoolLight} />
       </TouchableOpacity>
       {fullLoading ? (
         <View style={styles.thinkingRow}>
           <ActivityIndicator color={theme.accentCool} />
-          <Text style={styles.thinkingText}>{S.coachThinking}</Text>
+          <T variant="small" tone="muted" style={styles.thinkingText}>{S.coachThinking}</T>
         </View>
       ) : full && hasCoachContent(full) ? (
         renderFullRead()
@@ -120,24 +125,32 @@ export default function CoachCard({ sport, gameId, level, language, isPro, onUnl
     </>
   );
 
+  // 2.0: the card's mark is the drawn clipboard (the Coach's Corner tab icon), not the old brain emoji.
+  const Eyebrow = () => (
+    <View style={styles.eyebrowRow} accessible accessibilityLabel="COACH'S READ">
+      <Ionicons name="clipboard" size={13} color={theme.accentCool} />
+      <T variant="eyebrow" style={styles.eyebrow}>COACH'S READ</T>
+    </View>
+  );
+
   // While the cheap state call is in flight, render a slim placeholder (keeps the card
   // discoverable without flicker).
   if (!stateLoaded) {
     return (
-      <View style={styles.card}>
-        <Text style={styles.eyebrow}>🧠 COACH'S READ</Text>
+      <Card style={styles.card}>
+        <Eyebrow />
         <ActivityIndicator color={theme.accentCool} style={{ marginTop: 8 }} />
-      </View>
+      </Card>
     );
   }
 
   // Data-thin sport → coming-soon (never fabricate).
   if (!hasSufficientState(sport, situation)) {
     return (
-      <View style={styles.card}>
-        <Text style={styles.eyebrow}>🧠 COACH'S READ</Text>
-        <Text style={styles.comingSoon}>{S.coachComingSoon}</Text>
-      </View>
+      <Card style={styles.card}>
+        <Eyebrow />
+        <T variant="small" tone="secondary" style={styles.comingSoon}>{S.coachComingSoon}</T>
+      </Card>
     );
   }
 
@@ -149,107 +162,106 @@ export default function CoachCard({ sport, gameId, level, language, isPro, onUnl
   if (situation?.pulse) {
     const detLine = summarizeSoccerPulse(situation.pulse);
     return (
-      <View style={styles.card}>
+      <Card style={styles.card}>
         <View style={styles.headerRow}>
           <View style={styles.headerTopRow}>
-            <Text style={styles.eyebrow}>🧠 COACH'S READ</Text>
+            <Eyebrow />
             {capLeft != null && (
               <View style={styles.capPill}>
-                <Text style={styles.capPillText}>{S.capLeftToday.replace('{n}', String(capLeft))}</Text>
+                <T variant="eyebrow" style={styles.capPillText}>{S.capLeftToday.replace('{n}', String(capLeft))}</T>
               </View>
             )}
           </View>
-          {!!tag && <Text style={styles.tag}>{tag}</Text>}
+          {!!tag && <T variant="small" tone="muted" weight="bold" style={styles.tag}>{tag}</T>}
         </View>
 
         {!isPro ? (
           // FREE — the honest deterministic state line (no Groq call).
-          <Text style={styles.readText}>{detLine}</Text>
+          <T variant="body" weight="medium" style={styles.readText}>{detLine}</T>
         ) : !expanded ? (
           // PRO collapsed — show the state line + an expand affordance; the Groq read fires on tap.
           <>
-            <Text style={styles.readText}>{detLine}</Text>
+            <T variant="body" weight="medium" style={styles.readText}>{detLine}</T>
             <TouchableOpacity style={styles.expandRow} activeOpacity={0.7} onPress={toggleExpand}>
-              <Text style={styles.expandText}>{S.coachExpand}</Text>
-              <Text style={styles.chevron}>▸</Text>
+              <T variant="small" weight="bold" style={styles.expandText}>{S.coachExpand}</T>
+              <Ionicons name="chevron-forward" size={17} color={theme.accentCoolLight} />
             </TouchableOpacity>
           </>
         ) : (
           // PRO expanded — collapse control + the Groq read; empty/failed → deterministic fallback.
-          renderExpanded(<Text style={styles.readText}>{detLine}</Text>)
+          renderExpanded(<T variant="body" weight="medium" style={styles.readText}>{detLine}</T>)
         )}
-      </View>
+      </Card>
     );
   }
 
   return (
-    <View style={styles.card}>
+    <Card style={styles.card}>
       <View style={styles.headerRow}>
         <View style={styles.headerTopRow}>
-          <Text style={styles.eyebrow}>🧠 COACH'S READ</Text>
+          <Eyebrow />
           {capLeft != null && (
             <View style={styles.capPill}>
-              <Text style={styles.capPillText}>{S.capLeftToday.replace('{n}', String(capLeft))}</Text>
+              <T variant="eyebrow" style={styles.capPillText}>{S.capLeftToday.replace('{n}', String(capLeft))}</T>
             </View>
           )}
         </View>
-        {!!tag && <Text style={styles.tag}>{tag}</Text>}
+        {!!tag && <T variant="small" tone="muted" weight="bold" style={styles.tag}>{tag}</T>}
       </View>
 
       {!isPro ? (
         // FREE — factual hook + locked payoff. No Groq call fires.
         <>
-          <Text style={styles.hook}>{S.coachHook}</Text>
+          <T variant="body" weight="semi" style={styles.hook}>{S.coachHook}</T>
           <Cta label={S.coachUnlock} icon="sparkles" size="lg" onPress={onUnlock} style={{ marginTop: 14 }} />
         </>
       ) : !expanded ? (
         // PRO collapsed — the Groq read fires only on this tap.
         <TouchableOpacity style={styles.expandRow} activeOpacity={0.7} onPress={toggleExpand}>
-          <Text style={styles.expandText}>{S.coachExpand}</Text>
-          <Text style={styles.chevron}>▸</Text>
+          <T variant="small" weight="bold" style={styles.expandText}>{S.coachExpand}</T>
+          <Ionicons name="chevron-forward" size={17} color={theme.accentCoolLight} />
         </TouchableOpacity>
       ) : (
         // PRO expanded — collapse control + the Groq read; empty/failed → honest coming-soon line.
-        renderExpanded(<Text style={styles.comingSoon}>{S.coachComingSoon}</Text>)
+        renderExpanded(<T variant="small" tone="secondary" style={styles.comingSoon}>{S.coachComingSoon}</T>)
       )}
-    </View>
+    </Card>
   );
 }
 
 const makeStyles = (t: Theme) => StyleSheet.create({
-  // Teal "Coach's Corner" accent — distinct from the orange play card; the live teaching layer.
-  card: { backgroundColor: t.surface, borderRadius: 16, padding: 16, marginHorizontal: 16, marginBottom: 16, borderWidth: 1, borderColor: t.border, borderLeftWidth: 4, borderLeftColor: t.accentCool },
+  // 2.0: the shared Card; the teal "Coach's Corner" accent stays on the mark and the eyebrow.
+  card: { marginHorizontal: SPACE.gutter, marginBottom: 16 },
   // Stacked (column): the game-state tag sits BELOW the top row and wraps freely, so long
   // MLB situations ("3-1 · 1 out · runners on 1st & 2nd") no longer run off-screen.
   headerRow: { gap: 3 },
   // Top row: eyebrow on the left, the free-tier cap pill on the right (the game-state tag stays
   // on its own line below, preserving the overflow fix).
   headerTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  eyebrow: { color: t.accentCool, fontSize: 11, fontWeight: '900', letterSpacing: 1.2 },
-  tag: { color: t.textMuted, fontSize: 12, fontWeight: '800' },
+  eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  eyebrow: { color: t.accentCool, letterSpacing: 1.2 },
+  tag: { fontSize: 12 },
   // Amber scarcity pill — same vivid amber as LiveScreen, sized down to fit the header.
   capPill: {
     paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999,
     backgroundColor: 'rgba(245,166,35,0.14)', borderWidth: 1, borderColor: 'rgba(245,166,35,0.40)',
   },
-  capPillText: { color: '#F5A623', fontSize: 11, fontWeight: '800', letterSpacing: 0.2 },
-  comingSoon: { color: t.textSecondary, fontSize: 14, lineHeight: 21, marginTop: 8 },
-  hook: { color: t.textPrimary, fontSize: 15, fontWeight: '600', lineHeight: 22, marginTop: 10 },
+  capPillText: { color: '#F5A623', letterSpacing: 0.2, textTransform: 'none' },
+  comingSoon: { fontSize: 14, lineHeight: 21, marginTop: 8 },
+  hook: { marginTop: 10 },
   expandRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 },
-  expandText: { color: t.accentCoolLight, fontSize: 14, fontWeight: '700' },
-  chevron: { color: t.accentCoolLight, fontSize: 14, fontWeight: '800' },
-  // Collapse control on an EXPANDED read — a right-aligned ▾ that taps to minimize.
+  expandText: { color: t.accentCoolLight, fontSize: 14 },
+  // Collapse control on an EXPANDED read — a right-aligned chevron that taps to minimize.
   collapseRow: { alignSelf: 'flex-end', marginBottom: 4, paddingVertical: 2, paddingHorizontal: 6 },
   thinkingRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
-  thinkingText: { color: t.textMuted, fontSize: 14, fontStyle: 'italic' },
-  readText: { color: t.textPrimary, fontSize: 16, fontWeight: '500', lineHeight: 24, marginTop: 12 },
+  thinkingText: { fontSize: 14, fontStyle: 'italic' },
+  readText: { fontSize: 16, lineHeight: 24, marginTop: 12 },
   nextRow: { marginTop: 14, borderTopWidth: 1, borderTopColor: t.border, paddingTop: 12 },
-  nextLabel: { color: t.accentText, fontSize: 11, fontWeight: '900', letterSpacing: 1, marginBottom: 6 },
-  nextText: { color: t.textPrimary, fontSize: 15, lineHeight: 23 },
+  nextLabel: { letterSpacing: 1 },
+  nextText: { lineHeight: 23 },
   glossaryTerm: { color: t.accent, textDecorationLine: 'underline', textDecorationStyle: 'solid' },
-  glossaryDefBox: { marginTop: 14, padding: 14, backgroundColor: t.explanationBg, borderRadius: 12, borderWidth: 1, borderColor: t.border, borderLeftWidth: 4, borderLeftColor: t.accent },
+  glossaryDefBox: { marginTop: 14, padding: 14, backgroundColor: t.surfaceAlt, borderRadius: 16, borderWidth: 1, borderColor: t.border },
   glossaryDefHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
-  glossaryDefTerm: { color: t.accentText, fontSize: 15, fontWeight: '800', flex: 1 },
-  glossaryDefClose: { color: t.textMuted, fontSize: 16, fontWeight: '700', paddingHorizontal: 4 },
-  glossaryDefText: { color: t.textPrimary, fontSize: 14, lineHeight: 21 },
+  glossaryDefTerm: { flex: 1 },
+  glossaryDefText: { fontSize: 14, lineHeight: 21 },
 });
