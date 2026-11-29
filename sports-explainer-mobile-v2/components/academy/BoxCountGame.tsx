@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { Rect } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { FootballField, ScenarioPills, VerdictCard, NextButton, LandscapeGameShell, FOOTBALL_FIELD_RATIO, FieldPlayer } from '../FieldEngine';
+import { FootballField, ScenarioPills, VerdictCard, NextButton, LandscapeGameShell, FOOTBALL_FIELD_RATIO, FieldPlayer, CallButton, ToolButton, Readout, Hint } from './kit';
+import { T } from '../ui2';
 import { SCENARIOS, OFFENSE, BOX, BLOCKERS, inBox, type Call } from '../../lib/boxCount';
 
 // Box Count's OWN state-highlight colors (the engine is agnostic about what these mean):
@@ -14,7 +15,7 @@ import { SCENARIOS, OFFENSE, BOX, BLOCKERS, inBox, type Call } from '../../lib/b
 const TAP_RING = '#F5A623';   // amber — ungraded "you marked this" ring + the box-zone overlay fill
 const IN_BOX_RING = '#16a37f'; // green — reveal ring on the COMPUTED in-box defenders
 const RUN_TEAL = '#14B8A6';   // distinct call-button hue for Run (Pass uses the app accent)
-const LS_HINT_RESERVE = 34;    // navy room reserved UNDER the field for the "👆 tap defenders" hint
+const LS_HINT_RESERVE = 34;    // room reserved UNDER the field for the "tap defenders" hint
 
 // Box Count — pre-snap diagnose-and-call teaching module. First tenant of FieldEngine.
 // Design invariants ported VERBATIM from the spike (do NOT redesign):
@@ -89,7 +90,7 @@ export default function BoxCountGame(_props: AcademyGameProps) {
   const countText = answered
     ? `In the box: ${trueBox} · blockers: ${BLOCKERS}`
     : tapped.size === 0
-      ? '👇 Optional: tap defenders to help you see the box'
+      ? 'Optional: tap defenders to help you see the box'
       : `You've marked ${tapped.size} · blockers: ${BLOCKERS}`;
 
   // Verdict title reflects the SCENARIO's answer (the lesson); the body reflects the user's CALL.
@@ -98,22 +99,12 @@ export default function BoxCountGame(_props: AcademyGameProps) {
   // ── Shared elements (arranged differently per orientation) ──
   const pills = <ScenarioPills wrap={landscape} items={SCENARIOS.map(s => ({ key: s.key, name: s.name }))} currentKey={current} onSelect={selectScenario} />;
   const field = <FootballField players={players} overlay={overlay} />;
-  const countEl = <View style={styles.countPill}><Text style={styles.countPillText}>{countText}</Text></View>;
-  const runBtn = (
-    <TouchableOpacity style={[styles.callBtn, styles.callRun, landscape && styles.callBtnLs, answered && styles.callDisabled]} activeOpacity={0.85} disabled={answered} onPress={() => call('run')}>
-      <Text style={styles.callText}>Call Run</Text>
-    </TouchableOpacity>
+  const countEl = (
+    <Readout icon={!answered && tapped.size === 0 ? 'hand-left-outline' : undefined} style={styles.countPill}>{countText}</Readout>
   );
-  const passBtn = (
-    <TouchableOpacity style={[styles.callBtn, styles.callPass, landscape && styles.callBtnLs, answered && styles.callDisabled]} activeOpacity={0.85} disabled={answered} onPress={() => call('pass')}>
-      <Text style={styles.callText}>Call Pass</Text>
-    </TouchableOpacity>
-  );
-  const resetBtn = (
-    <TouchableOpacity style={styles.resetBtn} activeOpacity={0.8} onPress={reset}>
-      <Text style={styles.resetText}>↺ Reset</Text>
-    </TouchableOpacity>
-  );
+  const runBtn = <CallButton label="Call Run" color={RUN_TEAL} stretch={landscape} disabled={answered} onPress={() => call('run')} />;
+  const passBtn = <CallButton label="Call Pass" stretch={landscape} disabled={answered} onPress={() => call('pass')} />;
+  const resetBtn = <ToolButton label="Reset" icon="refresh" onPress={reset} />;
   const nextBtn = <NextButton visible={answered} label="Next scenario →" onPress={nextScenario} />;
   const verdict = (
     <VerdictCard
@@ -142,11 +133,11 @@ export default function BoxCountGame(_props: AcademyGameProps) {
         belowFieldReserve={LS_HINT_RESERVE}
         pills={pills}
         topRight={(answered || tapped.size > 0)
-          ? <View style={styles.lsCountPill}><Text style={styles.countPillText} numberOfLines={1}>{countText}</Text></View>
+          ? <Readout oneLine style={styles.lsCountPill}>{countText}</Readout>
           : undefined}
         field={field}
         belowField={!answered && tapped.size === 0
-          ? <Text style={styles.lsHintUnder}>👆 Optional: tap defenders to help you see the box</Text>
+          ? <Hint icon="hand-left-outline" style={styles.lsHintUnder}>Optional: tap defenders to help you see the box</Hint>
           : undefined}
         controls={
           <>
@@ -163,9 +154,9 @@ export default function BoxCountGame(_props: AcademyGameProps) {
   // ── Portrait: unchanged vertical stack. ──
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text style={styles.prompt}>
-        Read the defense and make the call. Tap defenders to help you see the box if you like — then decide run or pass.
-      </Text>
+      <T variant="body" tone="secondary" style={styles.prompt}>
+        Read the defense and make the call. Tap defenders to help you see the box if you like, then decide run or pass.
+      </T>
       {pills}
       {countEl}
       {field}
@@ -178,24 +169,13 @@ export default function BoxCountGame(_props: AcademyGameProps) {
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
   content: { padding: 16, paddingBottom: 40 },
-  prompt: { color: t.textSecondaryOnDark, fontSize: 13.5, lineHeight: 20, marginBottom: 12 },
-  // Count readout — themed neutral pill (not a grade).
-  countPill: { alignSelf: 'flex-start', backgroundColor: t.surfaceActive, borderWidth: 1, borderColor: t.border, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7, marginVertical: 10 },
-  countPillText: { color: t.textSecondaryOnDark, fontSize: 12.5, fontWeight: '600' },
+  prompt: { fontSize: 14, lineHeight: 20, marginBottom: 12 },
+  // Count readout: neutral information (not a grade).
+  countPill: { marginVertical: 10 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 12 },
-  // Call buttons — distinct semantic action colors (teal run / orange pass), from the spike. Always
-  // enabled during the read; disabled only AFTER a call (making a call ends the read — not a count gate).
-  callBtn: { borderRadius: 10, paddingVertical: 10, paddingHorizontal: 20, alignItems: 'center' },
-  callBtnLs: { alignSelf: 'stretch', minHeight: 44, justifyContent: 'center' },   // landscape right-column: full-width stacked buttons
-  callRun: { backgroundColor: RUN_TEAL },
-  callPass: { backgroundColor: t.accent },
-  callDisabled: { opacity: 0.4 },
-  callText: { color: '#ffffff', fontSize: 14, fontWeight: '700' },
-  resetBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 14 },
-  resetText: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
   // Landscape module-specific bits (the layout scaffold itself is LandscapeGameShell). The count pill
   // rides the shell's top-right slot; the hint rides its belowField slot; Reset/Next ride the controls scroll.
-  lsCountPill: { flexShrink: 0, backgroundColor: t.surfaceActive, borderWidth: 1, borderColor: t.border, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6 },
-  lsHintUnder: { marginTop: 8, color: t.textSecondaryOnDark, fontSize: 12.5, fontWeight: '600' },
+  lsCountPill: { flexShrink: 0 },
+  lsHintUnder: { marginTop: 8 },
   lsResetRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
 });

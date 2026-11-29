@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, StyleProp, TextStyle } from 'react-native';
 import Svg, { Circle, Path, Rect, G, Text as SvgText } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FE } from '../FieldEngine';
+import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, ResultTag, ToolButton } from './kit';
+import { T, Card, FONT, RADIUS } from '../ui2';
 import { CricketOvalScene, CricketBall, ActorDot, OutlinedLabel, clampLabelX, CK } from './fields/CricketOval';
 import {
   SCENARIOS, OPTIONS, OUTCOME_PROMPT, PROMPT_RUNUP, HINT_IDLE, HINT_DONE, SUB, FOOT,
@@ -241,7 +242,7 @@ export default function PaceTheChaseGame(_props: AcademyGameProps) {
         burstAt(to, TEAL);
         addLabel(o.olabAt ? o.olabAt[0] : to[0] + 62, o.olabAt ? o.olabAt[1] : to[1] + 16, o.olab, '#bfe9da', 10.5);
         sc().surviveLeft = start - 1;
-        promptRef.current = `Dead bat. <b>${start - 1} to go</b> — again. And again…`;
+        promptRef.current = `Dead bat. <b>${start - 1} to go</b>. Again. And again…`;
       });
       for (let i = 0; i < start - 1; i++) {
         const cur = start - 1 - i;                       // balls left before this one is bowled
@@ -316,41 +317,44 @@ export default function PaceTheChaseGame(_props: AcademyGameProps) {
   const promptBlock = (
     <View style={[styles.prompt, landscape && styles.promptLs]}>
       <RichText text={promptRef.current} style={[styles.promptTxt, landscape && styles.promptTxtLs]} boldStyle={styles.promptBold} />
-      <Text style={[styles.hintTxt, landscape && styles.hintTxtLs]}>{hintRef.current}</Text>
+      <T variant="small" tone="secondary" weight="semi" style={[styles.hintTxt, landscape && styles.hintTxtLs]}>{hintRef.current}</T>
     </View>
   );
   const judge = phase === 'idle' ? (
     <View style={styles.judgeWrap}>
       {OPTIONS.map(o => (
-        <TouchableOpacity key={o.key} style={[styles.judgeBtn, landscape && styles.judgeBtnLs]} activeOpacity={0.85} onPress={() => choose(o.key)}>
-          <Text style={[styles.judgeTxt, landscape && styles.judgeTxtLs]}>{o.title}</Text>
-          <Text style={[styles.judgeSub, landscape && styles.judgeSubLs]}>{o.sub}</Text>
+        <TouchableOpacity key={o.key} style={[styles.judgeBtn, landscape && styles.judgeBtnLs]} activeOpacity={0.85} onPress={() => choose(o.key)}
+          accessibilityRole="button" accessibilityLabel={`${o.title}, ${o.sub}`}>
+          <T variant="body" tone="onAccent" weight="bold" style={[styles.judgeTxt, landscape && styles.judgeTxtLs]}>{o.title}</T>
+          <T variant="small" tone="onAccent" weight="semi" style={[styles.judgeSub, landscape && styles.judgeSubLs]}>{o.sub}</T>
         </TouchableOpacity>
       ))}
     </View>
   ) : null;
   const legend = (
     <View style={[styles.legend, landscape && styles.legendLs]}>
-      {([['You — the batters', CK.orange], ['Their fielders (labeled)', CK.def], ['Their keeper', CK.keeper]] as [string, string][]).map(([l, c]) => (
-        <View key={l} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{l}</Text></View>
+      {([['You: the batters', CK.orange], ['Their fielders (labeled)', CK.def], ['Their keeper', CK.keeper]] as [string, string][]).map(([l, c]) => (
+        <View key={l} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{l}</T></View>
       ))}
-      <Text style={styles.legendTeal}>green wedge = safe single · lit sector = open rope</Text>
+      <T variant="small" weight="bold" style={styles.legendTeal}>green wedge = safe single · lit sector = open rope</T>
     </View>
   );
   const o = chosen ? s.opts[chosen] : null;
   const verdict = phase === 'done' && o ? (
-    <View style={styles.verdict}>
-      <Text style={[styles.vtag, o.k === 'good' ? styles.vtagGood : o.k === 'ok' ? styles.vtagOk : styles.vtagBad]}>{gradeTag(o.k)}</Text>
-      <Text style={styles.vtitle}>{o.t}</Text>
-      <Text style={styles.vbody}>{o.b}</Text>
-      <Text style={styles.readLbl}>COACH'S READ</Text>
+    <Card padding={landscape ? 12 : 14} style={landscape && styles.verdictLs}>
+      <View style={styles.vtagRow}>
+        <VerdictTag k={o.k} text={gradeTag(o.k)} />
+      </View>
+      <T variant="body" weight="bold" style={styles.vtitle}>{o.t}</T>
+      <T variant="body" tone="secondary" style={styles.vbody}>{o.b}</T>
+      <T variant="eyebrow" tone="secondary" style={styles.readLbl}>Coach's read</T>
       <DifficultyTabs level={level} onSelect={setLevel} compact={landscape} />
-      <Text style={styles.vbody}>{s.why[depth]}</Text>
-    </View>
+      <T variant="body" tone="secondary" style={styles.vbody}>{s.why[depth]}</T>
+    </Card>
   ) : null;
   const subLine = phase !== 'done' ? <RichText text={SUB} style={styles.foot} boldStyle={styles.footBold} /> : null;
-  const footLine = <Text style={styles.foot}>{FOOT}</Text>;
-  const resetBtn = <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={() => resetTo(idx)}><Text style={styles.ghostTxt} numberOfLines={1}>↺ Reset</Text></TouchableOpacity>;
+  const footLine = <T variant="small" tone="muted" style={styles.foot}>{FOOT}</T>;
+  const resetBtn = <ToolButton label="Reset" icon="refresh" onPress={() => resetTo(idx)} />;
   const lsFooter = phase === 'done' ? (
     <View style={styles.lsPostRow}>{resetBtn}<NextButton visible variant="filled" style={styles.lsNextFill} label="Next ball →" onPress={nextScenario} /></View>
   ) : undefined;
@@ -445,9 +449,22 @@ function FxEl({ fx, clock }: { fx: Fx; clock: number }) {
   );
 }
 
-function RichText({ text, style, boldStyle }: { text: string; style: object; boldStyle: object }) {
+function RichText({ text, style, boldStyle }: { text: string; style: StyleProp<TextStyle>; boldStyle: StyleProp<TextStyle> }) {
   const parts = text.split(/<\/?b>/);
-  return <Text style={style}>{parts.map((p, i) => (i % 2 === 1 ? <Text key={i} style={boldStyle}>{p}</Text> : p))}</Text>;
+  return <T variant="body" style={style}>{parts.map((p, i) => (i % 2 === 1 ? <T key={i} variant="body" style={[style, boldStyle]}>{p}</T> : p))}</T>;
+}
+
+// The verdict chip: the kit's green and red tags, and this piece's own amber chip for "Defensible"
+// (the kit tag has only right, wrong and neutral).
+function VerdictTag({ k, text }: { k: string; text: string }) {
+  if (k === 'ok') {
+    return (
+      <View style={{ backgroundColor: OK_BG, borderRadius: RADIUS.pill, paddingHorizontal: 10, paddingVertical: 4 }}>
+        <T variant="eyebrow" style={{ color: OK_C, letterSpacing: 0.8 }} numberOfLines={1}>{text}</T>
+      </View>
+    );
+  }
+  return <ResultTag text={text} kind={k === 'good' ? 'good' : 'bad'} />;
 }
 
 const makeStyles = (t: Theme) => StyleSheet.create({
@@ -455,41 +472,36 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   content: { padding: 16, paddingBottom: 40, gap: 10 },
   sceneWrap: { borderRadius: 14, overflow: 'hidden' },
   svg: { width: '100%', aspectRatio: PACE_THE_CHASE_RATIO, backgroundColor: CK.pitchD },
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
+  prompt: { backgroundColor: t.surfaceAlt, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: t.border },
   promptLs: { padding: 9 },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
+  promptTxt: { fontFamily: FONT.textSemi, fontSize: 13.5, lineHeight: 20 },
   promptTxtLs: { fontSize: 12.5, lineHeight: 17 },
-  promptBold: { color: AMBER, fontWeight: '800' },
-  hintTxt: { color: t.textSecondaryOnDark, fontSize: 11.5, marginTop: 6 },
-  hintTxtLs: { fontSize: 10.5, marginTop: 4 },
+  promptBold: { color: AMBER, fontFamily: FONT.textBold },
+  hintTxt: { fontSize: 11.5, lineHeight: 16, marginTop: 6 },
+  hintTxtLs: { fontSize: 10.5, lineHeight: 14, marginTop: 4 },
   judgeWrap: { gap: 8 },
-  judgeBtn: { backgroundColor: FE.orange, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 8, alignItems: 'center', minHeight: 48, justifyContent: 'center' },
+  judgeBtn: { backgroundColor: t.accent, borderRadius: RADIUS.pill, paddingVertical: 11, paddingHorizontal: 16, alignItems: 'center', minHeight: 48, justifyContent: 'center' },
   judgeBtnLs: { alignSelf: 'stretch', flexGrow: 0, flexShrink: 0, flexBasis: 'auto', minWidth: 0, minHeight: 44, paddingVertical: 9 },
-  // Peer CHOICE buttons share ONE style (accent) — a colour difference would leak the answer key.
-  judgeTxt: { color: '#fff', fontSize: 13, fontWeight: '800' },
-  judgeTxtLs: { fontSize: 13 },
-  judgeSub: { color: '#fff', fontSize: 10.5, fontWeight: '600', opacity: 0.85, marginTop: 2, textAlign: 'center' },
-  judgeSubLs: { fontSize: 10 },
+  // Peer CHOICE buttons share ONE style (accent): a colour difference would leak the answer key.
+  judgeTxt: { fontSize: 13, lineHeight: 17, textAlign: 'center' },
+  judgeTxtLs: { fontSize: 13, lineHeight: 16 },
+  judgeSub: { fontSize: 10.5, lineHeight: 14, opacity: 0.85, marginTop: 2, textAlign: 'center' },
+  judgeSubLs: { fontSize: 10, lineHeight: 12.5 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
   legendLs: { gap: 7, marginTop: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
-  legendTxtLs: { fontSize: 10 },
-  legendTeal: { color: TEAL, fontSize: 11, fontWeight: '700' },
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: t.border },
-  vtag: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 8 },
-  vtagGood: { backgroundColor: FE.goodBg, color: FE.good },
-  vtagOk: { backgroundColor: OK_BG, color: OK_C },
-  vtagBad: { backgroundColor: FE.badBg, color: FE.bad },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
-  readLbl: { color: t.textSecondaryOnDark, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, marginTop: 8 },
-  foot: { color: t.textSecondaryOnDark, fontSize: 11, lineHeight: 17, opacity: 0.85 },
-  footBold: { color: t.textPrimary, fontWeight: '800' },
+  legendTxt: { fontSize: 11, lineHeight: 14 },
+  legendTxtLs: { fontSize: 10, lineHeight: 13 },
+  legendTeal: { color: TEAL, fontSize: 11, lineHeight: 14 },
+  vtitle: { fontSize: 15, lineHeight: 20, marginBottom: 4 },
+  vbody: { fontSize: 13, lineHeight: 20 },
+  readLbl: { marginTop: 8 },
+  foot: { color: t.textMuted, fontSize: 11, lineHeight: 17 },
+  footBold: { color: t.textPrimary, fontFamily: FONT.textBold },
   postRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', paddingVertical: 10 },
+  verdictLs: { borderRadius: 18 },
+  vtagRow: { flexDirection: 'row', marginBottom: 8 },
 });

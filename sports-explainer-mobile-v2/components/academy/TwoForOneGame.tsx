@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, Platform } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, Platform } from 'react-native';
 import { Circle, G, Rect, Text as SvgText } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton } from '../FieldEngine';
+import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, ToolButton } from './kit';
+import { T, Card, RADIUS, FONT } from '../ui2';
 import { CourtCanvas, HalfCourtPaint, Basketball, OutlinedLabel, boldSegments, RIM, HOOPS } from './fields/BasketballCourt';
 import {
   SCEN, BSTATES, CORNER, fmtT, WATCH_PROMPT, CLOSE_PROMPT, HINT_IDLE, HINT_DONE, STRIP_CAP, STRIP_IDLE, TAG_TEXT,
@@ -277,7 +278,7 @@ export default function TwoForOneGame(_props: AcademyGameProps) {
         events.push({ at: t, fn: () => setBands(e.bands.slice(0, i + 1)) });
         if (i > 0) {
           if (b[2] === 'them') flip(t, 'them', 'THEIR BALL', b[3].toUpperCase());
-          else flip(t, 'you', 'SHOT 2', "BALL'S BACK — " + fmtT(b[0]) + ' LEFT');
+          else flip(t, 'you', 'SHOT 2', "BALL'S BACK: " + fmtT(b[0]) + ' LEFT');
         }
       });
       const endAt = at0 + 600 + e.bands.length * 900 + 300;
@@ -290,7 +291,7 @@ export default function TwoForOneGame(_props: AcademyGameProps) {
     let playEnd = 0;
 
     if (e.play === 'corner3') {                     // the look was already there — swing and fire
-      say(B, "Swing it — <b>the corner's open, let it fly…</b>");
+      say(B, "Swing it: <b>the corner's open, let it fly…</b>");
       mv('ball', B, 570, [CORNER[0] + 8, CORNER[1] - 10]);
       mv('x2', B + 710, 680, e.pos.x2);             // closeout — after the release
       mv('ball', B + 570, 950, [RIM[0], RIM[1] - 4], 130);
@@ -298,7 +299,7 @@ export default function TwoForOneGame(_props: AcademyGameProps) {
       playEnd = B + 1520;
 
     } else if (e.play === 'setlook') {              // drive, bend the floor, kick to the corner
-      say(B, 'Work it — <b>drive, bend them, then the kick…</b>');
+      say(B, 'Work it: <b>drive, bend them, then the kick…</b>');
       mv('h', B, 680, e.pos.h);
       mv('ball', B, 680, hand(e.pos.h));
       const t1 = B + 680;
@@ -317,13 +318,13 @@ export default function TwoForOneGame(_props: AcademyGameProps) {
       mv('ball', B, 650, [401, 102]); mv('ball', B + 650, 800, [301, 102]); mv('ball', B + 1450, 540, hand(e.pos.h));
       const tf = B + 2250;
       if (e.pos.x1) mv('x1', tf, 400, e.pos.x1);
-      say(tf, '<b>Shot clock!</b> — forced heave…');
+      say(tf, '<b>Shot clock!</b> Forced heave…');
       mv('ball', tf, 850, [RIM[0], RIM[1] - 6], 110);
       mv('ball', tf + 850, 330, e.ball, 26);
       playEnd = tf + 1180;
 
     } else if (e.play === 'pullup2') {              // the early contested pull-up
-      say(B, 'You force it — <b>contested pull-up, early…</b>');
+      say(B, 'You force it: <b>contested pull-up, early…</b>');
       mv('h', B, 510, e.pos.h);
       mv('ball', B, 510, hand(e.pos.h));
       const t2 = B + 510;
@@ -333,11 +334,11 @@ export default function TwoForOneGame(_props: AcademyGameProps) {
       playEnd = t2 + 1030;
 
     } else if (e.play === 'holdwin') {              // shot clock off: mirror the dribble, shoot at 0:02
-      say(B, 'You hold. <b>No shot clock — nothing they can do but wait…</b>');
+      say(B, 'You hold. <b>No shot clock, nothing they can do but wait…</b>');
       mv('h', B, 800, [390, 105]); mv('h', B + 800, 950, [290, 105]);
       mv('ball', B, 800, [401, 102]); mv('ball', B + 800, 950, [301, 102]);
       const td = B + 1750;
-      say(td, '0:05… the drive — <b>floater at 0:02…</b>');
+      say(td, '0:05… the drive, <b>floater at 0:02…</b>');
       mv('h', td, 570, e.pos.h);
       mv('x1', td, 570, e.pos.x1);
       mv('x5', td + 270, 400, e.pos.x5);
@@ -357,11 +358,11 @@ export default function TwoForOneGame(_props: AcademyGameProps) {
       mv('ball', t3 + 850, 330, e.ball, 26);
       const tr = t3 + 1180;
       mv('x5', tr, 430, e.pos.x5);                  // their rebound — they hold now
-      say(tr, 'They rebound — <b>and now THEY get to hold.</b>');
+      say(tr, 'They rebound, <b>and now THEY get to hold.</b>');
       playEnd = tr;
 
     } else if (e.play === 'breaklay') {             // 3-on-1: the last man commits, pocket pass, layup
-      say(B, 'Push it — <b>their last man has to pick someone…</b>');
+      say(B, 'Push it: <b>their last man has to pick someone…</b>');
       mv('h', B, 650, e.pos.h);
       mv('ball', B, 650, hand(e.pos.h));
       mv('xb', B, 570, e.pos.xb);                   // he commits to the ball
@@ -370,7 +371,7 @@ export default function TwoForOneGame(_props: AcademyGameProps) {
       mv('r3', tw, 570, e.pos.r3);
       (['t1', 't2', 'o4', 'o5', 'd2', 'd3'] as const).forEach(k => mv(k, tw, 950, e.pos[k]));
       const tp = B + 950;
-      say(tp, 'Pocket pass — <b>your SG lays it in.</b>');
+      say(tp, 'Pocket pass: <b>your SG lays it in.</b>');
       mv('ball', tp, 330, [288, 312]);
       const tl2 = tp + 330;
       mv('r2', tl2, 410, e.pos.r2);
@@ -379,7 +380,7 @@ export default function TwoForOneGame(_props: AcademyGameProps) {
       playEnd = tl2 + 410;
 
     } else {                                        // pullout: nobody spawns — the defense RUNS back
-      say(B, 'You pull it back out — <b>and their defense sprints home…</b>');
+      say(B, 'You pull it back out, <b>and their defense sprints home…</b>');
       const first: Pt = opt === 'hold' ? [380, 80] : e.pos.h;
       mv('h', B, 650, first);
       mv('ball', B, 650, hand(first));
@@ -387,7 +388,7 @@ export default function TwoForOneGame(_props: AcademyGameProps) {
       const tw2 = B + 270;
       (['t1', 't2', 'd2', 'd3', 'r2', 'r3', 'o4', 'o5'] as const).forEach(k => mv(k, tw2, 950, e.pos[k]));
       const tsh = B + 1350;
-      say(tsh, opt === 'hold' ? 'Held to 0:03 — <b>heave over a set wall…</b>' : "The 'set' at 0:12 — <b>contested…</b>");
+      say(tsh, opt === 'hold' ? 'Held to 0:03: <b>heave over a set wall…</b>' : "The 'set' at 0:12: <b>contested…</b>");
       const sf = e.shotFrom ?? e.pos.h;
       if (opt === 'hold') mv('h', tsh, 510, e.pos.h);
       mv('ball', tsh, 510, hand(sf));
@@ -464,22 +465,26 @@ export default function TwoForOneGame(_props: AcademyGameProps) {
   );
 
   // ── control fragments ──
-  const rich = (text: string, boldColor: string, base: object, bold: object) => (
-    <Text style={base}>
-      {boldSegments(text).map((seg, i) => seg.bold
-        ? <Text key={i} style={[bold, { color: boldColor }]}>{seg.text}</Text>
-        : <Text key={i}>{seg.text}</Text>)}
-    </Text>
-  );
+  // Plain segments stay as strings inside the parent <T>; **bold** segments become a bold <T> in the call hue.
+  const spans = (text: string, boldColor: string, boldSize: object) => boldSegments(text).map((seg, i) => seg.bold
+    ? <T key={i} variant="body" weight="bold" style={[boldSize, { color: boldColor }]}>{seg.text}</T>
+    : seg.text);
   const pills = <ScenarioPills wrap={landscape} items={SCEN.map((sc, i) => ({ key: String(i), name: sc.tab }))} currentKey={String(idx)} onSelect={k => resetTo(Number(k))} />;
-  const promptBlock = <View style={[styles.prompt, landscape && styles.promptLs]}>{rich(prompt, AMBER, landscape ? [styles.promptTxt, styles.promptTxtLs] : styles.promptTxt, styles.promptBold)}</View>;
+  const promptBlock = (
+    <View style={[styles.prompt, landscape && styles.promptLs]}>
+      <T variant="body" weight="semi" style={landscape ? [styles.promptTxt, styles.promptTxtLs] : styles.promptTxt}>
+        {spans(prompt, AMBER, landscape ? styles.promptTxtLs : styles.promptTxt)}
+      </T>
+    </View>
+  );
   const judge = (
     <View style={[styles.judge, landscape && styles.judgeCol]}>
       {JUDGE.map(b => (
         <TouchableOpacity key={b.key} disabled={phase !== 'idle'} activeOpacity={0.85} onPress={() => choose(b.key)}
+          accessibilityRole="button" accessibilityLabel={`${b.label}, ${b.sub}`} accessibilityState={{ disabled: phase !== 'idle' }}
           style={[styles.judgeBtn, phase !== 'idle' && styles.judgeBtnOff, landscape && styles.judgeBtnLs]}>
-          <Text style={[styles.judgeTxt, landscape && styles.judgeTxtLs]}>{b.label}</Text>
-          <Text style={[styles.judgeSub, landscape && styles.judgeSubLs]}>{b.sub}</Text>
+          <T variant="body" tone="onAccent" weight="bold" style={[styles.judgeTxt, landscape && styles.judgeTxtLs]}>{b.label}</T>
+          <T variant="small" tone="onAccent" style={[styles.judgeSub, landscape && styles.judgeSubLs]}>{b.sub}</T>
         </TouchableOpacity>
       ))}
     </View>
@@ -487,36 +492,34 @@ export default function TwoForOneGame(_props: AcademyGameProps) {
   const legend = (
     <View style={[styles.legend, landscape && styles.legendLs]}>
       {([['Your offense', HOOPS.orange], ['Their defense', HOOPS.def]] as [string, string][]).map(([lbl, c]) => (
-        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</Text></View>
+        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</T></View>
       ))}
-      <View style={styles.legendItem}><View style={[styles.legendSwatch, { backgroundColor: HOOPS.orange }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>your possession (map)</Text></View>
-      <View style={styles.legendItem}><View style={[styles.legendSwatch, { backgroundColor: HOOPS.def }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>their possession (map)</Text></View>
-      <View style={styles.legendItem}><View style={styles.legendGhost} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>the shot you passed up</Text></View>
+      <View style={styles.legendItem}><View style={[styles.legendSwatch, { backgroundColor: HOOPS.orange }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>your possession (map)</T></View>
+      <View style={styles.legendItem}><View style={[styles.legendSwatch, { backgroundColor: HOOPS.def }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>their possession (map)</T></View>
+      <View style={styles.legendItem}><View style={styles.legendGhost} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>the shot you passed up</T></View>
     </View>
   );
   const verdict = answered && chosen ? (
-    <View style={styles.verdict}>
-      <Text style={[styles.vtag, s.end[chosen].k === 'good' ? styles.vtagGood : s.end[chosen].k === 'ok' ? styles.vtagOk : styles.vtagBad]}>
-        {TAG_TEXT[s.end[chosen].k]}
-      </Text>
-      <Text style={styles.vtitle}>{s.grade[chosen].t}</Text>
-      <Text style={styles.vbody}>{s.grade[chosen].b}</Text>
-      <Text style={styles.readLbl}>COACH'S READ</Text>
+    <Card padding={landscape ? 12 : 14}>
+      <View style={[styles.vtag, s.end[chosen].k === 'good' ? styles.vtagGood : s.end[chosen].k === 'ok' ? styles.vtagOk : styles.vtagBad]}>
+        <T variant="eyebrow" style={[styles.vtagTxt, { color: s.end[chosen].k === 'good' ? '#0c7a5e' : s.end[chosen].k === 'ok' ? '#8a5a1c' : '#b3261e' }]}>
+          {TAG_TEXT[s.end[chosen].k]}
+        </T>
+      </View>
+      <T variant="body" weight="bold" style={styles.vtitle}>{s.grade[chosen].t}</T>
+      <T variant="small" tone="secondary" style={styles.vbody}>{s.grade[chosen].b}</T>
+      <T variant="eyebrow" tone="secondary" style={styles.readLbl}>COACH'S READ</T>
       <DifficultyTabs level={level} onSelect={setLevel} compact={landscape} />
-      <Text style={styles.vread}>{s.why[depth]}</Text>
-    </View>
+      <T variant="small" tone="secondary" style={styles.vread}>{s.why[depth]}</T>
+    </Card>
   ) : null;
-  const resetBtn = (
-    <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} hitSlop={8} onPress={resetPlay}>
-      <Text style={styles.ghostTxt} numberOfLines={1}>↺ Reset</Text>
-    </TouchableOpacity>
-  );
+  const resetBtn = <ToolButton label="Reset" icon="refresh" onPress={resetPlay} />;
   const lsFooter = (
     <View style={styles.lsPostRow}>
       {resetBtn}
       {answered
         ? <NextButton visible variant="filled" style={styles.lsNextFill} label="Next →" onPress={nextScenario} />
-        : <Text style={[styles.hintTxt, landscape && styles.hintTxtLs, { flex: 1 }]} numberOfLines={2}>{hint}</Text>}
+        : <T variant="small" tone="secondary" style={[styles.hintTxt, landscape && styles.hintTxtLs, { flex: 1 }]} numberOfLines={2}>{hint}</T>}
     </View>
   );
 
@@ -545,7 +548,7 @@ export default function TwoForOneGame(_props: AcademyGameProps) {
       <View style={styles.controls}>
         {resetBtn}
         {answered && <NextButton visible variant="filled" label="Next clock →" onPress={nextScenario} />}
-        <Text style={[styles.hintTxt, styles.hintFlex, landscape && styles.hintTxtLs]}>{hint}</Text>
+        <T variant="small" tone="secondary" style={[styles.hintTxt, styles.hintFlex, landscape && styles.hintTxtLs]}>{hint}</T>
       </View>
     </ScrollView>
   );
@@ -554,43 +557,41 @@ export default function TwoForOneGame(_props: AcademyGameProps) {
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
   content: { padding: 16, paddingBottom: 40, gap: 10 },
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
+  prompt: { backgroundColor: t.surfaceAlt, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: t.border },
   promptLs: { padding: 9 },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
+  promptTxt: { fontSize: 13.5, lineHeight: 20 },
   promptTxtLs: { fontSize: 12.5, lineHeight: 17 },
-  promptBold: { fontWeight: '800' },
   judge: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   judgeCol: { flexDirection: 'column', flexWrap: 'nowrap' },
-  judgeBtn: { flexGrow: 1, minWidth: 140, backgroundColor: t.accent, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center', minHeight: 48 },
-  judgeBtnLs: { alignSelf: 'stretch', flexGrow: 0, flexShrink: 0, flexBasis: 'auto', minWidth: 0, minHeight: 44, paddingVertical: 9 },
-  // Peer CHOICE buttons share ONE style (accent) — a colour difference would leak the answer key.
+  // Peer CHOICE buttons share ONE style (accent): a colour difference would leak the answer key.
+  judgeBtn: { flexGrow: 1, minWidth: 140, backgroundColor: t.accent, borderRadius: RADIUS.pill, paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', minHeight: 48 },
+  judgeBtnLs: { alignSelf: 'stretch', flexGrow: 0, flexShrink: 0, flexBasis: 'auto', minWidth: 0, minHeight: 44, paddingVertical: 7 },
   judgeBtnOff: { opacity: 0.4 },
-  judgeTxt: { color: '#fff', fontSize: 13.5, fontWeight: '800' },
-  judgeTxtLs: { fontSize: 13 },
-  judgeSub: { color: '#fff', fontSize: 10.5, fontWeight: '600', opacity: 0.85, marginTop: 2 },
-  judgeSubLs: { fontSize: 10 },
+  judgeTxt: { fontSize: 13.5, lineHeight: 18, textAlign: 'center' },
+  judgeTxtLs: { fontSize: 13, lineHeight: 17 },
+  judgeSub: { fontSize: 10.5, lineHeight: 13, opacity: 0.85, marginTop: 1, textAlign: 'center' },
+  judgeSubLs: { fontSize: 10, lineHeight: 12 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6, justifyContent: 'center' },
   legendLs: { gap: 7, marginTop: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
   legendSwatch: { width: 14, height: 8, borderRadius: 2 },
   legendGhost: { width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: '#14B8A6' },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
-  legendTxtLs: { fontSize: 10 },
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: t.border },
-  vtag: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 8 },
-  vtagGood: { backgroundColor: '#e7f7f1', color: '#0c7a5e' },
-  vtagOk: { backgroundColor: '#fef3e2', color: '#8a5a1c' },
-  vtagBad: { backgroundColor: '#fdecec', color: '#b3261e' },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20, marginBottom: 8 },
-  readLbl: { fontSize: 11, fontWeight: '800', letterSpacing: 0.4, color: t.textSecondaryOnDark, marginTop: 2 },
-  vread: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
+  legendTxt: { fontSize: 11, lineHeight: 15 },
+  legendTxtLs: { fontSize: 10, lineHeight: 13 },
+  // Three-tier grade chip (good / ok / bad): the piece's own fixed chip colours.
+  vtag: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.pill, marginBottom: 8 },
+  vtagTxt: { letterSpacing: 0.8 },
+  vtagGood: { backgroundColor: '#e7f7f1' },
+  vtagOk: { backgroundColor: '#fef3e2' },
+  vtagBad: { backgroundColor: '#fdecec' },
+  vtitle: { fontSize: 15, lineHeight: 20, marginBottom: 4 },
+  vbody: { fontSize: 13, lineHeight: 20, marginBottom: 8 },
+  readLbl: { marginTop: 2 },
+  vread: { fontSize: 13, lineHeight: 20 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
-  hintTxt: { color: t.textSecondaryOnDark, fontSize: 12, fontWeight: '600' },
-  hintTxtLs: { fontSize: 10.5, marginTop: 4 },
+  hintTxt: { fontSize: 12, lineHeight: 17, fontFamily: FONT.textSemi },
+  hintTxtLs: { fontSize: 10.5, lineHeight: 14, marginTop: 4 },
   hintFlex: { flex: 1, textAlign: 'right' },
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', paddingVertical: 10 },

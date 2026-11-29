@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { Circle, Text as SvgText } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { BaseballDiamond, LandscapeGameShell, ScenarioPills, NextButton, BASEBALL_DIAMOND_RATIO, FE } from '../FieldEngine';
+import { BaseballDiamond, LandscapeGameShell, ScenarioPills, NextButton, BASEBALL_DIAMOND_RATIO, FE, ResultTag, CallButton, ToolButton } from './kit';
+import { T, RADIUS } from '../ui2';
 import {
   SCENARIOS, nextBaseIfForced, fldName, lerp, dist,
   HOME, FIRST, SECOND, THIRD, MOUND, BASEPOS, START, FIELD_AT, FREEZE_FRAC,
@@ -256,27 +257,31 @@ export default function WheresThePlayGame(_props: AcademyGameProps) {
   const legend = (
     <View style={styles.legend}>
       {([['Fielders', BLUE], ['Runners', ORANGE], ['Ball', BALL]] as [string, string][]).map(([lbl, c]) => (
-        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c, borderWidth: c === BALL ? 1 : 0, borderColor: '#999' }]} /><Text style={styles.legendTxt}>{lbl}</Text></View>
+        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c, borderWidth: c === BALL ? 1 : 0, borderColor: '#999' }]} /><T variant="small" tone="secondary" style={styles.legendTxt}>{lbl}</T></View>
       ))}
     </View>
   );
-  const playBtn = <TouchableOpacity style={styles.playBtn} activeOpacity={0.85} onPress={play}><Text style={styles.playTxt}>▶ Play</Text></TouchableOpacity>;
+  const playBtn = <CallButton label="Play" icon="play" style={styles.playBtn} onPress={play} />;
   const promptOrVerdict = answered && verdict ? (
     <View style={styles.verdict}>
-      <Text style={styles.vkicker}>{`Threw to ${chosen}`}</Text>
-      <Text style={[styles.vtag, verdict.k === 'good' ? styles.vtagGood : verdict.k === 'ok' ? styles.vtagOk : styles.vtagBad]}>
-        {verdict.k === 'good' ? 'Best play' : verdict.k === 'ok' ? 'Got an out' : 'No play'}
-      </Text>
-      <Text style={styles.vtitle}>{verdict.t}</Text>
-      <Text style={styles.vbody}>{verdict.b}</Text>
+      <T variant="eyebrow" tone="secondary" style={styles.vkicker}>{`Threw to ${chosen}`}</T>
+      <View style={styles.tagRow}>
+        {verdict.k === 'ok' ? (
+          <View style={styles.tagOk}><T variant="eyebrow" style={styles.tagOkTxt} numberOfLines={1}>Got an out</T></View>
+        ) : (
+          <ResultTag text={verdict.k === 'good' ? 'Best play' : 'No play'} kind={verdict.k === 'good' ? 'good' : 'bad'} />
+        )}
+      </View>
+      <T variant="body" weight="bold" style={styles.vtitle}>{verdict.t}</T>
+      <T variant="small" tone="secondary" style={styles.vbody}>{verdict.b}</T>
     </View>
   ) : (
     <View style={styles.prompt}>
-      <Text style={styles.promptTxt}>{prompt}</Text>
-      {!!hint && <Text style={styles.hintTxt}>{hint}</Text>}
+      <T variant="body" weight="semi" style={styles.promptTxt}>{prompt}</T>
+      {!!hint && <T variant="small" tone="secondary" weight="semi" style={styles.hintTxt}>{hint}</T>}
     </View>
   );
-  const resetBtnC = <TouchableOpacity style={styles.ghostBtnC} activeOpacity={0.8} onPress={resetPlay}><Text style={styles.ghostTxt} numberOfLines={1}>↺ Reset</Text></TouchableOpacity>;
+  const resetBtnC = <ToolButton label="Reset" icon="refresh" style={styles.ghostBtnC} onPress={resetPlay} />;
   const lsFooter = answered ? (
     <View style={styles.lsPostRow}>{resetBtnC}<NextButton visible variant="filled" style={styles.lsNextFill} label="Next →" onPress={nextScenario} /></View>
   ) : undefined;
@@ -304,7 +309,7 @@ export default function WheresThePlayGame(_props: AcademyGameProps) {
       {promptOrVerdict}
       <View style={styles.controls}>
         {phase === 'idle' && playBtn}
-        {answered && <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={resetPlay}><Text style={styles.ghostTxt}>↺ Reset</Text></TouchableOpacity>}
+        {answered && <ToolButton label="Reset" icon="refresh" onPress={resetPlay} />}
         {answered && <NextButton visible variant="filled" label="Next scenario →" onPress={nextScenario} />}
       </View>
     </ScrollView>
@@ -314,30 +319,27 @@ export default function WheresThePlayGame(_props: AcademyGameProps) {
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
   content: { padding: 16, paddingBottom: 40, gap: 10 },
-  // Prompt (navy block, first-class instruction) → verdict swap.
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
-  hintTxt: { color: t.textSecondaryOnDark, fontSize: 12, fontWeight: '600', marginTop: 6 },
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: t.border },
-  vkicker: { color: t.textSecondaryOnDark, fontSize: 10.5, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 6 },
-  vtag: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 8 },
-  vtagGood: { backgroundColor: FE.goodBg, color: FE.good },
-  vtagOk: { backgroundColor: '#fef3e2', color: '#8a5a1c' },
-  vtagBad: { backgroundColor: FE.badBg, color: FE.bad },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
+  // Prompt (first-class instruction) → verdict swap.
+  prompt: { backgroundColor: t.surface, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: t.border },
+  promptTxt: { fontSize: 13.5, lineHeight: 20 },
+  hintTxt: { fontSize: 12, lineHeight: 16, marginTop: 6 },
+  verdict: { backgroundColor: t.surface, borderRadius: RADIUS.card, padding: 14, borderWidth: 1, borderColor: t.border },
+  vkicker: { fontSize: 10.5, lineHeight: 14, letterSpacing: 1, marginBottom: 6 },
+  tagRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8 },
+  // 'Got an out' keeps its own amber chip (ResultTag has only right, wrong and neutral).
+  tagOk: { backgroundColor: '#fef3e2', borderRadius: RADIUS.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  tagOkTxt: { color: '#8a5a1c', letterSpacing: 0.8 },
+  vtitle: { fontSize: 15, lineHeight: 20, marginBottom: 4 },
+  vbody: { fontSize: 13, lineHeight: 20 },
   // Legend.
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 6 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
+  legendTxt: { fontSize: 11, lineHeight: 14 },
   // Buttons.
-  playBtn: { backgroundColor: t.accent, borderRadius: 12, paddingVertical: 13, alignItems: 'center', marginTop: 4 },
-  playTxt: { color: '#fff', fontSize: 15, fontWeight: '800' },
+  playBtn: { marginTop: 4 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 14 },
-  ghostBtnC: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
+  ghostBtnC: { alignSelf: 'center', paddingHorizontal: 12 },
   // Landscape pinned footer.
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', paddingVertical: 10 },

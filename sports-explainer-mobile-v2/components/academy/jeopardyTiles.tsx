@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, TouchableOpacity, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Circle, Rect } from 'react-native-svg';
 
 import type { Level } from '../../lib/api';
@@ -8,13 +9,15 @@ import { useTheme, Theme } from '../../lib/theme';
 import {
   FootballField, SoccerPitch, BaseballDiamond, BasketballCourt, HockeyRink,
   TennisCourt, CricketGround, GolfHole, RugbyPitch, LosMarker,
-} from '../FieldEngine';
+  AnswerOption, ResultTag, RankBadge, GOOD, BAD,
+} from './kit';
+import { T, Card, Cta, FONT, RADIUS, withAlpha } from '../ui2';
 import { markNodes } from './ZoneTapGame';
 import type { ZoneScenario, ZoneSpot, ZoneRegion } from '../../lib/zoneTap';
 import type { ZoneSurface } from '../../lib/zoneTap';
 import type { HLRound } from '../../lib/standings';
 import { TeamStatCard, VsBadge } from '../../lib/higherLowerArt';
-import type { JeopardyColumn, JeopardyTile } from '../../lib/jeopardy';
+import type { JeopardyColumn, JeopardyColumnId, JeopardyTile } from '../../lib/jeopardy';
 
 // ============================================================================
 // Sportswise Jeopardy — PRESENTATION MODULE (build doc §0.4: art is a
@@ -28,8 +31,13 @@ import type { JeopardyColumn, JeopardyTile } from '../../lib/jeopardy';
 // single swap point.
 // ============================================================================
 
-const CORRECT = '#34C759';
-const WRONG = '#FF3B30';
+const CORRECT = GOOD;
+const WRONG = BAD;
+
+// Column id to a drawn icon (the column data still carries the 1.x emoji; 2.0 chrome draws these).
+const COLUMN_ICON: Record<JeopardyColumnId, keyof typeof Ionicons.glyphMap> = {
+  crests: 'shield', score: 'tv', signals: 'flag', zones: 'locate', table: 'swap-vertical', terms: 'book',
+};
 
 // Zone-spot hues + hit sizing (the Zone Tap grammar, kept identical so the
 // board's zone clues read as the same game).
@@ -61,11 +69,11 @@ export function BoardGrid({ columns, results, onOpen }: {
     <View style={s.grid}>
       {columns.map(col => (
         <View key={col.id} style={s.column}>
-          <View style={s.header}>
-            <Text style={s.headerIcon}>{col.icon}</Text>
-            <Text style={s.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+          <View style={s.header} accessible accessibilityRole="header" accessibilityLabel={col.title}>
+            <Ionicons name={COLUMN_ICON[col.id] ?? 'apps'} size={16} color={theme.accentText} />
+            <T variant="eyebrow" tone="muted" style={s.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
               {col.title.toUpperCase()}
-            </Text>
+            </T>
           </View>
           {col.tiles.map(tile => {
             const res = results[tile.key];
@@ -75,13 +83,14 @@ export function BoardGrid({ columns, results, onOpen }: {
                 style={[s.tile, res && (res.correct ? s.tileDone : s.tileMissed)]}
                 activeOpacity={0.8}
                 disabled={!!res}
+                accessibilityRole="button"
+                accessibilityLabel={res ? `${col.title} ${tile.value}, ${res.correct ? 'won' : 'missed'}` : `${col.title} ${tile.value}`}
+                accessibilityState={{ disabled: !!res }}
                 onPress={() => onOpen(tile)}>
                 {res ? (
-                  <Text style={[s.tileMark, { color: res.correct ? CORRECT : WRONG }]}>
-                    {res.correct ? '✓' : '✗'}
-                  </Text>
+                  <Ionicons name={res.correct ? 'checkmark' : 'close'} size={20} color={res.correct ? CORRECT : WRONG} />
                 ) : (
-                  <Text style={s.tileValue} adjustsFontSizeToFit numberOfLines={1}>{tile.value}</Text>
+                  <T variant="head" tone="accent" tabular style={s.tileValue} adjustsFontSizeToFit numberOfLines={1}>{tile.value}</T>
                 )}
               </TouchableOpacity>
             );
@@ -93,19 +102,18 @@ export function BoardGrid({ columns, results, onOpen }: {
 }
 
 // ── Clue chrome: which tile am I answering? ──────────────────────────────────
-export function ClueChip({ icon, title, value, tier }: {
-  icon: string; title: string; value: number; tier: Level;
+export function ClueChip({ column, title, value, tier }: {
+  column: JeopardyColumnId; title: string; value: number; tier: Level;
 }) {
   const { theme } = useTheme();
   const s = useMemo(() => makeStyles(theme), [theme]);
   return (
     <View style={s.chipRow}>
       <View style={s.chip}>
-        <Text style={s.chipText}>{icon} {title.toUpperCase()} · {value}</Text>
+        <Ionicons name={COLUMN_ICON[column] ?? 'apps'} size={13} color={theme.accentText} />
+        <T variant="eyebrow" tone="secondary" tabular>{title.toUpperCase()} · {value}</T>
       </View>
-      <View style={[s.chip, s.chipTier]}>
-        <Text style={s.chipText}>{TIER_LABEL[tier]}</Text>
-      </View>
+      <ResultTag text={TIER_LABEL[tier]} kind="neutral" />
     </View>
   );
 }
@@ -127,24 +135,13 @@ export function OptionList({ options, chosen, answer, judged, onChoose }: {
         const isAnswer = i === answer;
         const isChosen = chosen === i;
         return (
-          <TouchableOpacity
+          <AnswerOption
             key={i}
-            activeOpacity={0.85}
+            label={opt}
             disabled={judged}
             onPress={() => onChoose(i)}
-            style={[
-              s.option,
-              judged && isAnswer && s.optionCorrect,
-              judged && isChosen && !isAnswer && s.optionWrong,
-            ]}>
-            <Text
-              style={[
-                s.optionText,
-                judged && (isAnswer || (isChosen && !isAnswer)) && s.optionTextJudged,
-              ]}>
-              {opt}
-            </Text>
-          </TouchableOpacity>
+            state={judged && isAnswer ? 'correct' : judged && isChosen ? 'wrong' : 'idle'}
+          />
         );
       })}
     </View>
@@ -157,7 +154,7 @@ export function TermPanel({ term }: { term: string }) {
   const s = useMemo(() => makeStyles(theme), [theme]);
   return (
     <View style={s.termPanel}>
-      <Text style={s.termText} adjustsFontSizeToFit numberOfLines={2}>{term}</Text>
+      <T variant="head" style={s.termText} adjustsFontSizeToFit numberOfLines={2}>{term}</T>
     </View>
   );
 }
@@ -252,16 +249,18 @@ export function TablePair({ round, chosen, onChoose }: {
   const judged = chosen !== null;
   return (
     <View style={s.compareRow}>
-      <TouchableOpacity style={s.cardTouch} activeOpacity={0.85} disabled={judged} onPress={() => onChoose(0)}>
+      <TouchableOpacity style={s.cardTouch} activeOpacity={0.85} disabled={judged} accessibilityRole="button" accessibilityLabel={judged ? `${round.a.displayName}, ${round.aDisplay}` : round.a.displayName} onPress={() => onChoose(0)}>
         <TeamStatCard
+          key={round.a.displayName}
           name={round.a.displayName} abbr={round.a.abbr} logo={round.a.logo}
           judged={judged} isAnswer={round.answer === 0} isChosen={chosen === 0}
           statValue={round.aDisplay}
         />
       </TouchableOpacity>
       <VsBadge />
-      <TouchableOpacity style={s.cardTouch} activeOpacity={0.85} disabled={judged} onPress={() => onChoose(1)}>
+      <TouchableOpacity style={s.cardTouch} activeOpacity={0.85} disabled={judged} accessibilityRole="button" accessibilityLabel={judged ? `${round.b.displayName}, ${round.bDisplay}` : round.b.displayName} onPress={() => onChoose(1)}>
         <TeamStatCard
+          key={round.b.displayName}
           name={round.b.displayName} abbr={round.b.abbr} logo={round.b.logo}
           judged={judged} isAnswer={round.answer === 1} isChosen={chosen === 1}
           statValue={round.bDisplay}
@@ -278,7 +277,7 @@ export function TablePair({ round, chosen, onChoose }: {
 // ── The completion summary (the lesson payoff — no other game has one) ───────
 export function BoardSummary({
   banked, maxBank, correct, total, bestStreak, xpEarned,
-  rankEmoji, rankName, pointsNow, nextRankName, nextRankIn, onPlayAgain,
+  rankName, pointsNow, nextRankName, nextRankIn, onPlayAgain,
 }: {
   banked: number;
   maxBank: number;
@@ -286,7 +285,6 @@ export function BoardSummary({
   total: number;
   bestStreak: number;
   xpEarned: number;
-  rankEmoji: string;
   rankName: string;
   pointsNow: number;
   nextRankName: string | null;  // null at Legend (top rank)
@@ -296,45 +294,52 @@ export function BoardSummary({
   const { theme } = useTheme();
   const s = useMemoStyles(theme);
   const clean = correct === total;
+  const great = correct >= Math.ceil(total * 0.7);
   const headline =
-    clean ? 'CLEAN SWEEP! 🏆'
-    : correct >= Math.ceil(total * 0.7) ? 'BOARD CLEARED! 🎉'
+    clean ? 'CLEAN SWEEP!'
+    : great ? 'BOARD CLEARED!'
     : 'BOARD CLEARED';
   return (
-    <View style={s.summaryCard}>
-      <Text style={s.summaryEmoji}>🎪</Text>
-      <Text style={s.summaryHeadline}>{headline}</Text>
-      <Text style={s.summaryScore}>{banked}</Text>
-      <Text style={s.summaryScoreSub}>points banked of {maxBank}</Text>
+    <Card hero padding={22} style={{ alignItems: 'center' }}>
+      <View style={s.summaryIcon}>
+        <Ionicons name={clean ? 'trophy' : great ? 'sparkles' : 'apps'} size={28} color={theme.accentText} />
+      </View>
+      <T variant="head" accessibilityRole="header" style={s.summaryHeadline}>{headline}</T>
+      <T variant="score" tone="accent" style={s.summaryScore}>{banked}</T>
+      <T variant="small" tone="muted">points banked of {maxBank}</T>
 
       <View style={s.statRow}>
         <View style={s.statBox}>
-          <Text style={s.statBig}>{correct}/{total}</Text>
-          <Text style={s.statLabel}>TILES WON</Text>
+          <T variant="head" tabular style={s.statBig}>{correct}/{total}</T>
+          <T variant="eyebrow" tone="muted" style={s.statLabel}>TILES WON</T>
         </View>
         <View style={s.statBox}>
-          <Text style={s.statBig}>🔥 {bestStreak}</Text>
-          <Text style={s.statLabel}>BEST STREAK</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+            <Ionicons name="flame" size={17} color={theme.accent} />
+            <T variant="head" tabular style={s.statBig}>{bestStreak}</T>
+          </View>
+          <T variant="eyebrow" tone="muted" style={s.statLabel}>BEST STREAK</T>
         </View>
         <View style={s.statBox}>
-          <Text style={s.statBig}>+{xpEarned}</Text>
-          <Text style={s.statLabel}>XP EARNED</Text>
+          <T variant="head" tabular style={s.statBig}>+{xpEarned}</T>
+          <T variant="eyebrow" tone="muted" style={s.statLabel}>XP EARNED</T>
         </View>
       </View>
 
       <View style={s.rankRow}>
-        <Text style={s.rankText}>{rankEmoji} {rankName} · {pointsNow} pts</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <RankBadge rank={rankName} size={18} />
+          <T variant="body" tone="accent" tabular style={{ fontFamily: FONT.textBold }}>{rankName} · {pointsNow} pts</T>
+        </View>
         {nextRankName ? (
-          <Text style={s.rankNext}>{nextRankIn} pts to {nextRankName}</Text>
+          <T variant="small" tone="muted" style={{ marginTop: 3 }}>{nextRankIn} pts to {nextRankName}</T>
         ) : (
-          <Text style={s.rankNext}>Top rank — legend status 🐐</Text>
+          <T variant="small" tone="muted" style={{ marginTop: 3 }}>Top rank, legend status</T>
         )}
       </View>
 
-      <TouchableOpacity style={s.againBtn} activeOpacity={0.85} onPress={onPlayAgain}>
-        <Text style={s.againText}>New board →</Text>
-      </TouchableOpacity>
-    </View>
+      <Cta label="New board" icon="arrow-forward" onPress={onPlayAgain} style={{ alignSelf: 'center', marginTop: 18 }} />
+    </Card>
   );
 }
 
@@ -351,8 +356,8 @@ export function CrestFallback() {
   const s = useMemoStyles(theme);
   return (
     <View style={s.termPanel}>
-      <Text style={s.summaryEmoji}>🛡️</Text>
-      <Text style={s.crestFallbackText}>Crest unavailable — answer from the options.</Text>
+      <Ionicons name="shield-outline" size={34} color={theme.textMuted} />
+      <T variant="small" tone="secondary" style={s.crestFallbackText}>Crest unavailable, answer from the options.</T>
     </View>
   );
 }
@@ -363,69 +368,50 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   column: { flex: 1, gap: 6 },
   header: {
     alignItems: 'center', justifyContent: 'center',
-    backgroundColor: t.surface, borderRadius: 10, borderWidth: 1, borderColor: t.border,
-    paddingVertical: 6, minHeight: 46,
+    backgroundColor: t.surface, borderRadius: RADIUS.chip, borderWidth: 1, borderColor: t.border,
+    paddingVertical: 6, paddingHorizontal: 2, minHeight: 46,
   },
-  headerIcon: { fontSize: 16 },
-  headerTitle: { color: t.textMuted, fontSize: 8.5, fontWeight: '900', letterSpacing: 0.5, marginTop: 2 },
+  headerTitle: { fontSize: 8.5, lineHeight: 11, letterSpacing: 0.5, marginTop: 3 },
   tile: {
-    height: 52, borderRadius: 10, borderWidth: 1.5, borderColor: t.accent,
-    backgroundColor: t.surfaceAlt, alignItems: 'center', justifyContent: 'center',
+    height: 52, borderRadius: RADIUS.chip, borderWidth: 1.5, borderColor: withAlpha(t.accent, 0.55),
+    backgroundColor: withAlpha(t.accent, 0.1), alignItems: 'center', justifyContent: 'center',
   },
-  tileDone: { borderColor: t.border, backgroundColor: t.surface, opacity: 0.55 },
-  tileMissed: { borderColor: t.border, backgroundColor: t.surface, opacity: 0.55 },
-  tileValue: { color: t.accent, fontSize: 17, fontWeight: '900' },
-  tileMark: { fontSize: 18, fontWeight: '900' },
+  // Answered tiles fade; the edge says won (green) or missed (red), not only the tick or cross.
+  tileDone: { borderColor: withAlpha(GOOD, 0.7), backgroundColor: t.surface, opacity: 0.55 },
+  tileMissed: { borderColor: withAlpha(BAD, 0.7), backgroundColor: t.surface, opacity: 0.55 },
+  tileValue: { fontSize: 22, lineHeight: 24 },
   // clue chrome
-  chipRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  chipRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   chip: {
-    backgroundColor: t.surface, borderRadius: 8, borderWidth: 1, borderColor: t.border,
-    paddingHorizontal: 10, paddingVertical: 5,
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    backgroundColor: t.surface, borderRadius: RADIUS.pill, borderWidth: 1, borderColor: t.border,
+    paddingHorizontal: 10, paddingVertical: 4,
   },
-  chipTier: { backgroundColor: t.surfaceAlt },
-  chipText: { color: t.textSecondary, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
   // options
   options: { marginTop: 14, gap: 10 },
-  option: {
-    borderRadius: 14, borderWidth: 1.5, borderColor: t.border, backgroundColor: t.surfaceAlt,
-    paddingHorizontal: 14, paddingVertical: 14,
-  },
-  optionCorrect: { borderColor: CORRECT, backgroundColor: CORRECT },
-  optionWrong: { borderColor: WRONG, backgroundColor: WRONG },
-  optionText: { color: t.textPrimary, fontSize: 15, fontWeight: '700', lineHeight: 20 },
-  optionTextJudged: { color: '#ffffff', fontWeight: '800' },
   // term panel
   termPanel: {
-    backgroundColor: t.surface, borderRadius: 18, borderWidth: 1, borderColor: t.border,
+    backgroundColor: t.surface, borderRadius: RADIUS.card, borderWidth: 1, borderColor: t.border,
     height: 120, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20,
   },
-  termText: { color: t.textPrimary, fontSize: 26, fontWeight: '900', textAlign: 'center' },
-  crestFallbackText: { color: t.textSecondary, fontSize: 13, textAlign: 'center', marginTop: 6 },
+  termText: { fontSize: 34, lineHeight: 36, textAlign: 'center' },
+  crestFallbackText: { textAlign: 'center', marginTop: 6 },
   // table pair
   compareRow: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
   cardTouch: { flex: 1 },
   // summary
-  summaryCard: {
-    backgroundColor: t.surface, borderRadius: 22, borderWidth: 1, borderColor: t.border,
-    padding: 22, alignItems: 'center',
+  summaryIcon: {
+    width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: withAlpha(t.accent, 0.14),
   },
-  summaryEmoji: { fontSize: 40 },
-  summaryHeadline: { color: t.textPrimary, fontSize: 20, fontWeight: '900', letterSpacing: 1, marginTop: 6 },
-  summaryScore: { color: t.accent, fontSize: 46, fontWeight: '900', marginTop: 10 },
-  summaryScoreSub: { color: t.textMuted, fontSize: 12.5, fontWeight: '600', marginTop: 2 },
+  summaryHeadline: { fontSize: 30, lineHeight: 32, marginTop: 10, letterSpacing: 0.5 },
+  summaryScore: { fontSize: 72, lineHeight: 70, marginTop: 10 },
   statRow: { flexDirection: 'row', gap: 10, marginTop: 18, alignSelf: 'stretch' },
   statBox: {
-    flex: 1, backgroundColor: t.surfaceAlt, borderRadius: 14, borderWidth: 1, borderColor: t.border,
+    flex: 1, backgroundColor: t.surfaceAlt, borderRadius: 16, borderWidth: 1, borderColor: t.border,
     alignItems: 'center', paddingVertical: 12,
   },
-  statBig: { color: t.textPrimary, fontSize: 17, fontWeight: '900' },
-  statLabel: { color: t.textMuted, fontSize: 9.5, fontWeight: '800', letterSpacing: 0.6, marginTop: 3 },
+  statBig: { fontSize: 24, lineHeight: 26 },
+  statLabel: { fontSize: 9.5, lineHeight: 12, letterSpacing: 0.6, marginTop: 4 },
   rankRow: { alignItems: 'center', marginTop: 16 },
-  rankText: { color: t.accentText, fontSize: 15, fontWeight: '900' },
-  rankNext: { color: t.textMuted, fontSize: 12.5, fontWeight: '600', marginTop: 3 },
-  againBtn: {
-    marginTop: 18, borderRadius: 14, backgroundColor: t.accent,
-    paddingHorizontal: 26, paddingVertical: 13,
-  },
-  againText: { color: t.onAccent, fontSize: 15, fontWeight: '800' },
 });

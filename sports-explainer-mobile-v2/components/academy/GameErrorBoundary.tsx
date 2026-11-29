@@ -1,5 +1,7 @@
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { T, RADIUS } from '../ui2';
 import { clearHappyMoment } from '../../lib/reviewPrompt';
 
 /**
@@ -35,32 +37,35 @@ export default class GameErrorBoundary extends React.Component<Props, State> {
     const { error } = this.state;
     if (!error) return <>{this.props.children}</>;
 
+    // Always the dark navy card, in both themes, so a screenshot reads the same from any phone.
     return (
       <ScrollView style={styles.wrap} contentContainerStyle={styles.content}>
-        <Text style={styles.icon}>🛠️</Text>
-        <Text style={styles.title}>This one's broken</Text>
-        <Text style={styles.blurb}>
+        <View style={styles.iconDisc}>
+          <Ionicons name="construct" size={28} color="#F08A2E" />
+        </View>
+        <T variant="head" style={styles.title}>This one's broken</T>
+        <T variant="body" style={styles.blurb}>
           {this.props.title ? `"${this.props.title}" ` : 'This module '}
-          hit an error and stopped. The rest of the app is fine — tap back to keep going.
-        </Text>
+          hit an error and stopped. The rest of the app is fine, tap back to keep going.
+        </T>
         <View style={styles.errBox}>
-          <Text style={styles.errLabel}>WHAT WENT WRONG</Text>
+          <T variant="eyebrow" style={styles.errLabel}>WHAT WENT WRONG</T>
           <Text style={styles.errText} selectable>{error.message || String(error)}</Text>
         </View>
-        <Text style={styles.hint}>Screenshot this and send it over — the text above says exactly what to fix.</Text>
+        <T variant="small" style={styles.hint}>Screenshot this and send it over. The text above says exactly what to fix.</T>
       </ScrollView>
     );
   }
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: '#0d1b3e' },
+  wrap: { flex: 1, backgroundColor: '#0A1226' },
   content: { padding: 24, alignItems: 'center', justifyContent: 'center', flexGrow: 1 },
-  icon: { fontSize: 40, marginBottom: 12 },
-  title: { color: '#fff', fontSize: 20, fontWeight: '900', marginBottom: 8, textAlign: 'center' },
-  blurb: { color: '#aab4cb', fontSize: 14, fontWeight: '600', textAlign: 'center', lineHeight: 20, marginBottom: 20 },
-  errBox: { alignSelf: 'stretch', backgroundColor: '#14181f', borderRadius: 12, borderWidth: 1, borderColor: '#2b3340', padding: 14, marginBottom: 16 },
-  errLabel: { color: '#5a6b7a', fontSize: 10, fontWeight: '900', letterSpacing: 1.2, marginBottom: 8 },
+  iconDisc: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(240,138,46,0.16)', marginBottom: 14 },
+  title: { color: '#F4F6FA', fontSize: 30, lineHeight: 32, marginBottom: 8, textAlign: 'center' },
+  blurb: { color: '#97A3BF', textAlign: 'center', marginBottom: 20 },
+  errBox: { alignSelf: 'stretch', backgroundColor: '#111C38', borderRadius: RADIUS.card, borderWidth: 1, borderColor: '#1F2B4D', padding: 16, marginBottom: 16 },
+  errLabel: { color: '#7C89A8', marginBottom: 8 },
   errText: { color: '#ff8a80', fontSize: 12, fontWeight: '600', fontFamily: 'Courier', lineHeight: 18 },
-  hint: { color: '#5a6b7a', fontSize: 12, fontWeight: '600', textAlign: 'center' },
+  hint: { color: '#7C89A8', textAlign: 'center' },
 });

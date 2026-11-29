@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { Circle, Text as SvgText } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { BaseballDiamond, LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, BASEBALL_DIAMOND_RATIO, FE } from '../FieldEngine';
+import { BaseballDiamond, LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, BASEBALL_DIAMOND_RATIO, FE, ResultTag, CallButton, ToolButton, Readout } from './kit';
+import { T, RADIUS } from '../ui2';
 import { type Fielder, type Pt } from '../../lib/wheresThePlay';
 import {
   SCEN, POS, LEAD, BALL_START, BURST_MS, buildStealPlay, tweenPos,
@@ -105,11 +106,11 @@ export default function StealOrStayGame(_props: AcademyGameProps) {
 
   // ── control fragments ──
   const pills = <ScenarioPills wrap={landscape} items={SCEN.map((sc, i) => ({ key: String(i), name: sc.tab }))} currentKey={String(idx)} onSelect={k => resetTo(Number(k))} />;
-  const hudChips = <View style={styles.hud}>{s.hud.map(h => <Text key={h} style={styles.chip}>{h}</Text>)}</View>;
+  const hudChips = <View style={styles.hud}>{s.hud.map(h => <Readout key={h} oneLine style={styles.chip}>{h}</Readout>)}</View>;
   const legend = (
     <View style={[styles.legend, landscape && styles.legendLs]}>
       {([['Defense', FE.blue], ['Runner', FE.orange], ['Ball', '#fff']] as [string, string][]).map(([lbl, c]) => (
-        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c, borderWidth: c === '#fff' ? 1 : 0, borderColor: '#999' }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</Text></View>
+        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c, borderWidth: c === '#fff' ? 1 : 0, borderColor: '#999' }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</T></View>
       ))}
     </View>
   );
@@ -118,34 +119,34 @@ export default function StealOrStayGame(_props: AcademyGameProps) {
     : answered ? PROMPT_DONE : PROMPT_IDLE;
   const promptBlock = (
     <View style={[styles.prompt, landscape && styles.promptLs]}>
-      <Text style={[styles.promptTxt, landscape && styles.promptTxtLs]}>{livePrompt}</Text>
-      {phase !== 'run' && <Text style={[styles.hintTxt, landscape && styles.hintTxtLs]}>{answered ? HINT_DONE : HINT_IDLE}</Text>}
+      <T variant="body" weight="semi" style={[styles.promptTxt, landscape && styles.promptTxtLs]}>{livePrompt}</T>
+      {phase !== 'run' && <T variant="small" tone="secondary" weight="semi" style={[styles.hintTxt, landscape && styles.hintTxtLs]}>{answered ? HINT_DONE : HINT_IDLE}</T>}
     </View>
   );
   // the two call buttons — UNMOUNT on reveal (the verdict takes their space); disabled mid-play
   const judge = !answered ? (
     <View style={styles.judgeRow}>
-      <TouchableOpacity style={[styles.goBtn, phase !== 'idle' && styles.btnDisabled, landscape && styles.goBtnLs]} activeOpacity={0.85} disabled={phase !== 'idle'} onPress={() => choose('go')}>
-        <Text style={[styles.judgeTxt, landscape && styles.judgeTxtLs]}>SEND HIM</Text>
-      </TouchableOpacity>
-      <TouchableOpacity style={[styles.stayBtn, phase !== 'idle' && styles.btnDisabled, landscape && styles.stayBtnLs]} activeOpacity={0.85} disabled={phase !== 'idle'} onPress={() => choose('stay')}>
-        <Text style={[styles.judgeTxt, landscape && styles.judgeTxtLs]}>HOLD HIM</Text>
-      </TouchableOpacity>
+      <CallButton label="SEND HIM" style={styles.judgeBtn} disabled={phase !== 'idle'} onPress={() => choose('go')} />
+      <CallButton label="HOLD HIM" style={styles.judgeBtn} disabled={phase !== 'idle'} onPress={() => choose('stay')} />
     </View>
   ) : null;
   const verdictCard = answered && verdict ? (
     <View style={styles.verdict}>
-      <Text style={[styles.vtag, verdict.k === 'good' ? styles.vtagGood : verdict.k === 'ok' ? styles.vtagOk : styles.vtagBad]}>
-        {verdict.k === 'good' ? 'Right call' : verdict.k === 'ok' ? 'Defensible' : 'Wrong call'}
-      </Text>
-      <Text style={styles.vtitle}>{verdict.t}</Text>
-      <Text style={styles.vbody}>{verdict.b}</Text>
-      <Text style={styles.readLbl}>COACH'S READ</Text>
+      <View style={styles.tagRow}>
+        {verdict.k === 'ok' ? (
+          <View style={styles.tagOk}><T variant="eyebrow" style={styles.tagOkTxt} numberOfLines={1}>Defensible</T></View>
+        ) : (
+          <ResultTag text={verdict.k === 'good' ? 'Right call' : 'Wrong call'} kind={verdict.k === 'good' ? 'good' : 'bad'} />
+        )}
+      </View>
+      <T variant="body" weight="bold" style={styles.vtitle}>{verdict.t}</T>
+      <T variant="small" tone="secondary" style={styles.vbody}>{verdict.b}</T>
+      <T variant="eyebrow" tone="secondary" style={styles.readLbl}>COACH'S READ</T>
       <DifficultyTabs level={level} onSelect={setLevel} compact={landscape} />
-      <Text style={styles.vread}>{s.why[depth]}</Text>
+      <T variant="small" tone="secondary" style={styles.vbody}>{s.why[depth]}</T>
     </View>
   ) : null;
-  const resetBtnC = <TouchableOpacity style={styles.ghostBtnC} activeOpacity={0.8} onPress={resetPlay}><Text style={styles.ghostTxt} numberOfLines={1}>↺ Reset</Text></TouchableOpacity>;
+  const resetBtnC = <ToolButton label="Reset" icon="refresh" style={styles.ghostBtnC} onPress={resetPlay} />;
   const lsFooter = answered ? (
     <View style={styles.lsPostRow}>{resetBtnC}<NextButton visible variant="filled" style={styles.lsNextFill} label="Next →" onPress={nextScenario} /></View>
   ) : undefined;
@@ -175,7 +176,7 @@ export default function StealOrStayGame(_props: AcademyGameProps) {
       {judge}
       {verdictCard}
       <View style={styles.controls}>
-        {answered && <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={resetPlay}><Text style={styles.ghostTxt}>↺ Reset</Text></TouchableOpacity>}
+        {answered && <ToolButton label="Reset" icon="refresh" onPress={resetPlay} />}
         {answered && <NextButton visible variant="filled" label="Next battery →" onPress={nextScenario} />}
       </View>
     </ScrollView>
@@ -186,42 +187,33 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
   content: { padding: 16, paddingBottom: 40, gap: 10 },
   hud: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6, fontSize: 12, fontWeight: '700', color: t.textPrimary, overflow: 'hidden' },
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
+  chip: { paddingVertical: 5 },
+  prompt: { backgroundColor: t.surface, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: t.border },
   promptLs: { padding: 9 },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
+  promptTxt: { fontSize: 13.5, lineHeight: 20 },
   promptTxtLs: { fontSize: 12.5, lineHeight: 17 },
-  hintTxt: { color: t.textSecondaryOnDark, fontSize: 12, fontWeight: '600', marginTop: 6 },
-  hintTxtLs: { fontSize: 10.5, marginTop: 4 },
+  hintTxt: { fontSize: 12, lineHeight: 16, marginTop: 6 },
+  hintTxtLs: { fontSize: 10.5, lineHeight: 14, marginTop: 4 },
   judgeRow: { flexDirection: 'row', gap: 10 },
-  goBtn: { flex: 1, backgroundColor: t.accent, borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
-  goBtnLs: { minHeight: 44, paddingVertical: 9 },
-  // SEND HIM and HOLD HIM are PEER choices — same accent, no visual privilege (the navy it used to
+  // SEND HIM and HOLD HIM are PEER choices: same accent, no visual privilege (the navy it used to
   // carry implied a meaning it doesn't have, and hinted at the answer).
-  stayBtn: { flex: 1, backgroundColor: t.accent, borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
-  stayBtnLs: { minHeight: 44, paddingVertical: 9 },
-  btnDisabled: { opacity: 0.4 },
-  judgeTxt: { color: '#fff', fontSize: 15, fontWeight: '800' },
-  judgeTxtLs: { fontSize: 14 },
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: t.border },
-  vtag: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 8 },
-  vtagGood: { backgroundColor: FE.goodBg, color: FE.good },
-  vtagOk: { backgroundColor: '#fef3e2', color: '#8a5a1c' },
-  vtagBad: { backgroundColor: FE.badBg, color: FE.bad },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
-  readLbl: { color: t.textSecondaryOnDark, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, marginTop: 8 },
-  vread: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
+  judgeBtn: { flex: 1, paddingHorizontal: 8 },
+  verdict: { backgroundColor: t.surface, borderRadius: RADIUS.card, padding: 14, borderWidth: 1, borderColor: t.border },
+  tagRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8 },
+  // 'Defensible' keeps its own amber chip (ResultTag has only right, wrong and neutral).
+  tagOk: { backgroundColor: '#fef3e2', borderRadius: RADIUS.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  tagOkTxt: { color: '#8a5a1c', letterSpacing: 0.8 },
+  vtitle: { fontSize: 15, lineHeight: 20, marginBottom: 4 },
+  vbody: { fontSize: 13, lineHeight: 20 },
+  readLbl: { marginTop: 8 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 6 },
   legendLs: { gap: 7, marginTop: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
-  legendTxtLs: { fontSize: 10 },
+  legendTxt: { fontSize: 11, lineHeight: 14 },
+  legendTxtLs: { fontSize: 10, lineHeight: 13 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 14 },
-  ghostBtnC: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
+  ghostBtnC: { alignSelf: 'center', paddingHorizontal: 12 },
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', paddingVertical: 10 },
 });

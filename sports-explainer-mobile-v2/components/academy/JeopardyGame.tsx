@@ -1,15 +1,14 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
-import Animated, {
-  useSharedValue, useAnimatedStyle, withTiming, withSequence, withDelay, runOnJS, Easing,
-} from 'react-native-reanimated';
+import { View, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { T, FONT } from '../ui2';
 import * as Haptics from 'expo-haptics';
 
 import { Level } from '../../lib/api';
-import { useAppState, getRank, RANK_EMOJI } from '../../lib/appState';
+import { useAppState, getRank } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import { scheduleQuizReminder } from '../../lib/notifications';
-import { VerdictCard, NextButton } from '../FieldEngine';
+import { VerdictCard, NextButton, StateCard, Prompt, useScoreFeedback, GameScoreHeader } from './kit';
 import { ScoreboardArt } from '../../lib/readTheScoreArt';
 import { SignalArt } from '../../lib/signalArt';
 import { CrestHero } from '../../lib/crestKitArt';
@@ -21,7 +20,7 @@ import {
   BoardSummary, CrestFallback, TileResult, TIER_LABEL,
 } from './jeopardyTiles';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { markHappyMoment, clearHappyMoment } from '../../lib/reviewPrompt';
+import { clearHappyMoment } from '../../lib/reviewPrompt';
 import { trackFeature } from '../../lib/usage';
 
 // Sportswise Jeopardy — the Academy's capstone LESSON unit. A board of columns
@@ -38,8 +37,8 @@ import { trackFeature } from '../../lib/usage';
 const QUIZ_POINTS: Record<Level, number> = { kid: 5, beginner: 10, intermediate: 20, expert: 40 };
 const COMBO_BONUS_CAP = 10;
 
-export default function JeopardyGame({ sportKeys, categoryEmoji }: AcademyGameProps) {
-  const { level, notificationsEnabled, dailyStreak, recordQuizActivity, points, rank, awardPoints } = useAppState();
+export default function JeopardyGame({ sportKeys }: AcademyGameProps) {
+  const { level, notificationsEnabled, dailyStreak, recordQuizActivity, points, awardPoints } = useAppState();
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
@@ -101,52 +100,10 @@ export default function JeopardyGame({ sportKeys, categoryEmoji }: AcademyGamePr
 
   // In-session consecutive-correct counter (resets on a wrong answer or on unmount).
   const [combo, setCombo] = useState(0);
-  const [milestone, setMilestone] = useState<string | null>(null);
-  const prevCombo = useRef(0);
-  const comboScale = useSharedValue(1);
-  const milestoneOpacity = useSharedValue(0);
+  // The header's bounce, milestone banner, "+N" float, points pulse and rank-up moment (kit).
+  const feedback = useScoreFeedback(combo);
+  const { flashPointsGain, celebrateRankUp } = feedback;
 
-  // "+N" micro-reward float + the points-number pulse.
-  const [pointsFloat, setPointsFloat] = useState<string | null>(null);
-  const pointsFloatOpacity = useSharedValue(0);
-  const pointsFloatY = useSharedValue(0);
-  const pointsPulse = useSharedValue(1);
-
-  // Rank-up beat (one-time, on crossing a tier).
-  const [rankUp, setRankUp] = useState<string | null>(null);
-  const rankUpOpacity = useSharedValue(0);
-  const rankUpScale = useSharedValue(0.8);
-
-  // Bounce the combo counter on each increment; bigger bounce + a milestone banner at
-  // 3 / 5 / 7 / 10. (Copied verbatim from QuizGame — the shared feedback grammar.)
-  useEffect(() => {
-    const prev = prevCombo.current;
-    prevCombo.current = combo;
-    if (combo <= prev || combo === 0) return;
-    if (combo === 5) markHappyMoment('five-in-a-row');
-
-    const isMilestone = combo === 3 || combo === 5 || combo === 7 || combo === 10;
-    comboScale.value = withSequence(
-      withTiming(isMilestone ? 1.3 : 1.15, { duration: isMilestone ? 180 : 120, easing: Easing.out(Easing.quad) }),
-      withTiming(1, { duration: isMilestone ? 220 : 140 }),
-    );
-
-    if (isMilestone) {
-      setMilestone(
-        combo === 3 ? 'Heating up! 🔥'
-        : combo === 5 ? 'On fire! 🔥🔥'
-        : combo === 7 ? 'Unstoppable! ⚡'
-        : 'Legendary! 🏆',
-      );
-      milestoneOpacity.value = withSequence(
-        withTiming(1, { duration: 200 }),
-        withDelay(1600, withTiming(0, { duration: 300 }, finished => {
-          if (finished) runOnJS(setMilestone)(null);
-        })),
-      );
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [combo]);
 
   // Any answer counts as activity — daily streak + the "come back" reminder,
   // once per mount (the canonical pattern), so an abandoned board still counts.
@@ -178,49 +135,7 @@ export default function JeopardyGame({ sportKeys, categoryEmoji }: AcademyGamePr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boardCleared]);
 
-  const flashPointsGain = (amount: number, hasCombo: boolean) => {
-    setPointsFloat(`+${amount}${hasCombo ? ' 🔥' : ''}`);
-    pointsFloatOpacity.value = 0;
-    pointsFloatY.value = 0;
-    pointsFloatOpacity.value = withSequence(
-      withTiming(1, { duration: 160, easing: Easing.out(Easing.quad) }),
-      withDelay(450, withTiming(0, { duration: 350 }, finished => {
-        if (finished) runOnJS(setPointsFloat)(null);
-      })),
-    );
-    pointsFloatY.value = withTiming(-46, { duration: 960, easing: Easing.out(Easing.quad) });
-    pointsPulse.value = withSequence(
-      withTiming(1.22, { duration: 150, easing: Easing.out(Easing.quad) }),
-      withTiming(1, { duration: 220 }),
-    );
-  };
 
-  const celebrateRankUp = (newRankName: string) => {
-    setRankUp(`${RANK_EMOJI[newRankName] ?? '🎉'} ${newRankName}`);
-    rankUpScale.value = 0.8;
-    rankUpScale.value = withSequence(
-      withTiming(1.1, { duration: 220, easing: Easing.out(Easing.quad) }),
-      withTiming(1, { duration: 180 }),
-    );
-    rankUpOpacity.value = withSequence(
-      withTiming(1, { duration: 220 }),
-      withDelay(1700, withTiming(0, { duration: 400 }, finished => {
-        if (finished) runOnJS(setRankUp)(null);
-      })),
-    );
-  };
-
-  const comboStyle = useAnimatedStyle(() => ({ transform: [{ scale: comboScale.value }] }));
-  const milestoneStyle = useAnimatedStyle(() => ({ opacity: milestoneOpacity.value }));
-  const pointsFloatStyle = useAnimatedStyle(() => ({
-    opacity: pointsFloatOpacity.value,
-    transform: [{ translateY: pointsFloatY.value }],
-  }));
-  const pointsPulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pointsPulse.value }] }));
-  const rankUpStyle = useAnimatedStyle(() => ({
-    opacity: rankUpOpacity.value,
-    transform: [{ scale: rankUpScale.value }],
-  }));
 
   // ── Judging (one path for every clue kind) ─────────────────────────────────
   const judge = async (tile: JeopardyTile, picked: number | string, correct: boolean) => {
@@ -329,6 +244,7 @@ export default function JeopardyGame({ sportKeys, categoryEmoji }: AcademyGamePr
           <CrestFallback />
         ) : (
           <CrestHero
+            key={round.subject.id}
             uri={round.subject.logo}
             zoom={round.zoom}
             seed={Number(round.subject.id) || round.subject.displayName.length}
@@ -361,11 +277,11 @@ export default function JeopardyGame({ sportKeys, categoryEmoji }: AcademyGamePr
           />
         );
         answerUi = (
-          <Text style={styles.hint}>
+          <T variant="small" tone="secondary" style={styles.hintLeft}>
             {judged
-              ? (chosen === sc.answer ? 'Nailed it — the green zone is the spot.' : 'The green zone shows the right spot.')
+              ? (chosen === sc.answer ? 'Nailed it, the green zone is the spot.' : 'The green zone shows the right spot.')
               : 'Tap one of the highlighted zones.'}
-          </Text>
+          </T>
         );
         verdictTitle = sc.title;
         exp = sc.exp;
@@ -411,12 +327,19 @@ export default function JeopardyGame({ sportKeys, categoryEmoji }: AcademyGamePr
         {/* Escape hatch BEFORE answering (tile stays live); after answering the
             only way out is "Back to board", which the results map has recorded. */}
         {!judged && (
-          <TouchableOpacity onPress={backToBoard} hitSlop={10} activeOpacity={0.7} style={styles.boardBack}>
-            <Text style={styles.boardBackText}>‹ Board</Text>
+          <TouchableOpacity
+            onPress={backToBoard}
+            hitSlop={10}
+            activeOpacity={0.7}
+            style={styles.boardBack}
+            accessibilityRole="button"
+            accessibilityLabel="Back to the board">
+            <Ionicons name="chevron-back" size={16} color={theme.textPrimary} />
+            <T variant="small" weight="bold" tone="primary">Board</T>
           </TouchableOpacity>
         )}
-        <ClueChip icon={meta.icon} title={meta.title} value={tile.value} tier={tile.tier} />
-        <Text style={styles.prompt}>{prompt}</Text>
+        <ClueChip column={tile.column} title={meta.title} value={tile.value} tier={tile.tier} />
+        <Prompt>{prompt}</Prompt>
         {visual}
         {answerUi}
         {/* The teaching beat: the engine's own 4-depth explanation, re-readable
@@ -438,11 +361,6 @@ export default function JeopardyGame({ sportKeys, categoryEmoji }: AcademyGamePr
     );
   };
 
-  const comboLabel =
-    combo >= 5 ? `🔥🔥 ${combo} in a row!`
-    : combo >= 3 ? `🔥 ${combo} in a row!`
-    : combo >= 1 ? `🎯 ${combo} in a row!`
-    : 'Clear the board! 🎪';
 
   const rankInfo = getRank(points);
 
@@ -450,50 +368,24 @@ export default function JeopardyGame({ sportKeys, categoryEmoji }: AcademyGamePr
     <View style={styles.root}>
       {/* Slim in-game header — the anchor for the points feedback (QuizGame pattern),
           plus the session bank (the Jeopardy score). */}
-      <View style={styles.statHeader}>
-        <Animated.Text style={[styles.statPts, pointsPulseStyle]} numberOfLines={1}>
-          {categoryEmoji ? `${categoryEmoji}  ` : ''}{RANK_EMOJI[rank.name] ?? '🔰'} {rank.name} · {points} pts
-          {status === 'ready' ? `   🏦 ${banked}` : ''}
-        </Animated.Text>
-        <Animated.View style={comboStyle}>
-          <Text style={combo > 0 ? styles.comboActive : styles.comboIdle} numberOfLines={1}>{comboLabel}</Text>
-        </Animated.View>
-
-        {pointsFloat && (
-          <Animated.View style={[styles.pointsFloat, pointsFloatStyle]} pointerEvents="none">
-            <Text style={styles.pointsFloatText}>{pointsFloat}</Text>
-          </Animated.View>
-        )}
-        {milestone && (
-          <Animated.View style={[styles.milestoneWrap, milestoneStyle]} pointerEvents="none">
-            <Text style={styles.milestoneText}>{milestone}</Text>
-          </Animated.View>
-        )}
-        {rankUp && (
-          <Animated.View style={[styles.rankUpOverlay, rankUpStyle]} pointerEvents="none">
-            <Text style={styles.rankUpKicker}>RANK UP!</Text>
-            <Text style={styles.rankUpName}>{rankUp}</Text>
-          </Animated.View>
-        )}
-      </View>
+      <GameScoreHeader fx={feedback} combo={combo} idle='Clear the board!' sport={sportKeys[0]} extra={status === 'ready' ? (
+        <View style={styles.bank} accessible accessibilityLabel={`${banked} board points banked`}>
+          <Ionicons name="cash-outline" size={16} color={theme.accent} />
+          <T variant="body" tone="accent" tabular style={{ fontFamily: FONT.textBold, fontSize: 15 }}>{banked}</T>
+        </View>
+      ) : undefined} />
 
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         {status === 'loading' ? (
-          <View style={styles.card}>
-            <ActivityIndicator color={theme.accent} />
-            <Text style={styles.emptyText}>Setting up the board…</Text>
-          </View>
+          <StateCard loading body="Setting up the board…" />
         ) : status === 'error' || !board ? (
           // Effectively unreachable (static engines always build) — guarded anyway.
-          <View style={styles.card}>
-            <Text style={styles.emptyEmoji}>🎪</Text>
-            <Text style={styles.emptyText}>
-              Couldn't build a board right now. Try again — your points and streak are safe.
-            </Text>
-            <TouchableOpacity style={styles.retryBtn} activeOpacity={0.85} onPress={load}>
-              <Text style={styles.retryText}>Try again</Text>
-            </TouchableOpacity>
-          </View>
+          <StateCard
+            icon="apps"
+            body="Couldn't build a board right now. Try again. Your points and streak are safe."
+            actionLabel="Try again"
+            onAction={load}
+          />
         ) : active ? (
           renderClue(active)
         ) : boardCleared ? (
@@ -504,7 +396,6 @@ export default function JeopardyGame({ sportKeys, categoryEmoji }: AcademyGamePr
             total={totalTiles}
             bestStreak={bestStreak}
             xpEarned={xpEarned}
-            rankEmoji={RANK_EMOJI[rankInfo.name] ?? '🔰'}
             rankName={rankInfo.name}
             pointsNow={points}
             nextRankName={rankInfo.next?.name ?? null}
@@ -514,16 +405,19 @@ export default function JeopardyGame({ sportKeys, categoryEmoji }: AcademyGamePr
         ) : (
           <>
             {board.dropped.length > 0 && (
-              <Text style={styles.droppedNote}>
-                📡 {board.dropped.map(d => COLUMN_META[d].title).join(' & ')} unavailable offline — playing a {board.columns.length}-column board.
-              </Text>
+              <View style={styles.droppedRow}>
+                <Ionicons name="cloud-offline" size={15} color={theme.textMuted} />
+                <T variant="small" tone="muted" style={{ flexShrink: 1, textAlign: 'center' }}>
+                  {board.dropped.map(d => COLUMN_META[d].title).join(' & ')} unavailable offline. Playing a {board.columns.length}-column board.
+                </T>
+              </View>
             )}
             <BoardGrid columns={board.columns} results={results} onOpen={openTile} />
-            <Text style={styles.hint}>
+            <T variant="small" tone="muted" style={styles.hint}>
               {answeredCount === 0
-                ? 'Pick any tile — higher rows, harder clues, bigger points.'
+                ? 'Pick any tile. Higher rows, harder clues, bigger points.'
                 : `${totalTiles - answeredCount} tile${totalTiles - answeredCount === 1 ? '' : 's'} to go.`}
-            </Text>
+            </T>
           </>
         )}
       </ScrollView>
@@ -533,38 +427,15 @@ export default function JeopardyGame({ sportKeys, categoryEmoji }: AcademyGamePr
 
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
-  statHeader: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, alignItems: 'center', gap: 4 },
-  statPts: { color: t.accent, fontSize: 15, fontWeight: '900' },
-  comboActive: { color: t.accent, fontSize: 16, fontWeight: '900', textAlign: 'center' },
-  comboIdle: { color: t.textMuted, fontSize: 13, fontWeight: '600', textAlign: 'center' },
-  pointsFloat: { position: 'absolute', top: 4, right: 20 },
-  pointsFloatText: { color: t.accent, fontSize: 20, fontWeight: '900' },
-  milestoneWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  milestoneText: { color: t.accentText, fontSize: 22, fontWeight: '900', textAlign: 'center' },
-  rankUpOverlay: {
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    alignItems: 'center', justifyContent: 'center',
-    backgroundColor: t.accent, borderRadius: 14,
-  },
-  rankUpKicker: { color: t.onAccent, fontSize: 12, fontWeight: '900', letterSpacing: 2 },
-  rankUpName: { color: t.onAccent, fontSize: 22, fontWeight: '900', marginTop: 4 },
   scrollContent: { paddingHorizontal: 16, paddingBottom: 48 },
-  prompt: { color: t.textPrimary, fontSize: 16, fontWeight: '800', marginBottom: 12, lineHeight: 22 },
-  hint: { color: t.textMuted, fontSize: 12.5, fontWeight: '600', marginTop: 12, textAlign: 'center' },
-  droppedNote: {
-    color: t.textMuted, fontSize: 12, fontWeight: '600', marginBottom: 10, textAlign: 'center',
+  bank: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 8 },
+  hint: { marginTop: 12, textAlign: 'center' },
+  hintLeft: { marginTop: 10 },
+  droppedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 10 },
+  boardBack: {
+    flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start', marginBottom: 10,
+    paddingLeft: 6, paddingRight: 12, height: 32, borderRadius: 999,
+    backgroundColor: t.surface, borderWidth: 1, borderColor: t.borderStrong,
   },
-  boardBack: { alignSelf: 'flex-start', marginBottom: 8 },
-  boardBackText: { color: t.accentText, fontSize: 14, fontWeight: '800' },
   nextRow: { marginTop: 14, alignItems: 'flex-start' },
-  card: {
-    backgroundColor: t.surface, borderRadius: 18, padding: 20, borderWidth: 1, borderColor: t.border,
-    alignItems: 'center', gap: 12,
-  },
-  emptyEmoji: { fontSize: 40 },
-  emptyText: { color: t.textSecondary, fontSize: 15, lineHeight: 22, textAlign: 'center' },
-  retryBtn: {
-    borderRadius: 14, backgroundColor: t.accent, paddingHorizontal: 22, paddingVertical: 12,
-  },
-  retryText: { color: t.onAccent, fontSize: 15, fontWeight: '800' },
 });

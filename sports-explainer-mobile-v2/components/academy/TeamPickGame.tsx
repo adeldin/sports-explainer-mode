@@ -1,16 +1,17 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
 import Animated, {
-  useSharedValue, useAnimatedStyle, withTiming, withSequence, withDelay, runOnJS, Easing,
+  useSharedValue, useAnimatedStyle, withTiming, Easing,
   cancelAnimation,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 
 import { Level } from '../../lib/api';
-import { useAppState, getRank, RANK_EMOJI } from '../../lib/appState';
+import { useAppState, getRank } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
+import { T, RADIUS } from '../ui2';
 import { scheduleQuizReminder } from '../../lib/notifications';
-import { VerdictCard, NextButton } from '../FieldEngine';
+import { VerdictCard, NextButton, AnswerOption, StateCard, Prompt, TimerTrack, useScoreFeedback, GameScoreHeader, GOOD, BAD } from './kit';
 import {
   TeamInfo, TeamRound, PickVariant,
   crestSportForKeys, getTeamPool, crestPool, kitPool,
@@ -18,7 +19,7 @@ import {
 } from '../../lib/espnTeams';
 import { CrestHero, CrestChoice, KitSwatches } from '../../lib/crestKitArt';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { markHappyMoment, clearHappyMoment } from '../../lib/reviewPrompt';
+import { clearHappyMoment } from '../../lib/reviewPrompt';
 
 // The shared engine behind Crest Rush (crest ↔ name) and Kit Clash (colors →
 // name) — the Academy's FIRST live-data games. The team pool comes from
@@ -33,8 +34,8 @@ import { markHappyMoment, clearHappyMoment } from '../../lib/reviewPrompt';
 const QUIZ_POINTS: Record<Level, number> = { kid: 5, beginner: 10, intermediate: 20, expert: 40 };
 const COMBO_BONUS_CAP = 10;
 
-const CORRECT = '#34C759';
-const WRONG = '#FF3B30';
+const CORRECT = GOOD;
+const WRONG = BAD;
 
 // Sporcle-style pressure, tuned by tier (generous for kids, tight for experts).
 const TIMER_SECS: Record<Level, number> = { kid: 20, beginner: 15, intermediate: 12, expert: 9 };
@@ -52,8 +53,8 @@ function shuffle<T>(arr: T[]): T[] {
   return arr;
 }
 
-export default function TeamPickGame({ sportKeys, categoryEmoji, variant }: AcademyGameProps & { variant: PickVariant }) {
-  const { level, notificationsEnabled, dailyStreak, recordQuizActivity, points, rank, awardPoints } = useAppState();
+export default function TeamPickGame({ sportKeys, variant }: AcademyGameProps & { variant: PickVariant }) {
+  const { level, notificationsEnabled, dailyStreak, recordQuizActivity, points, awardPoints } = useAppState();
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
 
@@ -137,21 +138,9 @@ export default function TeamPickGame({ sportKeys, categoryEmoji, variant }: Acad
 
   // In-session consecutive-correct counter (resets on a wrong answer or on unmount).
   const [combo, setCombo] = useState(0);
-  const [milestone, setMilestone] = useState<string | null>(null);
-  const prevCombo = useRef(0);
-  const comboScale = useSharedValue(1);
-  const milestoneOpacity = useSharedValue(0);
-
-  // "+N" micro-reward float + the points-number pulse.
-  const [pointsFloat, setPointsFloat] = useState<string | null>(null);
-  const pointsFloatOpacity = useSharedValue(0);
-  const pointsFloatY = useSharedValue(0);
-  const pointsPulse = useSharedValue(1);
-
-  // Rank-up beat (one-time, on crossing a tier).
-  const [rankUp, setRankUp] = useState<string | null>(null);
-  const rankUpOpacity = useSharedValue(0);
-  const rankUpScale = useSharedValue(0.8);
+  // The header's bounce, milestone banner, "+N" float, points pulse and rank-up moment (kit).
+  const feedback = useScoreFeedback(combo);
+  const { flashPointsGain, celebrateRankUp } = feedback;
 
   // ── Countdown (the "Rush"/"Clash" pressure) ────────────────────────────────
   const timerProgress = useSharedValue(1);
@@ -180,37 +169,6 @@ export default function TeamPickGame({ sportKeys, categoryEmoji, variant }: Acad
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [round, status]);
 
-  // Bounce the combo counter on each increment; bigger bounce + a milestone banner at
-  // 3 / 5 / 7 / 10. (Copied verbatim from QuizGame — the shared feedback grammar.)
-  useEffect(() => {
-    const prev = prevCombo.current;
-    prevCombo.current = combo;
-    if (combo <= prev || combo === 0) return;
-    if (combo === 5) markHappyMoment('five-in-a-row');
-
-    const isMilestone = combo === 3 || combo === 5 || combo === 7 || combo === 10;
-    comboScale.value = withSequence(
-      withTiming(isMilestone ? 1.3 : 1.15, { duration: isMilestone ? 180 : 120, easing: Easing.out(Easing.quad) }),
-      withTiming(1, { duration: isMilestone ? 220 : 140 }),
-    );
-
-    if (isMilestone) {
-      setMilestone(
-        combo === 3 ? 'Heating up! 🔥'
-        : combo === 5 ? 'On fire! 🔥🔥'
-        : combo === 7 ? 'Unstoppable! ⚡'
-        : 'Legendary! 🏆',
-      );
-      milestoneOpacity.value = withSequence(
-        withTiming(1, { duration: 200 }),
-        withDelay(1600, withTiming(0, { duration: 300 }, finished => {
-          if (finished) runOnJS(setMilestone)(null);
-        })),
-      );
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [combo]);
-
   // Any answer (right OR wrong OR timed out) counts as activity — daily streak +
   // the "come back" reminder, both once per mount (verbatim from QuizGame).
   const activityRecorded = useRef(false);
@@ -227,49 +185,6 @@ export default function TeamPickGame({ sportKeys, categoryEmoji, variant }: Acad
     }
   };
 
-  const flashPointsGain = (amount: number, hasCombo: boolean) => {
-    setPointsFloat(`+${amount}${hasCombo ? ' 🔥' : ''}`);
-    pointsFloatOpacity.value = 0;
-    pointsFloatY.value = 0;
-    pointsFloatOpacity.value = withSequence(
-      withTiming(1, { duration: 160, easing: Easing.out(Easing.quad) }),
-      withDelay(450, withTiming(0, { duration: 350 }, finished => {
-        if (finished) runOnJS(setPointsFloat)(null);
-      })),
-    );
-    pointsFloatY.value = withTiming(-46, { duration: 960, easing: Easing.out(Easing.quad) });
-    pointsPulse.value = withSequence(
-      withTiming(1.22, { duration: 150, easing: Easing.out(Easing.quad) }),
-      withTiming(1, { duration: 220 }),
-    );
-  };
-
-  const celebrateRankUp = (newRankName: string) => {
-    setRankUp(`${RANK_EMOJI[newRankName] ?? '🎉'} ${newRankName}`);
-    rankUpScale.value = 0.8;
-    rankUpScale.value = withSequence(
-      withTiming(1.1, { duration: 220, easing: Easing.out(Easing.quad) }),
-      withTiming(1, { duration: 180 }),
-    );
-    rankUpOpacity.value = withSequence(
-      withTiming(1, { duration: 220 }),
-      withDelay(1700, withTiming(0, { duration: 400 }, finished => {
-        if (finished) runOnJS(setRankUp)(null);
-      })),
-    );
-  };
-
-  const comboStyle = useAnimatedStyle(() => ({ transform: [{ scale: comboScale.value }] }));
-  const milestoneStyle = useAnimatedStyle(() => ({ opacity: milestoneOpacity.value }));
-  const pointsFloatStyle = useAnimatedStyle(() => ({
-    opacity: pointsFloatOpacity.value,
-    transform: [{ translateY: pointsFloatY.value }],
-  }));
-  const pointsPulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pointsPulse.value }] }));
-  const rankUpStyle = useAnimatedStyle(() => ({
-    opacity: rankUpOpacity.value,
-    transform: [{ scale: rankUpScale.value }],
-  }));
   const timerStyle = useAnimatedStyle(() => ({ width: `${timerProgress.value * 100}%` }));
 
   const choose = async (i: number) => {
@@ -316,77 +231,45 @@ export default function TeamPickGame({ sportKeys, categoryEmoji, variant }: Acad
     next();
   };
 
-  const comboLabel =
-    combo >= 5 ? `🔥🔥 ${combo} in a row!`
-    : combo >= 3 ? `🔥 ${combo} in a row!`
-    : combo >= 1 ? `🎯 ${combo} in a row!`
-    : variant === 'kit-clash' ? 'Two colors, one team! 🎨'
-    : 'Know the crest, name the team! 🛡️';
 
   const judged = chosen !== null;
   const teaching = round ? teachingFor(round.subject, pool.length) : null;
 
   return (
     <View style={styles.root}>
-      {/* Slim in-game header — the anchor for the points feedback (QuizGame pattern). */}
-      <View style={styles.statHeader}>
-        <Animated.Text style={[styles.statPts, pointsPulseStyle]} numberOfLines={1}>
-          {categoryEmoji ? `${categoryEmoji}  ` : ''}{RANK_EMOJI[rank.name] ?? '🔰'} {rank.name} · {points} pts
-        </Animated.Text>
-        <Animated.View style={comboStyle}>
-          <Text style={combo > 0 ? styles.comboActive : styles.comboIdle} numberOfLines={1}>{comboLabel}</Text>
-        </Animated.View>
-
-        {pointsFloat && (
-          <Animated.View style={[styles.pointsFloat, pointsFloatStyle]} pointerEvents="none">
-            <Text style={styles.pointsFloatText}>{pointsFloat}</Text>
-          </Animated.View>
-        )}
-        {milestone && (
-          <Animated.View style={[styles.milestoneWrap, milestoneStyle]} pointerEvents="none">
-            <Text style={styles.milestoneText}>{milestone}</Text>
-          </Animated.View>
-        )}
-        {rankUp && (
-          <Animated.View style={[styles.rankUpOverlay, rankUpStyle]} pointerEvents="none">
-            <Text style={styles.rankUpKicker}>RANK UP!</Text>
-            <Text style={styles.rankUpName}>{rankUp}</Text>
-          </Animated.View>
-        )}
-      </View>
+      <GameScoreHeader fx={feedback} combo={combo} idle={variant === 'kit-clash' ? 'Two colors, one team!' : 'Know the crest, name the team!'} sport={sportKeys[0]} />
 
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        {status === 'loading' ? (
-          <View style={styles.card}>
-            <ActivityIndicator color={theme.accent} />
-            <Text style={styles.emptyText}>Calling up the teams…</Text>
-          </View>
+        {status === 'loading' || (status === 'ready' && !deck.length && subjects.length > 0) ? (
+          // The second case is the one render between the team list arriving and the deck being
+          // dealt: keep the spinner instead of flashing the offline card for a frame.
+          <StateCard loading body="Calling up the teams…" />
         ) : status === 'error' || !round || !teaching ? (
           // The friendly offline state: live data will fail sometimes; a blank
           // game reads as a broken app, so say what happened and offer retry.
-          <View style={styles.card}>
-            <Text style={styles.emptyEmoji}>📡</Text>
-            <Text style={styles.emptyText}>
-              Couldn't reach the league right now. Check your connection and try again — your points and streak are safe.
-            </Text>
-            <TouchableOpacity style={styles.retryBtn} activeOpacity={0.85} onPress={load}>
-              <Text style={styles.retryText}>Try again</Text>
-            </TouchableOpacity>
-          </View>
+          <StateCard
+            icon="cloud-offline"
+            body="Couldn't reach the league right now. Check your connection and try again. Your points and streak are safe."
+            actionLabel="Try again"
+            onAction={load}
+          />
         ) : (
           <>
-            <Text style={styles.prompt}>{promptFor(round)}</Text>
+            <Prompt style={{ marginBottom: 10 }}>{promptFor(round)}</Prompt>
 
             {/* Countdown bar — the timed-streak pressure. Frozen once judged. */}
-            <View style={styles.timerTrack}>
+            <TimerTrack>
               <Animated.View style={[styles.timerFill, timerStyle]} />
-            </View>
+            </TimerTrack>
 
             {/* The question visual — 100% owned by lib/crestKitArt. */}
             {round.mode === 'kit' ? (
               <KitSwatches primary={round.subject.color} alt={round.subject.altColor} />
             ) : round.mode === 'crest' ? (
               <CrestHero
+                // Keyed by team so a crest that failed earlier does not leave the next team's
+                // panel stuck on the placeholder.
+                key={round.subject.id}
                 uri={round.subject.logo}
                 zoom={round.zoom}
                 seed={Number(round.subject.id) || round.subject.displayName.length}
@@ -394,7 +277,7 @@ export default function TeamPickGame({ sportKeys, categoryEmoji, variant }: Acad
               />
             ) : (
               <View style={styles.namePanel}>
-                <Text style={styles.nameText}>{round.subject.displayName}</Text>
+                <T variant="head" style={styles.nameText}>{round.subject.displayName}</T>
               </View>
             )}
 
@@ -410,6 +293,8 @@ export default function TeamPickGame({ sportKeys, categoryEmoji, variant }: Acad
                       activeOpacity={0.85}
                       disabled={judged}
                       onPress={() => choose(i)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Crest option ${i + 1}`}
                       style={[
                         styles.crestCell,
                         judged && isAnswer && styles.cellCorrect,
@@ -427,24 +312,13 @@ export default function TeamPickGame({ sportKeys, categoryEmoji, variant }: Acad
                   const isAnswer = i === round.answer;
                   const isChosen = chosen === i;
                   return (
-                    <TouchableOpacity
+                    <AnswerOption
                       key={opt.id}
-                      activeOpacity={0.85}
+                      label={opt.displayName}
                       disabled={judged}
                       onPress={() => choose(i)}
-                      style={[
-                        styles.option,
-                        judged && isAnswer && styles.optionCorrect,
-                        judged && isChosen && !isAnswer && styles.optionWrong,
-                      ]}>
-                      <Text
-                        style={[
-                          styles.optionText,
-                          judged && (isAnswer || (isChosen && !isAnswer)) && styles.optionTextJudged,
-                        ]}>
-                        {opt.displayName}
-                      </Text>
-                    </TouchableOpacity>
+                      state={judged && isAnswer ? 'correct' : judged && isChosen ? 'wrong' : 'idle'}
+                    />
                   );
                 })}
               </View>
@@ -458,7 +332,7 @@ export default function TeamPickGame({ sportKeys, categoryEmoji, variant }: Acad
               correct={chosen === round.answer}
               tagText={
                 chosen === round.answer ? '✓ CORRECT'
-                : chosen === TIMED_OUT ? "⏱ TIME'S UP"
+                : chosen === TIMED_OUT ? "TIME'S UP"
                 : '✗ NOT QUITE'
               }
               modeText={TIER_LABEL[round.level]}
@@ -479,57 +353,20 @@ export default function TeamPickGame({ sportKeys, categoryEmoji, variant }: Acad
 
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
-  statHeader: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, alignItems: 'center', gap: 4 },
-  statPts: { color: t.accent, fontSize: 15, fontWeight: '900' },
-  comboActive: { color: t.accent, fontSize: 16, fontWeight: '900', textAlign: 'center' },
-  comboIdle: { color: t.textMuted, fontSize: 13, fontWeight: '600', textAlign: 'center' },
-  pointsFloat: { position: 'absolute', top: 4, right: 20 },
-  pointsFloatText: { color: t.accent, fontSize: 20, fontWeight: '900' },
-  milestoneWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  milestoneText: { color: t.accentText, fontSize: 22, fontWeight: '900', textAlign: 'center' },
-  rankUpOverlay: {
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    alignItems: 'center', justifyContent: 'center',
-    backgroundColor: t.accent, borderRadius: 14,
-  },
-  rankUpKicker: { color: t.onAccent, fontSize: 12, fontWeight: '900', letterSpacing: 2 },
-  rankUpName: { color: t.onAccent, fontSize: 22, fontWeight: '900', marginTop: 4 },
   scrollContent: { paddingHorizontal: 16, paddingBottom: 48 },
-  prompt: { color: t.textPrimary, fontSize: 16, fontWeight: '800', marginBottom: 10, lineHeight: 22 },
-  timerTrack: {
-    height: 6, borderRadius: 3, backgroundColor: t.surfaceAlt, overflow: 'hidden', marginBottom: 12,
-  },
   timerFill: { height: 6, borderRadius: 3, backgroundColor: t.accent },
   namePanel: {
-    backgroundColor: t.surface, borderRadius: 18, borderWidth: 1, borderColor: t.border,
+    backgroundColor: t.surface, borderRadius: RADIUS.card, borderWidth: 1, borderColor: t.border,
     height: 120, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20,
   },
-  nameText: { color: t.textPrimary, fontSize: 24, fontWeight: '900', textAlign: 'center' },
+  nameText: { fontSize: 32, lineHeight: 34, textAlign: 'center' },
   options: { marginTop: 14, gap: 10 },
-  option: {
-    borderRadius: 14, borderWidth: 1.5, borderColor: t.border, backgroundColor: t.surfaceAlt,
-    paddingHorizontal: 14, paddingVertical: 14,
-  },
-  optionCorrect: { borderColor: CORRECT, backgroundColor: CORRECT },
-  optionWrong: { borderColor: WRONG, backgroundColor: WRONG },
-  optionText: { color: t.textPrimary, fontSize: 15, fontWeight: '700', lineHeight: 20 },
-  optionTextJudged: { color: '#ffffff', fontWeight: '800' },
   crestGrid: { marginTop: 14, flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   crestCell: {
-    width: '48%', flexGrow: 1, borderRadius: 14, borderWidth: 2.5, borderColor: t.border,
+    width: '48%', flexGrow: 1, borderRadius: 18, borderWidth: 2.5, borderColor: t.border,
     padding: 4, backgroundColor: t.surfaceAlt,
   },
   cellCorrect: { borderColor: CORRECT },
   cellWrong: { borderColor: WRONG },
   nextRow: { marginTop: 14, alignItems: 'flex-start' },
-  card: {
-    backgroundColor: t.surface, borderRadius: 18, padding: 20, borderWidth: 1, borderColor: t.border,
-    alignItems: 'center', gap: 12,
-  },
-  emptyEmoji: { fontSize: 40 },
-  emptyText: { color: t.textSecondary, fontSize: 15, lineHeight: 22, textAlign: 'center' },
-  retryBtn: {
-    borderRadius: 14, backgroundColor: t.accent, paddingHorizontal: 22, paddingVertical: 12,
-  },
-  retryText: { color: t.onAccent, fontSize: 15, fontWeight: '800' },
 });

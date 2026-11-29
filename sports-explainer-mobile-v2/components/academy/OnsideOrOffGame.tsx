@@ -1,12 +1,14 @@
 import { memo, useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
 import type { StyleProp, TextStyle } from 'react-native';
 import { Circle, Line, Text as SvgText } from 'react-native-svg';
 import Slider from '@react-native-community/slider';
 import * as Haptics from 'expo-haptics';
+import { Ionicons } from '@expo/vector-icons';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { SoccerPitch, ScenarioPills, NextButton, LandscapeGameShell, SOCCER_PITCH_RATIO, FE } from '../FieldEngine';
+import { SoccerPitch, ScenarioPills, NextButton, LandscapeGameShell, SOCCER_PITCH_RATIO, CallButton, ToolButton, ResultTag } from './kit';
+import { T, RADIUS, FONT } from '../ui2';
 import { SCENARIOS, posAt, computeVerdict, offsideLineAt, R, type Call } from '../../lib/onsideOrOff';
 
 // Onside or Off? — soccer diagnose-live/rewind-like-a-fan module. Judge blind (like a linesman),
@@ -15,6 +17,7 @@ import { SCENARIOS, posAt, computeVerdict, offsideLineAt, R, type Call } from '.
 const ATT = '#E87722', DEF = '#3B6FE0', GK_C = '#8e44ad', OFFLINE = '#ffd23f', ATTLINE = '#E87722';
 const NAVY = '#0d1b3e', BALL = '#ffffff', OUTLINE = '#1b3a1b';
 const F_BOLD = 'SpaceGrotesk_700Bold';
+const ONSIDE_C = '#14B8A6', OFFSIDE_C = '#d8632a'; // the two judgment buttons' own hues
 const SPEEDS = [0.5, 1, 2];
 const LS_SCRUB_RESERVE = 64;  // reserved height UNDER the pitch for the scrubber + tinfo (stable pitch size)
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -34,11 +37,11 @@ const runnerPathLen = (s: (typeof SCENARIOS)[number]) => {
 type Phase = 'before' | 'strike' | 'after';
 const PHASE_LABEL: Record<Phase, string> = {
   before: 'Before the pass',
-  strike: '⚽ Ball played — this is the frame that counts',
+  strike: 'Ball played: this is the frame that counts',
   after: 'After the pass (ball travelling)',
 };
 const PhaseLine = memo(function PhaseLine({ phase, style }: { phase: Phase; style: StyleProp<TextStyle> }) {
-  return <Text style={style} numberOfLines={1}>{PHASE_LABEL[phase]}</Text>;
+  return <T variant="small" tone="secondary" style={style} numberOfLines={1}>{PHASE_LABEL[phase]}</T>;
 });
 
 export default function OnsideOrOffGame(_props: AcademyGameProps) {
@@ -136,12 +139,12 @@ export default function OnsideOrOffGame(_props: AcademyGameProps) {
   // ── reusable control fragments ──
   const scrubber = (
     <View style={[styles.scrubRow, !scrubUnlocked && styles.scrubLocked]}>
-      <TouchableOpacity style={styles.tbtn} disabled={!scrubUnlocked} onPress={() => { stopLoop(); setT(clamp(t - 1)); }}><Text style={styles.tbtnTxt}>◀</Text></TouchableOpacity>
-      <TouchableOpacity style={[styles.tbtn, styles.tbtnPlay]} disabled={!scrubUnlocked} onPress={togglePlay}><Text style={styles.tbtnPlayTxt}>{playing ? '❚❚' : '▶'}</Text></TouchableOpacity>
-      <TouchableOpacity style={styles.tbtn} disabled={!scrubUnlocked} onPress={() => { stopLoop(); setT(clamp(t + 1)); }}><Text style={styles.tbtnTxt}>▶</Text></TouchableOpacity>
+      <TouchableOpacity style={styles.tbtn} disabled={!scrubUnlocked} accessibilityRole="button" accessibilityLabel="Step back" onPress={() => { stopLoop(); setT(clamp(t - 1)); }}><Ionicons name="caret-back" size={14} color={theme.textPrimary} /></TouchableOpacity>
+      <TouchableOpacity style={[styles.tbtn, styles.tbtnPlay]} disabled={!scrubUnlocked} accessibilityRole="button" accessibilityLabel={playing ? 'Pause' : 'Play'} onPress={togglePlay}><Ionicons name={playing ? 'pause' : 'play'} size={15} color={theme.onAccent} /></TouchableOpacity>
+      <TouchableOpacity style={styles.tbtn} disabled={!scrubUnlocked} accessibilityRole="button" accessibilityLabel="Step forward" onPress={() => { stopLoop(); setT(clamp(t + 1)); }}><Ionicons name="caret-forward" size={14} color={theme.textPrimary} /></TouchableOpacity>
       <Slider style={styles.slider} minimumValue={0} maximumValue={100} step={0.5} value={t} disabled={!scrubUnlocked}
         onValueChange={onScrub} minimumTrackTintColor={theme.accent} maximumTrackTintColor={theme.border} thumbTintColor={theme.accent} />
-      <TouchableOpacity style={styles.speed} disabled={!scrubUnlocked} onPress={() => setSpeedI((speedI + 1) % SPEEDS.length)}><Text style={styles.speedTxt}>{SPEEDS[speedI]}×</Text></TouchableOpacity>
+      <TouchableOpacity style={styles.speed} disabled={!scrubUnlocked} accessibilityRole="button" accessibilityLabel={`Playback speed ${SPEEDS[speedI]}×`} onPress={() => setSpeedI((speedI + 1) % SPEEDS.length)}><T variant="small" tabular style={styles.speedTxt}>{SPEEDS[speedI]}×</T></TouchableOpacity>
     </View>
   );
   // State line. 'strike' is gated on !playing on purpose: during live playback the ball crosses the
@@ -155,35 +158,35 @@ export default function OnsideOrOffGame(_props: AcademyGameProps) {
   const legend = (
     <View style={styles.legend}>
       {[['Attackers', ATT], ['Defenders', DEF], ['Keeper', GK_C], ['Offside line', OFFLINE]].map(([lbl, c]) => (
-        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><Text style={styles.legendTxt}>{lbl}</Text></View>
+        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><T variant="small" tone="secondary" style={styles.legendTxt}>{lbl}</T></View>
       ))}
     </View>
   );
   const promptOrVerdict = !judged ? (
     <View style={styles.prompt}>
-      <Text style={styles.promptTxt}>
+      <T variant="body" weight="semi" style={styles.promptTxt}>
         {!watched ? 'Tap Play to watch the move at full speed, then make your call.'
-          : 'Your call — onside or offside? You watched it live, like the linesman. Replay it if you missed it.'}
-      </Text>
+          : 'Your call: onside or offside? You watched it live, like the linesman. Replay it if you missed it.'}
+      </T>
     </View>
   ) : (
     <View style={styles.verdict}>
-      <Text style={[styles.vtag, correct ? styles.vtagGood : styles.vtagBad]}>{correct ? 'Correct' : 'Not quite'}</Text>
-      <Text style={styles.vtitle}>{truth === 'offside' ? 'Offside 🚩' : 'Onside ✓'}</Text>
-      <Text style={styles.vbody}>{s.why}</Text>
+      <View style={styles.vtag}><ResultTag text={correct ? 'Correct' : 'Not quite'} kind={correct ? 'good' : 'bad'} /></View>
+      <T variant="body" weight="bold" style={styles.vtitle}>{truth === 'offside' ? 'Offside' : 'Onside ✓'}</T>
+      <T variant="body" tone="secondary" style={styles.vbody}>{s.why}</T>
     </View>
   );
-  const replayBtn = <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={() => { setT(0); playFrom(0, false); }}><Text style={styles.ghostTxt}>↻ Replay</Text></TouchableOpacity>;
+  const replayBtn = <ToolButton label="Replay" icon="play" onPress={() => { setT(0); playFrom(0, false); }} />;
   const actions = (
     <>
       {!watched && !playing && (
-        <TouchableOpacity style={styles.playLiveBtn} activeOpacity={0.85} onPress={watchLive}><Text style={styles.playLiveTxt}>▶ Play it live</Text></TouchableOpacity>
+        <CallButton label="Play it live" icon="play" stretch style={styles.playLiveBtn} onPress={watchLive} />
       )}
       {watched && !judged && (
         <>
           <View style={styles.judgeRow}>
-            <TouchableOpacity style={[styles.judgeBtn, styles.judgeOn]} activeOpacity={0.85} onPress={() => callIt('onside')}><Text style={styles.judgeTxt}>Onside ✓</Text></TouchableOpacity>
-            <TouchableOpacity style={[styles.judgeBtn, styles.judgeOff]} activeOpacity={0.85} onPress={() => callIt('offside')}><Text style={styles.judgeTxt}>Offside 🚩</Text></TouchableOpacity>
+            <CallButton label="Onside ✓" accessibilityLabel="Onside" color={ONSIDE_C} style={styles.judgeBtn} onPress={() => callIt('onside')} />
+            <CallButton label="Offside" icon="flag" color={OFFSIDE_C} style={styles.judgeBtn} onPress={() => callIt('offside')} />
           </View>
           {replayBtn}
         </>
@@ -191,7 +194,7 @@ export default function OnsideOrOffGame(_props: AcademyGameProps) {
       {/* POST-CALL: judgment buttons UNMOUNT; Reset · Replay · Next stay (Next primary). */}
       {judged && (
         <View style={styles.postRow}>
-          <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={resetScenario}><Text style={styles.ghostTxt}>↺ Reset</Text></TouchableOpacity>
+          <ToolButton label="Reset" icon="refresh" onPress={resetScenario} />
           {replayBtn}
           <NextButton visible label="Next scenario →" onPress={nextScenario} />
         </View>
@@ -208,8 +211,8 @@ export default function OnsideOrOffGame(_props: AcademyGameProps) {
   // remaining width); Reset/Replay stay compact and intrinsic-width so all three fit one row at any controlW.
   const lsPostRow = (
     <View style={styles.lsPostRow}>
-      <TouchableOpacity style={styles.ghostBtnC} activeOpacity={0.8} onPress={resetScenario}><Text style={styles.ghostTxt} numberOfLines={1}>↺ Reset</Text></TouchableOpacity>
-      <TouchableOpacity style={styles.ghostBtnC} activeOpacity={0.8} onPress={() => { setT(0); playFrom(0, false); }}><Text style={styles.ghostTxt} numberOfLines={1}>↻ Replay</Text></TouchableOpacity>
+      <ToolButton label="Reset" icon="refresh" style={styles.ghostBtnC} onPress={resetScenario} />
+      <ToolButton label="Replay" icon="play" style={styles.ghostBtnC} onPress={() => { setT(0); playFrom(0, false); }} />
       {/* Primary forward action — the shared NextButton, filled variant, flex-filling the row (proving
           the NextButton variant+style seam: composed into a row instead of hand-rolled). */}
       <NextButton visible variant="filled" style={styles.lsNextFill} label="Next →" onPress={nextScenario} />
@@ -251,46 +254,36 @@ export default function OnsideOrOffGame(_props: AcademyGameProps) {
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
   content: { padding: 16, paddingBottom: 40, gap: 10 },
-  // Scrubber.
+  // Scrubber (transport buttons are round; sizes unchanged so the landscape strip keeps its height).
   scrubRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   scrubLocked: { opacity: 0.45 },
-  tbtn: { width: 34, height: 32, borderRadius: 8, borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, alignItems: 'center', justifyContent: 'center' },
-  tbtnTxt: { color: t.textPrimary, fontSize: 13, fontWeight: '700' },
+  tbtn: { width: 34, height: 32, borderRadius: RADIUS.pill, borderWidth: 1, borderColor: t.borderStrong, backgroundColor: t.surface, alignItems: 'center', justifyContent: 'center' },
   tbtnPlay: { width: 40, backgroundColor: t.accent, borderColor: t.accent },
-  tbtnPlayTxt: { color: '#fff', fontSize: 13, fontWeight: '800' },
   slider: { flex: 1, height: 34 },
-  speed: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6 },
-  speedTxt: { color: t.textPrimary, fontSize: 11.5, fontWeight: '700' },
-  tinfo: { color: t.textSecondaryOnDark, fontSize: 11.5, fontWeight: '600', marginTop: 4 },
+  speed: { borderWidth: 1, borderColor: t.borderStrong, backgroundColor: t.surface, borderRadius: RADIUS.pill, paddingHorizontal: 10, paddingVertical: 6 },
+  speedTxt: { color: t.textPrimary, fontFamily: FONT.textBold, fontSize: 11.5, lineHeight: 15 },
+  tinfo: { fontFamily: FONT.textSemi, fontSize: 11.5, lineHeight: 15, marginTop: 4 },
   // Legend.
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 6 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
-  // Prompt (navy block, first-class instruction) → verdict swap in the same slot.
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: t.border },
-  vtag: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 8 },
-  vtagGood: { backgroundColor: FE.goodBg, color: FE.good },
-  vtagBad: { backgroundColor: FE.badBg, color: FE.bad },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
+  legendTxt: { fontSize: 11.5, lineHeight: 15 },
+  // Prompt (first-class instruction) and the verdict swap in the same slot.
+  prompt: { backgroundColor: t.surface, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: t.border },
+  promptTxt: { fontSize: 14, lineHeight: 20 },
+  verdict: { backgroundColor: t.surface, borderRadius: RADIUS.card, padding: 16, borderWidth: 1, borderColor: t.border },
+  vtag: { flexDirection: 'row', marginBottom: 10 },
+  vtitle: { fontSize: 16, lineHeight: 21, marginBottom: 4 },
+  vbody: { fontSize: 14, lineHeight: 21 },
   // Judgment + actions.
-  playLiveBtn: { marginTop: 10, backgroundColor: t.accent, borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
-  playLiveTxt: { color: '#fff', fontSize: 15, fontWeight: '800' },
+  playLiveBtn: { marginTop: 10 },
   judgeRow: { flexDirection: 'row', gap: 10, marginTop: 10 },
-  judgeBtn: { flex: 1, borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
-  judgeOn: { backgroundColor: '#14B8A6' },
-  judgeOff: { backgroundColor: '#d8632a' },
-  judgeTxt: { color: '#fff', fontSize: 15, fontWeight: '800' },
+  judgeBtn: { flex: 1 },
   postRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 10 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 14 },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
   // Landscape module-specific bits (the scaffold itself is LandscapeGameShell). The pinned footer rides
   // the shell's controlsFooter slot; lsNextFill lets the shared filled NextButton flex-fill the row and
   // overrides its standalone alignSelf:'flex-start' so it sits centered like the Reset/Replay buttons.
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
-  ghostBtnC: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  ghostBtnC: { alignSelf: 'center', paddingHorizontal: 12 },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', paddingVertical: 10 },
 });
