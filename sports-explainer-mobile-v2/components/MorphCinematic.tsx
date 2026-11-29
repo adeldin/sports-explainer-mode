@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { View, Text, Image, StyleSheet, Pressable, Animated, Easing } from 'react-native';
 import { useTheme, brand } from '../lib/theme';
+import { FONT } from './ui2/tokens';
 
 interface Props {
   onComplete: () => void;
@@ -148,8 +149,11 @@ const styles = StyleSheet.create({
   },
   title: {
     color: brand.white,
-    fontFamily: 'SpaceGrotesk_700Bold',
-    fontSize: 32,
+    // 2.0: the same wordmark face as ScreenHeader (fonts are loaded before this mounts).
+    fontFamily: FONT.displayBlack,
+    fontSize: 44,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
     textAlign: 'center',
     marginTop: 28,
   },
@@ -158,9 +162,9 @@ const styles = StyleSheet.create({
   },
   tagline: {
     color: 'rgba(255,255,255,0.7)',
-    fontFamily: 'SpaceGrotesk_500Medium',
+    fontFamily: FONT.textMedium,
     fontSize: 16,
-    letterSpacing: 2,
+    letterSpacing: 1,
     textAlign: 'center',
     marginTop: 10,
   },
