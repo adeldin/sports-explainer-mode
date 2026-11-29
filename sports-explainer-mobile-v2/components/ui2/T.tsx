@@ -1,4 +1,4 @@
-import { Text, TextProps, TextStyle, StyleProp } from 'react-native';
+import { StyleSheet, Text, TextProps, TextStyle, StyleProp } from 'react-native';
 import { useTheme, Theme } from '../../lib/theme';
 import { FONT } from './tokens';
 
@@ -49,6 +49,28 @@ export interface TProps extends TextProps {
 const WEIGHT = { regular: FONT.text, medium: FONT.textMedium, semi: FONT.textSemi, bold: FONT.textBold } as const;
 const TEXT_VARIANTS: TVariant[] = ['title', 'body', 'small'];
 
+// The display face (Big Shoulders) is set with tight leading: a 100px score sits on a 92px line.
+// Its capitals and digits are 0.8 of the size tall and 0.213 hangs below the baseline, so when the
+// line is shorter than about 1.013 of the size the tops stick out above the text's own box. The
+// iPhone cuts off whatever is outside that box (seen on TestFlight: the poster score lost its
+// top). The cure moves nothing: padding on top gives the letters room, and the same amount of
+// negative margin puts the text back where it was.
+const DISPLAY_VARIANTS: TVariant[] = ['score', 'display', 'head'];
+function headroom(variant: TVariant, style: StyleProp<TextStyle>): TextStyle | null {
+  if (!DISPLAY_VARIANTS.includes(variant)) return null;
+  const f = StyleSheet.flatten([VARIANT[variant], style]) as TextStyle;
+  const fs = typeof f.fontSize === 'number' ? f.fontSize : 0;
+  const lh = typeof f.lineHeight === 'number' ? f.lineHeight : 0;
+  if (!fs || !lh) return null;
+  const over = fs * 1.013 - lh;
+  if (over < 1) return null;
+  const k = Math.ceil(over) + 2;
+  const n = (v: unknown) => (typeof v === 'number' ? v : undefined);
+  const mt = n(f.marginTop) ?? n(f.marginVertical) ?? n(f.margin) ?? 0;
+  const pt = n(f.paddingTop) ?? n(f.paddingVertical) ?? n(f.padding) ?? 0;
+  return { paddingTop: pt + k, marginTop: mt - k };
+}
+
 export default function T({ variant = 'body', tone, tabular, weight, style, ...rest }: TProps) {
   const { theme } = useTheme();
   return (
@@ -65,6 +87,7 @@ export default function T({ variant = 'body', tone, tabular, weight, style, ...r
         tabular && { fontVariant: ['tabular-nums'] },
         weight && TEXT_VARIANTS.includes(variant) && { fontFamily: WEIGHT[weight] },
         style,
+        headroom(variant, style),
       ]}
     />
   );

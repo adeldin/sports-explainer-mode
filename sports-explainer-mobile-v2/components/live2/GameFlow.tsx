@@ -4,6 +4,7 @@ import Svg, { Defs, ClipPath, Rect, Path, Line, Circle, Text as SvgText } from '
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useSharedValue, useAnimatedProps, withTiming, useReducedMotion, Easing } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
+import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../lib/theme';
 import { UI_STRINGS } from '../../lib/strings';
 import type { Language } from '../../lib/api';
@@ -254,38 +255,55 @@ export default function GameFlow({
       </View>
 
       {swings.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}
-          style={{ marginTop: 12, marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
-          {swings.map(s => {
-            const on = s.playId === turn;
-            const sClock = labelFor(s.period, s.clock, s.half);
-            const name = turnLabel?.(s) || sClock;
-            const from = Math.round(s.before), to = Math.round(s.after);
-            return (
-              <TouchableOpacity
-                key={s.playId}
-                activeOpacity={0.8}
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  const i = points.findIndex(q => q.playId === s.playId);
-                  if (i >= 0) setCur(i);
-                  setTurn(s.playId);
-                  onScrub?.();
-                }}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={`${name}. ${S.gfTurnA11y.replace('{clock}', sClock).replace('{team}', home.shortName || home.abbr).replace('{from}', String(from)).replace('{to}', String(to))}`}
-                style={{
-                  borderWidth: on ? 2 : 1, borderColor: on ? theme.marker : theme.border,
-                  borderRadius: 14, paddingHorizontal: on ? 11 : 12, paddingVertical: on ? 7 : 8,
-                  backgroundColor: on ? withAlpha(theme.marker, 0.1) : theme.background,
-                }}>
-                <T variant="head" tabular style={{ fontSize: 19, lineHeight: 21 }}>{`${home.abbr} ${from}% → ${to}%`}</T>
-                <T variant="small" weight="semi" tone="secondary" numberOfLines={1} style={{ fontSize: 12.5, lineHeight: 16 }}>{name}</T>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+        <>
+          {/* What the chips are, in words: without this the two numbers read as a puzzle. */}
+          <T variant="eyebrow" style={{ marginTop: 14 }}>{S.gfTurns}</T>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}
+            style={{ marginTop: 8, marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
+            {swings.map(s => {
+              const on = s.playId === turn;
+              const sClock = labelFor(s.period, s.clock, s.half);
+              const label = turnLabel?.(s);
+              const name = label || sClock;
+              // Always told from the side the play helped, so the number only ever goes up:
+              // "WASH win chance 47% to 82%" reads at once, "ORE 53% to 18%" needed working out.
+              const homeGained = s.after >= s.before;
+              const gainer = homeGained ? home : away;
+              const from = Math.round(homeGained ? s.before : 100 - s.before);
+              const to = Math.round(homeGained ? s.after : 100 - s.after);
+              return (
+                <TouchableOpacity
+                  key={s.playId}
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    const i = points.findIndex(q => q.playId === s.playId);
+                    if (i >= 0) setCur(i);
+                    setTurn(s.playId);
+                    onScrub?.();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`${name}. ${S.gfTurnA11y.replace('{clock}', sClock).replace('{team}', gainer.shortName || gainer.abbr).replace('{from}', String(from)).replace('{to}', String(to))}`}
+                  style={{
+                    borderWidth: on ? 2 : 1, borderColor: on ? theme.marker : theme.border,
+                    borderRadius: 14, paddingHorizontal: on ? 11 : 12, paddingVertical: on ? 7 : 8,
+                    backgroundColor: on ? withAlpha(theme.marker, 0.1) : theme.background, maxWidth: 230,
+                  }}>
+                  <T variant="eyebrow" numberOfLines={1} style={{ fontSize: 10.5 }}>{`${gainer.abbr} ${S.winChance}`}</T>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 1 }}>
+                    <T variant="head" tabular style={{ fontSize: 20, lineHeight: 24 }}>{`${from}%`}</T>
+                    <Ionicons name="arrow-forward" size={15} color={theme.textSecondary} />
+                    <T variant="head" tabular style={{ fontSize: 20, lineHeight: 24 }}>{`${to}%`}</T>
+                  </View>
+                  <T variant="small" weight="semi" tone="secondary" numberOfLines={1} style={{ fontSize: 12.5, lineHeight: 16 }}>
+                    {label ? `${sClock} · ${label}` : sClock}
+                  </T>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </>
       )}
     </Card>
   );

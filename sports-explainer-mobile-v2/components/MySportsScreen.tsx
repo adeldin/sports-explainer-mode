@@ -177,7 +177,11 @@ function SportRow({
           </View>
         ))}
       </View>
+      {/* Keyed on its value: inside the drag-to-reorder list the iPhone's own switch drew the OLD
+          position after a tap (the sport was hidden, the switch still showed on). A fresh switch
+          for each value always draws the true one. */}
       <Switch
+        key={visible ? 'on' : 'off'}
         value={visible}
         onValueChange={onToggle}
         accessibilityLabel={sport.label}

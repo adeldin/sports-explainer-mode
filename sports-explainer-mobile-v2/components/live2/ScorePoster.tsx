@@ -42,7 +42,10 @@ function Side({ team, color, align, losing }: { team: SummaryTeam; color: string
         <View style={{ width: 10, height: 22, borderRadius: 3, backgroundColor: color }} />
         <T variant="head" style={{ color: D.textPrimary, fontSize: 26, lineHeight: 28, letterSpacing: 1 }}>{team.abbr}</T>
       </View>
-      <T variant="score" adjustsFontSizeToFit numberOfLines={1} style={{ color: losing ? D.textMuted : D.textPrimary }}>
+      {/* The score is drawn on the face's own full line (120 for a 100px size) and pulled back in
+          with margins. On a line shorter than the face (the variant's 92) the iPhone sets the digits
+          about 9px higher than Android does: their tops were cut off, then ran into the team name. */}
+      <T variant="score" adjustsFontSizeToFit numberOfLines={1} style={{ color: losing ? D.textMuted : D.textPrimary, lineHeight: 120, marginTop: -14, marginBottom: -14 }}>
         {team.scoreText ?? team.score ?? ''}
       </T>
       {(team.shortName || team.record) ? (

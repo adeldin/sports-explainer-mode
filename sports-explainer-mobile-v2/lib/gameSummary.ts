@@ -1371,8 +1371,20 @@ export function headerFromGame(g: BoardGameLike): ScoreHeader {
 export function shortPlayLabel(text: string, max = 28): string | null {
   const t = (text || '').replace(/\s+/g, ' ').trim();
   if (!t) return null;
-  // A full stop only ends the label when a space follows, so initials ("D.Swift") survive.
-  const head = t.split(/[(,;]|\.\s/)[0].trim() || t;
+  // A full stop only ends the label when a space follows, so initials ("D.Swift") survive. A full
+  // stop after a one or two letter initial ("J. Fette", "Ca. Smith": ESPN's live college wording)
+  // does not end it either; cutting there left the chip saying just "J".
+  let end = t.length;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (c === '(' || c === ',' || c === ';') { end = i; break; }
+    if (c === '.' && /\s/.test(t[i + 1] || '')) {
+      const word = t.slice(0, i).split(' ').pop() || '';
+      if (/^[A-Z][a-z]?$/.test(word)) continue;
+      end = i; break;
+    }
+  }
+  const head = t.slice(0, end).trim() || t;
   if (head.length <= max) return head;
   const cut = head.slice(0, max + 1);
   const sp = cut.lastIndexOf(' ');

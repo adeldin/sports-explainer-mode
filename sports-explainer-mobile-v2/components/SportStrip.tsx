@@ -1,5 +1,5 @@
 import { ScrollView, TouchableOpacity, View, StyleSheet } from 'react-native';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import * as Haptics from 'expo-haptics';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, {
@@ -93,12 +93,35 @@ const ROW_HEIGHT = tileOuterSize(TILE) + LABEL_GAP + LABEL_LINE;
 // clips at its own edge, so it is made LIFT_ROOM taller top and bottom (negative margin outside,
 // padding inside): nothing moves at rest, and the lifted chip is no longer cut flat.
 const LIFT_ROOM = 8;
+// Sortable strip: the gap between tiles and the padding at each end of the row.
+const GAP = 8;
+const EDGE = 16;
 
 function SortableSportStrip({
   items, selectedKey, onSelect, marginBottom = 4, onReorder,
 }: SportStripProps & { onReorder: (keys: string[]) => void }) {
   const { theme } = useTheme();
   const scrollRef = useAnimatedRef<Reanimated.ScrollView>();
+
+  // Keep the selected sport in view. The app can open on a sport far along the strip (the one
+  // picked in first run, or the first one left after My Sports hides the rest) and its tile sat
+  // cut off at the screen edge. Only scrolls when the tile is not fully visible, so a tap on a
+  // tile already in view never moves the strip. Tile positions are worked out from the fixed
+  // tile width (a label wider than its tile would be a few points off, which is fine here).
+  const offsetX = useRef(0);
+  const viewportW = useRef(0);
+  const selectedIndex = items.findIndex(it => it.key === selectedKey);
+  const reveal = useCallback((animated: boolean) => {
+    const vw = viewportW.current;
+    if (!vw || selectedIndex < 0) return;
+    const left = EDGE + selectedIndex * (tileOuterSize(TILE) + GAP);
+    const right = left + tileOuterSize(TILE);
+    let to: number | null = null;
+    if (left - EDGE < offsetX.current) to = Math.max(0, left - EDGE);
+    else if (right + EDGE > offsetX.current + vw) to = right + EDGE - vw;
+    if (to !== null) scrollRef.current?.scrollTo({ x: to, animated });
+  }, [selectedIndex, scrollRef]);
+  useEffect(() => { reveal(true); }, [reveal]);
 
   const renderItem = useCallback<SortableGridRenderItem<SportStripItem>>(
     ({ item }) => (
@@ -113,12 +136,19 @@ function SortableSportStrip({
         ref={scrollRef}
         horizontal
         showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={32}
+        onScroll={e => { offsetX.current = e.nativeEvent.contentOffset.x; }}
+        onLayout={e => {
+          const first = !viewportW.current;
+          viewportW.current = e.nativeEvent.layout.width;
+          if (first) reveal(false);
+        }}
         style={styles.sortableScroll}
         contentContainerStyle={styles.sortableTabsContent}>
         <Sortable.Grid
           rows={1}
           rowHeight={ROW_HEIGHT}
-          columnGap={8}
+          columnGap={GAP}
           data={items}
           keyExtractor={it => it.key}
           renderItem={renderItem}
@@ -197,6 +227,6 @@ const styles = StyleSheet.create({
   sportLabel: { fontSize: 11.5, lineHeight: LABEL_LINE, marginTop: LABEL_GAP, textAlign: 'center' },
   // Sortable mode only: the grid owns the 8px gap (columnGap) and each cell is ROW_HEIGHT tall.
   sortableScroll: { marginVertical: -LIFT_ROOM },
-  sortableTabsContent: { paddingHorizontal: 16, paddingVertical: LIFT_ROOM },
+  sortableTabsContent: { paddingHorizontal: EDGE, paddingVertical: LIFT_ROOM },
   sortableTab: { height: ROW_HEIGHT },
 });

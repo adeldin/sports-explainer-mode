@@ -47,7 +47,9 @@ export default function RecapCard({ recap, isPro, sport, language, onUnlock }: P
         <Ionicons name="flag" size={13} color={theme.textSecondary} />
         <T variant="eyebrow">{S.recapEyebrow}</T>
       </View>
-      {!!recap.score && <T variant="head" style={styles.score}>{recap.score}</T>}
+      {/* The server writes the score line with a long dash ("Dragons 19 — Benetton 19"); 2.0 copy
+          has none, so it is shown with a comma. */}
+      {!!recap.score && <T variant="head" style={styles.score}>{recap.score.replace(/\s*[—–]\s*/g, ', ')}</T>}
 
       {/* THE STORY — visible to everyone (the free teaser hook). */}
       {!!recap.story && (

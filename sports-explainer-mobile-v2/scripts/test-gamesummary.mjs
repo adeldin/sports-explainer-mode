@@ -237,6 +237,9 @@ console.log('\n=== 2.0 Game view helpers: headerFromGame, shortPlayLabel ===');
   check('short label stops at the first bracket', shortPlayLabel('D.Swift 2 Yd Run (J.Bates Kick)') === 'D.Swift 2 Yd Run');
   check('short label of a plain sentence', shortPlayLabel('Caleb Williams Pass to DJ Moore for 22 yds') === 'Caleb Williams Pass to DJ…');
   check('short label of nothing is null', shortPlayLabel('') === null);
+  check('short label keeps a spaced initial (live college wording)', shortPlayLabel('J. Fette pass to R. Harris for 70 yds, for a TD (Ca. Smith KICK)') === 'J. Fette pass to R. Harris…');
+  check('short label keeps a two-letter initial', shortPlayLabel('Ca. Smith 32 yd FG GOOD') === 'Ca. Smith 32 yd FG GOOD');
+  check('short label still stops at a sentence end', shortPlayLabel('Touchdown Bears. The kick is good') === 'Touchdown Bears');
 }
 
 console.log('\n=== 10. Turning points: only swings of 8 points or more, with plain labels ===');

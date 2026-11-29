@@ -1622,7 +1622,15 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
 
         {/* Today's top: kept MOUNTED in the Game view (only hidden) so the update banner, the sport
             strip and the date strip keep their own state and never re-run on a view switch. */}
-        <View style={inGame ? styles.hidden : undefined}>
+        {/* Hidden by folding to zero height, NOT display none. With display none the strip's
+            drag-to-reorder grid measures itself as zero wide; if the list of sports changes while
+            a game is open (My Sports turns off the sport being viewed), it comes back visible but
+            with a zero-size tap area, and on iPhone no sport could be tapped until a restart. */}
+        <View
+          style={inGame ? styles.folded : undefined}
+          pointerEvents={inGame ? 'none' : 'auto'}
+          accessibilityElementsHidden={inGame}
+          importantForAccessibility={inGame ? 'no-hide-descendants' : 'auto'}>
           {/* Header */}
           <ScreenHeader tagline="Watch and ask why." right={visionButton} />
 
@@ -2323,6 +2331,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   capPillText: { color: '#F5A623', letterSpacing: 0.2 },
   // 2.0 view parts.
   hidden: { display: 'none' },
+  folded: { height: 0, overflow: 'hidden', opacity: 0 },
   gameBlock: { marginHorizontal: SPACE.gutter, marginBottom: 16 },
   heroOpenRow: { marginHorizontal: 16, marginTop: -4, marginBottom: 18 },
   capTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
