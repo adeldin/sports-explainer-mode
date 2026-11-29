@@ -356,7 +356,7 @@ export default function PassOrLobGame(_props: AcademyGameProps) {
   ) : null;
   const subLine = phase !== 'done' ? <RichText text={SUB} tone="secondary" weight="regular" style={styles.foot} boldStyle={styles.footBold} /> : null;
   const footLine = <T variant="small" tone="secondary" weight="regular" style={styles.foot}>{FOOT}</T>;
-  const resetBtn = <ToolButton label="Reset" icon="refresh" onPress={resetScenario} />;
+  const resetBtn = <ToolButton label="Reset" icon="refresh" onPress={resetScenario} style={{ alignSelf: 'center' }} />;
   const lsFooter = phase === 'done' ? (
     <View style={styles.lsPostRow}>{resetBtn}<NextButton visible variant="filled" style={styles.lsNextFill} label="Next rush →" onPress={nextScenario} /></View>
   ) : undefined;

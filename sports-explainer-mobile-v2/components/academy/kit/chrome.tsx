@@ -296,6 +296,9 @@ export function ToolButton({ label, onPress, icon, disabled, style, accessibilit
   const { theme } = useTheme();
   return (
     <TouchableOpacity
+      // A touch area a little larger than the pill: Reset and "watch again" had 8 to 10 points of
+      // extra margin in 1.12, lost when they moved to this shared button (parity checklist line 1450).
+      hitSlop={10}
       activeOpacity={0.8}
       disabled={disabled}
       onPress={onPress}

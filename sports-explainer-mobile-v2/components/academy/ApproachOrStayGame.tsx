@@ -426,7 +426,7 @@ export default function ApproachOrStayGame(_props: AcademyGameProps) {
       <T variant="small" tone="secondary" style={styles.vbody}>{s.why[depth]}</T>
     </Card>
   ) : null;
-  const resetBtn = <ToolButton label="Reset" icon="refresh" onPress={resetScenario} />;
+  const resetBtn = <ToolButton label="Reset" icon="refresh" onPress={resetScenario} style={{ alignSelf: 'center' }} />;
   const lsFooter = phase === 'done' ? (
     <View style={styles.lsPostRow}>{resetBtn}<NextButton visible variant="filled" style={styles.lsNextFill} label="Next →" onPress={nextScenario} /></View>
   ) : undefined;

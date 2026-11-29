@@ -314,7 +314,7 @@ export default function ServeTargetGame(_props: AcademyGameProps) {
       <Txt variant="small" tone="secondary" style={styles.vbody}>{s.why[depth]}</Txt>
     </Card>
   ) : null;
-  const resetBtn = <ToolButton label="Reset" icon="refresh" onPress={resetPoint} />;
+  const resetBtn = <ToolButton label="Reset" icon="refresh" onPress={resetPoint} style={{ alignSelf: 'center' }} />;
   const lsFooter = answered ? (
     <View style={styles.lsPostRow}>{resetBtn}<NextButton visible variant="filled" style={styles.lsNextFill} label="Next →" onPress={nextScenario} /></View>
   ) : undefined;

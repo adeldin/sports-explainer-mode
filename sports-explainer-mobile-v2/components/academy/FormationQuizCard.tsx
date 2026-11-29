@@ -215,7 +215,8 @@ export default function FormationQuizCard({ onCorrect, onWrong }: Props) {
 
   // Tier tabs — SAME behaviour as before (they set the app level, which re-pools and flips the
   // question type at the intermediate boundary); only the control is now the shared one.
-  const onPickLevel = async (l: Level) => { await Haptics.selectionAsync(); setLevel(l); };
+  // No tick of its own: the shared level tabs already give one (two ticks fired per tap).
+  const onPickLevel = (l: Level) => { setLevel(l); };
 
   return (
     <Animated.View style={[styles.wrap, cardStyle]}>

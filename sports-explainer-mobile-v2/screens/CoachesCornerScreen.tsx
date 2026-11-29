@@ -236,7 +236,13 @@ export default function CoachesCornerScreen() {
   const isFocused = useIsFocused();
   useEffect(() => {
     if (activePiece === null || !isFocused) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setActivePiece(null); return true; });
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      const wasGame = !isExplorerPiece(activePiece);
+      setActivePiece(null);
+      // Leaving a game this way asks for a rating under the same rule as the on-screen back button.
+      if (wasGame) askForReviewIfHappy(() => navigation.isFocused() && activePieceRef.current === null);
+      return true;
+    });
     return () => sub.remove();
   }, [activePiece, isFocused]);
 
