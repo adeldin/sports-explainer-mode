@@ -6,6 +6,48 @@ during the next release, at the `create-version` step in `SPORTSWISE_v1.9_RELEAS
 
 ---
 
+## QUEUED for 2.0 (draft written 2026-11-29, NOT approved by Anthony, nothing submitted)
+
+Apply at the create-version step of the 2.0 release, on both stores, only after Anthony has read
+and approved the wording. Subtitle, keywords and the Play title and short description stay as they
+are (see the sections below for why).
+
+**What's New** (App Store "What's New in This Version" and Play "Release notes", en-US)
+
+```
+SportsWise 2.0 is a new look built around the game.
+
+- Today: the day's scores at a glance, with the live play explained on the front page.
+- Game pages: a big score poster with team crests, the play in plain words, and the numbers, players and turning points behind it.
+- Win chance through the game for football, basketball and baseball. Drag across it to see how each play swung it.
+- Stats marked in yellow explain themselves: tap one to see what it means.
+- Watch buttons open the right app for the channel, or your own TV service.
+- Follow-up answers now appear right where you ask.
+- Coach's Corner, Academy and Settings redrawn to match.
+```
+
+**Promotional text** (App Store, 170 character limit; can be changed without a new version)
+
+```
+New in 2.0: scores, stats and win chance that explain themselves. Watch any game and ask why, at your level, from rookie to expert.
+```
+132/170 characters.
+
+**Screenshots** (to be made; the store pages still show the old look). Plan, in this order, from
+real screens with made-up or public game data only, in the dark theme:
+
+1. Today with a live game and its play explained.
+2. Game page: score poster with crests and stadium, THE PLAY.
+3. Game flow: the win-chance line with turning points.
+4. Numbers: a stat with its yellow mark and the explanation open.
+5. A Coach's Corner game on the field.
+6. Academy home.
+
+iPhone 6.9 inch (1320 x 2868) from the iPhone 17 Pro Max simulator; Android phone from the Pixel
+emulator. No build is needed to make them.
+
+---
+
 ## SUBMITTED with 1.9.1 on 2026-09-20 — awaiting App Review (written 2026-09-19)
 
 Applied to App Store Connect version **1.9.1** (build 41) via the API and verified stored: keywords
