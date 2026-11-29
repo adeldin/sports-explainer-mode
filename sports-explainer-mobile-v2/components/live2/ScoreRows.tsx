@@ -13,6 +13,8 @@ import { TeamMark, HeroGame } from './TodayHero';
 export interface RowGame extends HeroGame {
   id: string;
   isLive: boolean;
+  /** Raw ESPN state when known: 'pre' | 'in' | 'post'. A game that has not started shows no score. */
+  state?: string;
 }
 
 export interface ScoreRowsProps<G extends RowGame> {
@@ -39,11 +41,13 @@ export default function ScoreRows<G extends RowGame>({ games, selectedId, isFavo
         const sel = g.id === selectedId;
         const fav = isFavorite(g);
         const status = statusText ? statusText(g) : g.status;
+        // Not started: no 0 and 0 (it reads as a real score). The start time on the right says it all.
+        const notStarted = g.state === 'pre';
         const side = (abbr: string, score: string, logo?: string, flag?: string) => (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <View style={{ width: 22, alignItems: 'center' }}><TeamMark logo={logo} flag={flag} size={20} /></View>
             <T variant="body" weight="bold" numberOfLines={1} style={{ flex: 1, fontSize: 15.5 }}>{abbr}</T>
-            <T variant="head" tabular style={{ fontSize: 22, lineHeight: 24, minWidth: 30, textAlign: 'right' }}>{score}</T>
+            <T variant="head" tabular style={{ fontSize: 22, lineHeight: 24, minWidth: 30, textAlign: 'right' }}>{notStarted ? '' : score}</T>
           </View>
         );
         return (
@@ -61,7 +65,9 @@ export default function ScoreRows<G extends RowGame>({ games, selectedId, isFavo
               onPress={() => onPress(g)}
               accessibilityRole="button"
               accessibilityState={{ selected: sel }}
-              accessibilityLabel={`${g.awayTeam} ${g.awayScore}, ${g.homeTeam} ${g.homeScore}. ${g.isLive ? `${S.gvLive}, ` : ''}${status}`}
+              accessibilityLabel={notStarted
+                ? `${g.awayTeam}, ${g.homeTeam}. ${status}`
+                : `${g.awayTeam} ${g.awayScore}, ${g.homeTeam} ${g.homeScore}. ${g.isLive ? `${S.gvLive}, ` : ''}${status}`}
               accessibilityHint={sel ? S.gvRowHint : undefined}>
               <View style={{ flex: 1, gap: 4 }}>
                 {side(g.awayTeam, g.awayScore, g.awayLogo, g.awayFlag)}

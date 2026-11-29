@@ -146,5 +146,7 @@ const styles = StyleSheet.create({
     flex: 1, height: '100%', borderRadius: RADIUS.pill,
     alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, gap: 1,
   },
-  label: { fontSize: 10.5, lineHeight: 12, textAlign: 'center' },
+  // Full tab width, not the text's own width: the face changes weight when a tab becomes active,
+  // and Android kept the narrower measured width and clipped the last letter ("Academ").
+  label: { fontSize: 10.5, lineHeight: 12, textAlign: 'center', alignSelf: 'stretch' },
 });

@@ -1,9 +1,9 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useIsFocused } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import {
   View, TouchableOpacity, StyleSheet, ScrollView,
-  TextInput, KeyboardAvoidingView, Keyboard, Platform, StatusBar,
+  TextInput, KeyboardAvoidingView, Keyboard, Platform, StatusBar, BackHandler,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -176,6 +176,15 @@ export default function AcademyScreen({ route }: AcademyScreenProps) {
   const visibleGames = gamesForSportKeys(category.sportKeys);
 
   // --- Full-screen game view (swaps the home; back returns here) ---
+  // Android back inside a game returns to the Academy home page (only while this tab is on screen),
+  // the same rule the Live tab's Game view and Coach's Corner use. Without it, back left the tab.
+  const isFocused = useIsFocused();
+  useEffect(() => {
+    if (!activeGameId || !isFocused) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setActiveGameId(null); return true; });
+    return () => sub.remove();
+  }, [activeGameId, isFocused]);
+
   const activeGame = activeGameId ? getAcademyGame(activeGameId) : undefined;
   if (activeGame) {
     return (
