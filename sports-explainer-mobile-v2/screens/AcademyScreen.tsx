@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useIsFocused } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import {
-  View, Text, TouchableOpacity, StyleSheet, ScrollView,
-  TextInput, KeyboardAvoidingView, Keyboard, Platform, StatusBar,
+  View, TouchableOpacity, StyleSheet, ScrollView,
+  TextInput, KeyboardAvoidingView, Keyboard, Platform, StatusBar, BackHandler,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, {
   FadeIn, SlideInRight,
@@ -14,6 +15,9 @@ import * as Haptics from 'expo-haptics';
 import { askQuestion, Sport } from '../lib/api';
 import { useAppState } from '../lib/appState';
 import { useTheme, Theme } from '../lib/theme';
+import { useTabBarSpace } from '../components/ui2/GlassTabBar';
+import { T, Card, CoachNote, ScreenHeader, FONT, SPACE, RADIUS } from '../components/ui2';
+import { GameIcon, MiniSportTile } from '../components/academy/kit';
 import { UI_STRINGS } from '../lib/strings';
 import { faqsFor, seasonalAnswer } from '../lib/faqs';
 import { SPORT_FULL_NAME } from '../lib/sports';
@@ -24,7 +28,6 @@ import DidYouKnow from '../components/DidYouKnow';
 import RankCard from '../components/RankCard';
 import GameHost from '../components/academy/GameHost';
 import SportStrip from '../components/SportStrip';
-import AppIcon from '../components/AppIcon';
 import { askForReviewIfHappy } from '../lib/reviewPrompt';
 import { trackFeature } from '../lib/usage';
 
@@ -48,6 +51,7 @@ type AcademyScreenProps = { route?: { params?: { sport?: Sport } } };
 export default function AcademyScreen({ route }: AcademyScreenProps) {
   const { language, level, dailyStreak } = useAppState();
   const { theme } = useTheme();
+  const tabSpace = useTabBarSpace(); // room for the floating 2.0 tab bar
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const S = UI_STRINGS[language];
 
@@ -97,6 +101,7 @@ export default function AcademyScreen({ route }: AcademyScreenProps) {
   const [askedQ, setAskedQ] = useState<string | null>(null);
 
   const sportName = S[SPORT_FULL_NAME[primarySport]];
+  const askTitle = S.askLearnPlaceholder.replace('{sport}', sportName).replace('…', '');
 
   // Cached answers are specific to category/level/language — reset when they change.
   useEffect(() => {
@@ -171,6 +176,20 @@ export default function AcademyScreen({ route }: AcademyScreenProps) {
   const visibleGames = gamesForSportKeys(category.sportKeys);
 
   // --- Full-screen game view (swaps the home; back returns here) ---
+  // Android back inside a game returns to the Academy home page (only while this tab is on screen),
+  // the same rule the Live tab's Game view and Coach's Corner use. Without it, back left the tab.
+  const isFocused = useIsFocused();
+  useEffect(() => {
+    if (!activeGameId || !isFocused) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setActiveGameId(null);
+      // The same rating rule as the on-screen back button.
+      askForReviewIfHappy(() => navigation.isFocused() && activeGameRef.current === null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [activeGameId, isFocused]);
+
   const activeGame = activeGameId ? getAcademyGame(activeGameId) : undefined;
   if (activeGame) {
     return (
@@ -186,20 +205,21 @@ export default function AcademyScreen({ route }: AcademyScreenProps) {
       <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <StatusBar barStyle={theme.statusBar} />
         <SafeAreaView style={styles.safe} edges={['top']}>
-          {/* ── Identity strip: header (title + streak chip) + sport selector ── */}
-          <View style={styles.header}>
-            <View style={styles.headerTextCol}>
-              <Text style={styles.headerTitle}>Sports<Text style={styles.headerTitleAccent}>wise</Text> Academy</Text>
-              <Text style={styles.tagline}>Quizzes and facts to level up your game IQ.</Text>
-            </View>
-            {/* Persisted day-over-day streak. Hidden at 0; shows at a 1+ day streak. */}
-            {dailyStreak >= 1 && (
-              <View style={styles.dayStreakChip}>
-                <Text style={styles.dayStreakNum}>🔥 {dailyStreak}</Text>
-                <Text style={styles.dayStreakLabel}>DAY STREAK</Text>
+          {/* Header: the one shared page header, with the day-streak chip on the right. */}
+          <ScreenHeader
+            section="Academy"
+            tagline="Quizzes and facts to level up your game IQ."
+            right={dailyStreak >= 1 ? (
+              // Persisted day-over-day streak. Hidden at 0; shows from a 1-day streak.
+              <View style={styles.dayStreakChip} accessible accessibilityLabel={`${dailyStreak} day streak`}>
+                <View style={styles.dayStreakTop}>
+                  <Ionicons name="flame" size={16} color={theme.accent} />
+                  <T variant="head" tone="accent" tabular style={styles.dayStreakNum}>{dailyStreak}</T>
+                </View>
+                <T variant="eyebrow" tone="muted" style={styles.dayStreakLabel}>DAY STREAK</T>
               </View>
-            )}
-          </View>
+            ) : undefined}
+          />
 
           {/* Category selector — Academy-only categories, independent of My Sports. */}
           <SportStrip
@@ -210,7 +230,7 @@ export default function AcademyScreen({ route }: AcademyScreenProps) {
 
           <ScrollView
             style={styles.scroll}
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[styles.scrollContent, { paddingBottom: 48 + tabSpace }]}
             keyboardShouldPersistTaps="handled">
 
             {/* ── Identity: the full rank card (overall journey across the Academy) — shared component ── */}
@@ -218,24 +238,26 @@ export default function AcademyScreen({ route }: AcademyScreenProps) {
               <RankCard kicker="YOUR ACADEMY RANK" />
             </View>
 
-            {/* ── Hero: the featured game (registry-driven; a Daily Challenge can replace
-                 this later without restructuring) ── */}
+            {/* ── Featured: the first game for the category (registry-driven) ── */}
             {visibleGames.length > 0 && (
               <View style={styles.section}>
-                <TouchableOpacity
-                  style={styles.heroCard}
-                  activeOpacity={0.85}
-                  onPress={() => openGame(visibleGames[0].id)}>
-                  <Text style={styles.heroKicker}>FEATURED</Text>
+                <Card
+                  hero
+                  onPress={() => openGame(visibleGames[0].id)}
+                  accessibilityLabel={`Featured: ${visibleGames[0].title}. ${visibleGames[0].blurb}`}
+                  style={styles.heroCard}>
+                  <T variant="eyebrow" tone="accent" style={styles.heroKicker}>Featured</T>
                   <View style={styles.heroRow}>
-                    <AppIcon emoji={visibleGames[0].icon} size={34} style={styles.heroIcon} />
+                    <GameIcon id={visibleGames[0].id} size={56} />
                     <View style={styles.heroTextCol}>
-                      <Text style={styles.heroTitle}>{visibleGames[0].title}</Text>
-                      <Text style={styles.heroBlurb}>{visibleGames[0].blurb}</Text>
+                      <T variant="title" numberOfLines={2}>{visibleGames[0].title}</T>
+                      <T variant="small" tone="secondary" style={{ marginTop: 2 }}>{visibleGames[0].blurb}</T>
                     </View>
-                    <Text style={styles.heroPlay}>▶</Text>
+                    <View style={styles.heroPlay}>
+                      <Ionicons name="play" size={18} color={theme.onAccent} style={{ marginLeft: 2 }} />
+                    </View>
                   </View>
-                </TouchableOpacity>
+                </Card>
               </View>
             )}
 
@@ -243,17 +265,22 @@ export default function AcademyScreen({ route }: AcademyScreenProps) {
             <View style={styles.section}>
               {/* Named for the SELECTED sport: every game tile looks identical across sports, so without
                   this the sport switch produced no visible change anywhere on the screen. */}
-              <Text style={styles.sectionLabel}>{category.emoji} {category.label.toUpperCase()} GAMES</Text>
+              <View style={styles.sectionHeadRow}>
+                <MiniSportTile sport={category.sportKeys[0]} size={28} />
+                <T variant="head" accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1 }}>{category.label} games</T>
+              </View>
               <View style={styles.gameGrid}>
                 {visibleGames.map(g => (
-                  <TouchableOpacity
+                  <Card
                     key={g.id}
-                    style={styles.gameTile}
-                    activeOpacity={0.8}
-                    onPress={() => openGame(g.id)}>
-                    <AppIcon emoji={g.icon} size={28} style={styles.gameTileIcon} />
-                    <Text style={styles.gameTileTitle} numberOfLines={1}>{g.title}</Text>
-                  </TouchableOpacity>
+                    padding={14}
+                    onPress={() => openGame(g.id)}
+                    accessibilityLabel={g.title}
+                    accessibilityHint={g.blurb}
+                    style={styles.gameTile}>
+                    <GameIcon id={g.id} size={40} />
+                    <T variant="body" weight="bold" numberOfLines={2} style={styles.gameTileTitle}>{g.title}</T>
+                  </Card>
                 ))}
               </View>
             </View>
@@ -263,43 +290,51 @@ export default function AcademyScreen({ route }: AcademyScreenProps) {
               <DidYouKnow sportKeys={category.sportKeys} />
             </View>
 
-            {/* ── Common Questions — auto-expanded (Academy is always learn mode) ── */}
+            {/* ── Common Questions, always open here (Academy is always learn mode) ── */}
             <View style={styles.section}>
-              <View style={styles.faqSection}>
-                <View style={styles.faqHeadingRow}>
-                  <Text style={styles.faqHeading}>{faqs.label[language]}</Text>
-                </View>
+              <Card padding={0}>
+                <T variant="title" accessibilityRole="header" style={styles.faqHeading}>{faqs.label[language]}</T>
                 {(faqExpanded ? faqs.questions : faqs.questions.slice(0, 4)).map(q => {
                   const text = q[language] || q.en;
+                  const open = activeFaq === text;
                   return (
                     <View key={q.en} style={styles.faqItem}>
-                      <TouchableOpacity style={styles.faqRow} onPress={() => toggleFaq(text)} activeOpacity={0.7}>
-                        <Text style={styles.faqQ}>{text}</Text>
-                        <Text style={styles.faqChevron}>{activeFaq === text ? '−' : '+'}</Text>
+                      <TouchableOpacity
+                        style={styles.faqRow}
+                        onPress={() => toggleFaq(text)}
+                        activeOpacity={0.7}
+                        accessibilityRole="button"
+                        accessibilityLabel={text}
+                        accessibilityState={{ expanded: open }}>
+                        <T variant="body" weight="semi" style={[styles.faqQ, open && { color: theme.textPrimary }]}>{text}</T>
+                        <Ionicons name={open ? 'remove' : 'add'} size={20} color={theme.accentText} />
                       </TouchableOpacity>
-                      {activeFaq === text && (
+                      {open && (
                         <View style={styles.faqAnswerBox}>
                           {faqAnswers[text]
-                            ? <Text style={styles.faqAnswer}>{faqAnswers[text]}</Text>
-                            : <Text style={styles.faqThinking}>{S.thinking}</Text>}
+                            ? <T variant="body">{faqAnswers[text]}</T>
+                            : <T variant="small" tone="muted">{S.thinking}</T>}
                         </View>
                       )}
                     </View>
                   );
                 })}
                 {faqs.questions.length > 4 && (
-                  <TouchableOpacity onPress={() => setFaqExpanded(v => !v)} style={styles.faqMoreBtn}>
-                    <Text style={styles.faqMoreText}>
+                  <TouchableOpacity
+                    onPress={() => setFaqExpanded(v => !v)}
+                    style={styles.faqMoreBtn}
+                    accessibilityRole="button">
+                    <T variant="small" tone="accent" style={{ fontFamily: FONT.textBold }}>
                       {faqExpanded ? S.showLess : `${S.showMore} (${faqs.questions.length - 4})`}
-                    </Text>
+                    </T>
                   </TouchableOpacity>
                 )}
-              </View>
+              </Card>
             </View>
 
-            {/* ── Ask anything — sport-general, no play context ── */}
+            {/* ── Ask anything: sport-general, no play context ── */}
             <View style={styles.section}>
-              <Text style={styles.askTitle}>{S.askLearnPlaceholder.replace('{sport}', sportName).replace('…', '')}</Text>
+              <T variant="head" accessibilityRole="header" style={styles.askTitle}>{askTitle}</T>
               <View style={styles.askRow}>
                 <TextInput
                   style={styles.askInput}
@@ -311,24 +346,27 @@ export default function AcademyScreen({ route }: AcademyScreenProps) {
                   onSubmitEditing={handleAsk}
                   editable={!asking}
                   blurOnSubmit
+                  accessibilityLabel={askTitle}
                 />
                 <TouchableOpacity
                   style={[styles.askSend, (!askText.trim() || asking) && styles.askSendDisabled]}
                   onPress={handleAsk}
-                  disabled={!askText.trim() || asking}>
-                  <Text style={[styles.askSendText, (!askText.trim() || asking) && { color: theme.textMuted }]}>↑</Text>
+                  disabled={!askText.trim() || asking}
+                  accessibilityRole="button"
+                  accessibilityLabel={askTitle}
+                  accessibilityState={{ disabled: !askText.trim() || asking }}>
+                  <Ionicons name="arrow-up" size={20} color={(!askText.trim() || asking) ? theme.textMuted : theme.onAccent} />
                 </TouchableOpacity>
               </View>
               {asking && (
                 <View style={styles.thinkingRow}>
-                  <Text style={styles.thinkingText}>{S.thinking}</Text>
+                  <T variant="small" tone="muted">{S.thinking}</T>
                 </View>
               )}
               {answer && (
-                <View style={styles.answerCard}>
-                  {askedQ && <Text style={styles.answerHeader}>{askedQ}</Text>}
-                  <Text style={styles.answerText}>{answer}</Text>
-                </View>
+                <Card style={styles.answerCard}>
+                  <CoachNote lead={askedQ ?? askTitle}>{answer}</CoachNote>
+                </Card>
               )}
             </View>
           </ScrollView>
@@ -341,82 +379,44 @@ export default function AcademyScreen({ route }: AcademyScreenProps) {
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
   safe: { flex: 1, backgroundColor: t.background },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 12 },
-  // Title column shrinks so the day-streak chip always has room on the right.
-  headerTextCol: { flex: 1, paddingRight: 12 },
-  headerTitle: { fontSize: 22, fontFamily: 'SpaceGrotesk_600SemiBold', color: t.textPrimary },
-  headerTitleAccent: { color: t.accent },
-  // Day-over-day streak chip (header, right side) — navy surface + orange accent.
-  dayStreakChip: { alignItems: 'center', backgroundColor: t.surface, borderWidth: 1, borderColor: t.accent, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
-  dayStreakNum: { color: t.accent, fontSize: 16, fontWeight: '900' },
-  dayStreakLabel: { color: t.textMuted, fontSize: 9, fontWeight: '800', letterSpacing: 0.5, marginTop: 1 },
-  tabsContainer: { height: 70, marginBottom: 4 },
-  // Hugs the title in the header column, matching the Live tab's headerTagline.
-  tagline: { color: t.textMuted, fontSize: 11, fontStyle: 'italic', marginTop: 1 },
-  sportTabsContent: { paddingHorizontal: 16, gap: 8 },
-  sportTab: { alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 14, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, minWidth: 64 },
-  sportTabActive: { backgroundColor: t.surfaceActive, borderColor: t.accent },
-  sportEmoji: { fontSize: 20 },
-  sportLabel: { color: t.textSecondary, fontSize: 11, fontWeight: '700', marginTop: 2 },
-  sportLabelActive: { color: t.accentText },
-  scroll: { flex: 1 },
-  // paddingTop un-crowds the rank card from the sport-category selector above it.
-  scrollContent: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 48 },
-  // Energetic spacing — 20px between sections.
-  section: { marginBottom: 20 },
-  sectionLabel: { color: t.textMuted, fontSize: 11, fontWeight: '900', letterSpacing: 1.2, marginBottom: 10 },
-  // Rank card — the progression "status" area. Navy surface, orange accents.
-  rankCard: { backgroundColor: t.surface, borderRadius: 16, borderWidth: 1, borderColor: t.border, padding: 16 },
-  rankTopRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  rankEmoji: { fontSize: 30 },
-  rankNameCol: { flex: 1 },
-  rankKicker: { color: t.textMuted, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
-  rankName: { color: t.textPrimary, fontSize: 20, fontWeight: '900', marginTop: 1 },
-  rankPts: { color: t.accent, fontSize: 14, fontWeight: '800' },
-  rankBarTrack: { height: 10, borderRadius: 5, backgroundColor: t.surfaceAlt, borderWidth: 1, borderColor: t.border, marginTop: 14, overflow: 'hidden' },
-  rankBarFill: { height: '100%', backgroundColor: t.accent, borderRadius: 5 },
-  rankProgressText: { color: t.textSecondary, fontSize: 12, fontWeight: '600', marginTop: 8 },
-  rankMaxed: { color: t.accent, fontSize: 14, fontWeight: '800', marginTop: 12, textAlign: 'center' },
-  // Hero — the featured game. Orange-accented, prominent.
-  heroCard: { backgroundColor: t.surface, borderRadius: 16, borderWidth: 1, borderColor: t.accent, padding: 16 },
-  heroKicker: { color: t.accent, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 10 },
-  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  heroIcon: { fontSize: 34 },
-  heroTextCol: { flex: 1 },
-  heroTitle: { color: t.textPrimary, fontSize: 18, fontWeight: '900' },
-  heroBlurb: { color: t.textSecondary, fontSize: 13, fontWeight: '600', marginTop: 2 },
-  heroPlay: { color: t.accent, fontSize: 20, fontWeight: '900' },
-  // Game library grid — compact tiles, two per row.
-  gameGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  gameTile: {
-    width: '47%', flexGrow: 1, minHeight: 92, borderRadius: 14, backgroundColor: t.surface,
-    borderWidth: 1, borderColor: t.border, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 12,
+  // Day-over-day streak chip (header, right side).
+  dayStreakChip: {
+    alignItems: 'center', backgroundColor: t.surface, borderWidth: 1, borderColor: t.border,
+    borderRadius: RADIUS.chip, paddingHorizontal: 12, paddingVertical: 6,
   },
-  gameTileIcon: { fontSize: 28 },
-  gameTileTitle: { color: t.textPrimary, fontSize: 13, fontWeight: '800', textAlign: 'center' },
-  // FAQ (mirrors Live tab styling)
-  faqSection: { backgroundColor: t.surface, borderRadius: 16, borderWidth: 1, borderColor: t.border },
-  faqHeadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 14 },
-  faqHeading: { color: t.textPrimary, fontSize: 15, fontWeight: '800' },
+  dayStreakTop: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  dayStreakNum: { fontSize: 22, lineHeight: 24 },
+  dayStreakLabel: { fontSize: 9, lineHeight: 11, letterSpacing: 0.8, marginTop: 1 },
+  scroll: { flex: 1 },
+  scrollContent: { paddingHorizontal: SPACE.gutter, paddingTop: 10, paddingBottom: 48 },
+  section: { marginBottom: SPACE.block },
+  sectionHeadRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
+  // Featured game: the one hero card on the page.
+  heroCard: { borderColor: t.accent },
+  heroKicker: { marginBottom: 10 },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  heroTextCol: { flex: 1 },
+  heroPlay: { width: 40, height: 40, borderRadius: 20, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' },
+  // Game library grid: two tiles per row.
+  gameGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  gameTile: { width: '47%', flexGrow: 1, minHeight: 104, justifyContent: 'space-between', gap: 10 },
+  gameTileTitle: { fontSize: 15, lineHeight: 19 },
+  // Common Questions
+  faqHeading: { fontSize: 19, lineHeight: 24, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12 },
   faqItem: { borderTopWidth: 1, borderTopColor: t.border },
-  faqRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 14, gap: 10 },
-  faqQ: { color: t.textSecondary, fontSize: 14, fontWeight: '600', flex: 1, lineHeight: 19 },
-  faqChevron: { color: t.accentText, fontSize: 18, fontWeight: '800', width: 18, textAlign: 'center' },
-  faqAnswerBox: { paddingHorizontal: 14, paddingBottom: 14, paddingTop: 2 },
-  faqAnswer: { color: t.textPrimary, fontSize: 14, lineHeight: 21 },
-  faqThinking: { color: t.textMuted, fontSize: 13, fontStyle: 'italic' },
-  faqMoreBtn: { paddingVertical: 12, alignItems: 'center', borderTopWidth: 1, borderTopColor: t.border },
-  faqMoreText: { color: t.accentText, fontSize: 13, fontWeight: '700' },
-  // Ask box (mirrors Live tab styling)
-  askTitle: { color: t.textPrimary, fontSize: 17, fontWeight: '800', marginBottom: 12 },
+  faqRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
+  faqQ: { color: t.textSecondary, flex: 1, fontSize: 14.5, lineHeight: 20 },
+  faqAnswerBox: { paddingHorizontal: 16, paddingBottom: 16, paddingTop: 2 },
+  faqMoreBtn: { paddingVertical: 13, alignItems: 'center', borderTopWidth: 1, borderTopColor: t.border },
+  // Ask box
+  askTitle: { marginBottom: 12 },
   askRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  askInput: { flex: 1, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, color: t.textPrimary, fontSize: 15 },
-  askSend: { width: 46, height: 46, borderRadius: 12, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' },
+  askInput: {
+    flex: 1, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: RADIUS.pill,
+    paddingHorizontal: 18, paddingVertical: 12, color: t.textPrimary, fontSize: 15, fontFamily: FONT.text,
+  },
+  askSend: { width: 46, height: 46, borderRadius: 23, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' },
   askSendDisabled: { backgroundColor: t.surfaceAlt, borderWidth: 1, borderColor: t.border },
-  askSendText: { color: t.onAccent, fontSize: 18, fontWeight: '900' },
   thinkingRow: { marginTop: 16, alignItems: 'center' },
-  thinkingText: { color: t.textMuted, fontSize: 13, fontStyle: 'italic' },
-  answerCard: { marginTop: 16, padding: 16, backgroundColor: t.surfaceAlt, borderRadius: 14, borderWidth: 1, borderColor: t.border },
-  answerHeader: { color: t.accentText, fontSize: 13, fontWeight: '700', marginBottom: 8 },
-  answerText: { color: t.textSecondary, fontSize: 15, lineHeight: 23 },
+  answerCard: { marginTop: 16 },
 });

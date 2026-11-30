@@ -1,15 +1,17 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
-  View, Text, TouchableOpacity, StyleSheet, ScrollView, StatusBar, FlatList, RefreshControl, Animated, Alert, Image, TextInput, KeyboardAvoidingView, Keyboard, Platform,
+  View, Text, TouchableOpacity, StyleSheet, ScrollView, StatusBar, RefreshControl, Animated, Alert, Image, TextInput, KeyboardAvoidingView, Keyboard, Platform, BackHandler,
 } from 'react-native';
+import { useIsFocused, useNavigation, type ParamListBase } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import ViewShot from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
+import { Ionicons } from '@expo/vector-icons';
 
 // Components
-import GameCard from '../components/GameCard';
 import EmptyState from '../components/EmptyState';
 import { isSoccer } from '../lib/leagueGroups';
 import { CFB_CONFERENCE_OPTIONS, CBB_CONFERENCE_OPTIONS } from '../lib/collegeConferences';
@@ -19,15 +21,19 @@ import { fetchNextGolfEvent, NextGolfEvent } from '../lib/golfNext';
 import { fetchGolfSeason, fetchGolfEventBoard, fetchGolfEventDetails, GolfEvent } from '../lib/golfSchedule';
 import ShareCard from '../components/ShareCard';
 import PastPlays from '../components/PastPlays';
+import ScoringPlays from '../components/ScoringPlays';
+import { SCORING_PLAYS_SPORTS } from '../lib/scoringPlays';
 import WatchNextCard from '../components/WatchNextCard';
-import PlayCard, { QAItem } from '../components/PlayCard';
+import PlayCard from '../components/PlayCard';
+import AnswerCard, { QAItem } from '../components/live2/AnswerCard';
 import RecapCard from '../components/RecapCard';
 import MatchTimeline from '../components/MatchTimeline';
 import CoachCard from '../components/CoachCard';
 import VisionModal from '../components/VisionModal';
 import SportStrip from '../components/SportStrip';
+import UpdateBanner from '../components/UpdateBanner';
 import DateStrip from '../components/DateStrip';
-import TuneInCard from '../components/TuneInCard';
+import TuneInCard, { fmtLocalShort } from '../components/TuneInCard';
 import WatchOn from '../components/WatchOn';
 import LockedSection from '../components/LockedSection';
 import GolfLeaderboard from '../components/GolfLeaderboard';
@@ -39,14 +45,27 @@ import { useCaps, presentPaywall } from '../lib/entitlement';
 // Libs
 import { fetchExplanation, askQuestion, fetchRecap, fetchLeaderboard, fetchFeedback, fetchTennisLive, fetchTennisMatch, Sport, Level, Language, ExplanationResponse, Leaderboard, TennisLiveMatch } from '../lib/api';
 import { useTheme, Theme } from '../lib/theme';
+import { useTabBarSpace } from '../components/ui2/GlassTabBar';
 import { faqsFor, seasonalAnswer } from '../lib/faqs';
 import { UI_STRINGS } from '../lib/strings';
 import { Game, SPORT_CONFIG, fetchScoreboard, fetchRugbyBoard, RUGBY_LEAGUES, fetchSoccerBoard, SOCCER_LEAGUES, discoverGameDays, toLocalDayString, fromLocalDayString } from '../lib/scoreboard';
 import { WatchCandidate, gatherWatchCandidates, selectWatchNext, parentSport } from '../lib/watchNext';
-import { SPORTS, isOffSeason, SPORT_FULL_NAME } from '../lib/sports';
+import { SPORTS, isOffSeason, SPORT_FULL_NAME, mergeVisibleOrder, orderSports } from '../lib/sports';
 import { useAppState } from '../lib/appState';
 import { trackFeature } from '../lib/usage';
 import { favKey, parseFavKey, isFavTeam, isFavGame, toggledFavorites } from '../lib/favorites';
+// 2.0 Today and Game views (docs/DESIGN-2.0.md, "2b. Regroup LiveScreen"). Presentational parts
+// only: every bit of state, fetching, refresh and free-limit logic stays in this screen.
+import { derivePlayHeadline, firstSentence } from '../lib/playHeadline';
+import { fetchGameSummary, GAME_SUMMARY_SPORTS, headerFromGame, swingLabel, flowConfig, posterCenterLabel, inningLabel, type GameSummary } from '../lib/gameSummary';
+import { T, Card, Segments, LevelPills, Cta, TextLink, LineCounter, useSeeMore, LiveDot, ScreenHeader, SPACE, FONT } from '../components/ui2';
+import { ScorePoster, GameFlow, NumbersPanel, PlayersPanel } from '../components/live2';
+import TodayHero from '../components/live2/TodayHero';
+import ScoreRows from '../components/live2/ScoreRows';
+import GameTopBar from '../components/live2/GameTopBar';
+
+type LiveView = 'today' | 'game';
+type GameSeg = 'story' | 'numbers' | 'players';
 
 // SPORTS now lives in ./lib/sports (shared with the onboarding picker).
 
@@ -75,7 +94,30 @@ const GOLF_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct'
 
 export default function LiveScreen({ initialSport, navigation }: LiveScreenProps) {
   // --- Shared state (owned by AppStateProvider) ---
-  const { language, level, autoRefresh, favorites, setFavorites, orderedSports, sportVisibility } = useAppState();
+  const { language, level, setLevel, autoRefresh, favorites, setFavorites, orderedSports, sportVisibility, setOrderedSports } = useAppState();
+
+  // --- 2.0: which of the two views of this screen is showing (not a navigator) ---
+  const [view, setView] = useState<LiveView>('today');
+  const [gameSeg, setGameSeg] = useState<GameSeg>('story');
+  // The ESPN summary for the selected game (football, basketball, hockey, baseball and soccer,
+  // GAME_SUMMARY_SPORTS). Read once
+  // when a game is selected and again on the existing 60s refresh tick while it is live.
+  const [summary, setSummary] = useState<GameSummary | null>(null);
+  const summaryReqRef = useRef(0);
+  const summaryRefreshRef = useRef<() => void>(() => {}); // the live re-read, called by the 60s tick
+  const [gameViewId, setGameViewId] = useState<string | null>(null); // the game the Game view was opened on
+  const flowTrackedRef = useRef<Set<string>>(new Set()); // game.flow.scrub: once per game per session
+  const scrollRef = useRef<ScrollView>(null);
+  const contentRef = useRef<View>(null);
+  const askSectionRef = useRef<View>(null);
+  const todayScrollY = useRef(0);
+  // Where the page is scrolled to and how tall the visible page is, in either view: used to bring a
+  // new answer into sight (revealAnswer).
+  const scrollY = useRef(0);
+  const viewportH = useRef(0);
+  const answerRefs = useRef(new Map<number, View>());
+  const isFocused = useIsFocused();
+  const tabNav = useNavigation<BottomTabNavigationProp<ParamListBase>>();
 
   // --- State (Live-local) ---
   const [sport, setSport] = useState<Sport>(initialSport);
@@ -154,9 +196,17 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
 
   // --- Theme + i18n ---
   const { theme } = useTheme();
+  const tabSpace = useTabBarSpace(); // room for the floating 2.0 tab bar
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const S = UI_STRINGS[language];
-  const followUps = [`🤔 ${S.fuWhy}`, `📜 ${S.fuRule}`, `👋 ${S.fuNew}`, `👀 ${S.fuNext}`];
+  // The four follow-up chips. 2.0 draws each mark with Ionicons (the old chips led with emoji);
+  // the words sent as the question are the chip's own label.
+  const followUps: { q: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+    { q: S.fuWhy, icon: 'help-circle-outline' },
+    { q: S.fuRule, icon: 'book-outline' },
+    { q: S.fuNew, icon: 'happy-outline' },
+    { q: S.fuNext, icon: 'eye-outline' },
+  ];
   // Learn Mode = explicit Learn sport (tennis/golf/cricket) OR a Live sport with no games.
   // Both show the educational state (no PLAY card; ask box + FAQ).
   //
@@ -459,9 +509,9 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
               const comp = ev.competitions?.[0];
               const sorted = (comp?.competitors || []).slice().sort((a: any, b: any) => (a.order ?? 999) - (b.order ?? 999));
               const leader = sorted[0];
-              setLearnContext(leader?.athlete?.displayName ? `${ev.name} — ${leader.athlete.displayName} (${leader.score})` : ev.name);
+              setLearnContext(leader?.athlete?.displayName ? `${ev.name} · ${leader.athlete.displayName} (${leader.score})` : ev.name);
             } else {
-              setLearnContext(ev.status?.type?.shortDetail ? `${ev.name} — ${ev.status.type.shortDetail}` : ev.name);
+              setLearnContext(ev.status?.type?.shortDetail ? `${ev.name} · ${ev.status.type.shortDetail}` : ev.name);
             }
           }
         } catch { /* leave null → EmptyState shows "no tournaments this week" */ }
@@ -558,9 +608,10 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
     try {
       const data = await fetchExplanation(selectedSport, level, selectedGameId, language);
       if (isCancelled()) return; // superseded — don't commit a stale explanation
-      // Fresh play, fresh card: clear live Q&A only when the play genuinely changed. A
-      // same-play 60s refresh keeps the same key, so answers persist (matches the
-      // PlayCard context-key, which excludes result/lastUpdated and so doesn't remount).
+      // The play's identity. Answers are NOT cleared when it changes: each remembers the play it
+      // was asked about (QAItem.playKey) and stays under the ask box for the rest of the game.
+      // (They used to be wiped by every new play, so an answer could vanish while it was being
+      // read, and one still loading never showed at all although it had used up a free question.)
       const playKey = derivePlayKey(data.rawPlay, data.playType);
       // Free-tier daily cap. Enforced HERE (post-fetch) because the per-(gameId,playKey)
       // unit needs playKey to tell a re-read (free) from a genuinely new play. The 60s
@@ -574,7 +625,6 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
       }
       setExplainBlocked(false);
       if (playKey !== lastPlayKeyRef.current) {
-        setAnswers([]);
         setFeedbackGiven(false);   // re-arm the "I learned something" lightbulb for the new play
         lastPlayKeyRef.current = playKey;
       }
@@ -607,6 +657,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
     setGames([]);
     setLoading(false); // start the switch from a clean loading state (no stranded skeleton)
     setGamesFetched(false); // new sport — don't flash Academy until its fetch resolves
+    setView('today'); // 2.0: a sport switch always lands on Today
   };
 
   // Open a Watch Next recommendation. A cross-sport (discovery) jump reuses
@@ -640,9 +691,9 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sportVisibility, orderedSports]);
 
-  // Free-text ask box. TYPED answers (source 'ask') always render inline beneath the box —
-  // that's where the user's attention is. Chip answers (source 'chip') render as PlayCard
-  // layers instead (handled there). Routes through handleAsk (context-less when no play).
+  // Free-text ask box. EVERY answer shows beneath the box, in the order asked: that is where the
+  // user's attention is, whether they typed or tapped one of the four follow-up buttons.
+  // Routes through handleAsk (context-less when no play).
   const renderAskBox = (placeholder: string) => (
     <>
       <View style={styles.askRow}>
@@ -661,16 +712,18 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
           style={[styles.askSend, (!askText.trim() || anyLoading) && styles.askSendDisabled]}
           onPress={handleAsk}
           disabled={!askText.trim() || anyLoading}>
-          <Text style={[styles.askSendText, (!askText.trim() || anyLoading) && { color: theme.textMuted }]}>↑</Text>
+          <Ionicons name="arrow-up" size={22} color={!askText.trim() || anyLoading ? theme.textMuted : theme.onAccent} />
         </TouchableOpacity>
       </View>
-      {answers.filter(a => a.source === 'ask').map(a => (
-        <View key={a.id} style={styles.answerCard}>
-          <Text style={styles.answerHeader}>{a.question}</Text>
-          {a.status === 'loading'
-            ? <Text style={styles.thinkingText}>{S.thinking}</Text>
-            : <Text style={styles.answerText}>{a.answer}</Text>}
-        </View>
+      {answers.map(a => (
+        <AnswerCard
+          key={a.id}
+          ref={el => { if (el) answerRefs.current.set(a.id, el); else answerRefs.current.delete(a.id); }}
+          item={a}
+          currentPlayKey={lastPlayKeyRef.current}
+          sport={sport}
+          language={language}
+        />
       ))}
     </>
   );
@@ -737,7 +790,41 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
     });
   };
 
+  // Brings one answer into sight when it is not comfortably on screen already (below the fold,
+  // under the floating tab bar, or far away because the question came from the Numbers panel).
+  const revealAnswer = (id: number) => {
+    setTimeout(() => {
+      const card = answerRefs.current.get(id), content = contentRef.current;
+      if (!card || !content) return;
+      card.measureLayout(content, (_x, y) => {
+        const visible = viewportH.current - tabSpace; // the tab bar floats over the bottom
+        if (visible <= 0) return;
+        const top = y - scrollY.current;
+        if (top >= 0 && top <= visible * 0.5) return; // already in the top half: leave the page alone
+        scrollRef.current?.scrollTo({ y: Math.max(0, y - visible * 0.3), animated: true });
+      }, () => {});
+    }, 250);
+  };
+  const scrollToAskSection = () => {
+    setTimeout(() => {
+      const box = askSectionRef.current, content = contentRef.current;
+      if (!box || !content) return;
+      box.measureLayout(content, (_x, y) => scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true }), () => {});
+    }, 150);
+  };
+
   const handleFollowUp = async (question: string, source: 'chip' | 'ask') => {
+    // Asked already for this play: show that answer, do not fetch (and count) it a second time.
+    // A failed one is cleared so the same question can be tried again. The same question about a
+    // LATER play is a new question.
+    const playKey = lastPlayKeyRef.current;
+    const same = answers.find(a => (a.playKey ?? '') === playKey
+      && a.question.trim().toLowerCase() === question.trim().toLowerCase());
+    if (same && same.status !== 'error') {
+      Haptics.selectionAsync();
+      revealAnswer(same.id);
+      return;
+    }
     // Per-game Q&A cap — gated BEFORE the fetch, and ONLY for real games (a live/final
     // selectedGameId). Learn-mode / gameless asks (selectedGameId null) stay ungated.
     // Counts chip + typed equally (both arrive here). On block: graceful "keep going" row,
@@ -745,12 +832,16 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
     if (selectedGameId && !caps.recordQA(selectedGameId)) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       setQaBlocked(true);
+      scrollToAskSection(); // the "keep going" row replaces the ask box there
       return;
     }
     trackFeature(source === 'chip' ? 'live.chip' : 'live.ask');
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const id = ++qaIdRef.current;
-    setAnswers(prev => [...prev, { id, question, answer: null, status: 'loading', source }]);
+    const about = result ? derivePlayHeadline(result.rawPlay || result.playType, result.simple, S.playHeadlineFallback) : undefined;
+    // The thread keeps the last eight, so a long game cannot grow it without end.
+    setAnswers(prev => [...prev.filter(a => a.id !== same?.id), { id, question, answer: null, status: 'loading' as const, source, playKey, about }].slice(-8));
+    revealAnswer(id);
     try {
       // Play-grounded when an explanation is loaded; context-less otherwise (gameless
       // states — off-season, or rugby/MLR with no games) so general questions like
@@ -768,7 +859,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
     if (!q || anyLoading) return;
     Keyboard.dismiss();
     setAskText('');
-    await handleFollowUp(q, 'ask'); // same context-grounded path as chips; typed answers render inline
+    await handleFollowUp(q, 'ask'); // same context-grounded path as the buttons; the answer shows under the box
   };
 
   // FAQ rows ask without play context — the questions are self-contained, and
@@ -1041,10 +1132,503 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
     // Only poll the live "today" view — a past/future day (selectedDate set) is static, so polling
     // it is pointless and would also re-run fetchGames against a non-today slate.
     if (autoRefresh && !selectedDate) {
-      autoRefreshRef.current = setInterval(() => { fetchGames(); handleFetch(() => false, true); }, 60000);
+      autoRefreshRef.current = setInterval(() => { fetchGames(); handleFetch(() => false, true); summaryRefreshRef.current(); }, 60000);
     }
     return () => { if (autoRefreshRef.current) clearInterval(autoRefreshRef.current); };
   }, [autoRefresh, sport, level, selectedGameId, language, selectedDate]);
+
+  // --- 2.0 Game view data: the ESPN summary for the selected game ---
+  // Read when a game is selected (football, basketball, NHL, MLB and the ESPN soccer leagues:
+  // GAME_SUMMARY_SPORTS; selectedSport is the game's own league key, so the merged Soccer tile
+  // reads each match from its league). A superseded read (the
+  // user picked another game) writes nothing. Every other sport builds its poster from the game
+  // object above (headerFromGame), so nothing is fetched for them.
+  const summarySupported = GAME_SUMMARY_SPORTS.has(selectedSport);
+  useEffect(() => {
+    // No clearing here: `gs` below only ever uses a summary whose eventId is this game's.
+    const req = ++summaryReqRef.current;
+    if (!selectedGameId || !summarySupported) return;
+    fetchGameSummary(selectedSport, selectedGameId).then(s => {
+      if (req === summaryReqRef.current) setSummary(s);
+    });
+  }, [selectedGameId, selectedSport, summarySupported]);
+  // The re-read on the screen's existing 60s tick (and pull to refresh), only while the game is
+  // live. Held in a ref so the interval above always calls the current game's version. A failed
+  // re-read keeps the last good summary on screen.
+  useEffect(() => {
+    summaryRefreshRef.current = () => {
+      if (!selectedGameId || !summarySupported || !isLive) return;
+      const req = summaryReqRef.current;
+      fetchGameSummary(selectedSport, selectedGameId).then(s => {
+        if (s && req === summaryReqRef.current) setSummary(s);
+      });
+    };
+  }, [selectedGameId, selectedSport, summarySupported, isLive]);
+  // Only a summary for THIS game is ever used.
+  const gs = summary && summary.eventId === selectedGameId ? summary : null;
+
+  // --- 2.0 view changes ---
+  const openGame = () => {
+    if (!selectedGameId) return;
+    trackFeature('game.open');
+    setGameViewId(selectedGameId);
+    setView('game');
+    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: 0, animated: false }));
+  };
+  const goToday = () => {
+    setView('today');
+    const y = todayScrollY.current;
+    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y, animated: false }));
+  };
+  // A different game becoming selected (a day tap, a filter, a suggestion card) always lands on
+  // Today, where the new game is the hero; the segments start again on Story. Done during render
+  // (React's "adjust state when a value changes" pattern) so no frame shows the wrong game.
+  const [prevSelectedId, setPrevSelectedId] = useState(selectedGameId);
+  if (prevSelectedId !== selectedGameId) {
+    setPrevSelectedId(selectedGameId);
+    setGameSeg('story');
+    if (view === 'game' && selectedGameId !== gameViewId) setView('today');
+  }
+  const inGame = view === 'game' && !!selectedGame;
+  const inGameRef = useRef(inGame);
+  useEffect(() => { inGameRef.current = inGame; }, [inGame]);
+  // Android back from the Game view returns to Today (only while the Live tab is on screen).
+  useEffect(() => {
+    if (!inGame || !isFocused) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { goToday(); return true; });
+    return () => sub.remove();
+  }, [inGame, isFocused]);
+  // A tap on the already active Live tab returns to Today (the same rule Academy and Coach's
+  // Corner use). A tap from another tab only switches tabs, as before.
+  useEffect(() => {
+    const unsub = tabNav.addListener('tabPress', (e) => {
+      if (inGameRef.current && tabNav.isFocused()) {
+        e.preventDefault();
+        goToday();
+      }
+    });
+    return unsub;
+  }, [tabNav]);
+
+  // Numbers: "Ask why it mattered here" sends the question through the SAME path a typed question
+  // takes (handleFollowUp with source 'ask'), so level, language, the question limit and where the
+  // answer lands (under the ask box) are unchanged; handleFollowUp scrolls the answer into view.
+  const handleNumbersAsk = (question: string) => {
+    if (anyLoading) return;
+    trackFeature('game.numbers.ask');
+    handleFollowUp(question, 'ask');
+  };
+  const handleFlowScrub = () => {
+    if (!selectedGameId || flowTrackedRef.current.has(selectedGameId)) return;
+    flowTrackedRef.current.add(selectedGameId);
+    trackFeature('game.flow.scrub');
+  };
+
+  // Game star: exactly the game card's old rule. A favourite already on the game is removed with no
+  // question; otherwise the box asks which of the two teams to follow.
+  const onGameStar = (id: string) => {
+    const game = games.find(g => g.id === id);
+    if (!game) return;
+    const homeIsFav = isFavTeam(favorites, game.sport, game.homeTeam);
+    const awayIsFav = isFavTeam(favorites, game.sport, game.awayTeam);
+    if (homeIsFav || awayIsFav) {
+      toggleFavorite(game.sport, homeIsFav ? game.homeTeam : game.awayTeam);
+      return;
+    }
+    Alert.alert(
+      S.favTitle,
+      S.favMsg,
+      [
+        { text: game.awayTeam, onPress: () => toggleFavorite(game.sport, game.awayTeam) },
+        { text: game.homeTeam, onPress: () => toggleFavorite(game.sport, game.homeTeam) },
+        { text: S.cancel, style: 'cancel' },
+      ]
+    );
+  };
+
+  // Daily free-explanation cap hit. PRO is the primary ask (filled brand button, first); the
+  // still-free teaching surfaces (Academy + Coach's Corner, NOT cap-gated) sit below as orange
+  // text-links. Rendered in the Today hero AND in the Game view's play slot, so a capped free user
+  // meets it wherever they look. `bare` drops the card frame when it sits inside the hero.
+  const renderExplainCap = (bare = false) => {
+    const capBody = (
+    <>
+      <View style={styles.capTitleRow}>
+        <Ionicons name="checkmark-done-circle" size={22} color={theme.accentText} />
+        <T variant="title" style={{ flex: 1, fontSize: 19, lineHeight: 24 }}>{S.capExplainTitle.replace('{n}', String(caps.DAILY_FREE))}</T>
+      </View>
+      <T variant="small" tone="secondary" style={{ lineHeight: 20 }}>{S.capExplainBody}</T>
+      {/* Locked play sections: mirror PlayCard (THE PLAY / WHY IT MATTERS / THE RULE) +
+          CoachCard's hardcoded "COACH'S READ" eyebrow. Static skeleton bars via the shared
+          <LockedSection>; NO real content, NO generation (this branch never fetches). */}
+      <LockedSection label={S.thePlay} />
+      <LockedSection label={S.whyItMatters} />
+      <LockedSection label={S.theRule} />
+      <LockedSection label="COACH'S READ" />
+      {/* PRIMARY: Pro (the conversion ask), reusing the existing paywall trigger. */}
+      <Cta size="lg" label={S.capCta} icon="arrow-forward" onPress={presentPaywall} haptic={false} style={{ marginTop: 18 }} />
+      {/* SECONDARY: still-free teaching surfaces, as text-links (the tab bar's own icons). */}
+      <TextLink
+        icon="school"
+        label={S.capAcademyCta}
+        onPress={async () => { await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); navigation.navigate('Academy', { sport }); }}
+        style={{ marginTop: 8 }}
+      />
+      <TextLink
+        icon="clipboard"
+        label={S.capCoachCta}
+        onPress={async () => { await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); navigation.navigate("Coach's Corner"); }}
+        style={{ paddingTop: 2 }}
+      />
+    </>
+    );
+    return bare ? <View>{capBody}</View> : <Card style={styles.gameBlock}>{capBody}</Card>;
+  };
+
+  // Common Questions: the same block in both views (bottom of Today, and above GAME INFO on a game).
+  const renderFaq = () => (
+    <View style={styles.faqSection}>
+      <TouchableOpacity style={styles.faqHeadingRow} onPress={() => setFaqSectionOpen(v => !v)} activeOpacity={0.7}>
+        <T variant="body" weight="bold" style={{ flex: 1 }}>{faqsFor(sport).label[language]}</T>
+        <Ionicons name={faqSectionOpen ? 'chevron-down' : 'chevron-forward'} size={17} color={theme.textSecondary} />
+      </TouchableOpacity>
+      {faqSectionOpen && (
+        <>
+          {(faqExpanded ? faqsFor(sport).questions : faqsFor(sport).questions.slice(0, 4)).map(q => {
+            const text = q[language] || q.en;
+            return (
+              <View key={q.en} style={styles.faqItem}>
+                <TouchableOpacity style={styles.faqRow} onPress={() => toggleFaq(text)} activeOpacity={0.7}>
+                  <T variant="small" weight="semi" tone="secondary" style={styles.faqQ}>{text}</T>
+                  <Ionicons name={activeFaq === text ? 'remove' : 'add'} size={18} color={theme.accentText} />
+                </TouchableOpacity>
+                {activeFaq === text && (
+                  <View style={styles.faqAnswerBox}>
+                    {faqAnswers[text]
+                      ? <T variant="small" tone="primary" style={{ lineHeight: 21 }}>{faqAnswers[text]}</T>
+                      : <T variant="small" tone="muted" style={{ fontStyle: 'italic' }}>{S.thinking}</T>}
+                  </View>
+                )}
+              </View>
+            );
+          })}
+          {faqsFor(sport).questions.length > 4 && (
+            <TouchableOpacity onPress={() => setFaqExpanded(v => !v)} style={styles.faqMoreBtn}>
+              <T variant="small" weight="bold" tone="accent">
+                {faqExpanded ? S.showLess : `${S.showMore} (${faqsFor(sport).questions.length - 4})`}
+              </T>
+            </TouchableOpacity>
+          )}
+        </>
+      )}
+    </View>
+  );
+
+  // Learn mode (explicit tennis/golf/cricket, or a sport with no games): Academy button, the line,
+  // and the free "Ask anything about (sport)" card.
+  const renderLearnBlock = () => (
+    <View style={styles.learnBlock}>
+      <TouchableOpacity
+        style={styles.learnCtaPill}
+        onPress={async () => {
+          await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+          navigation.navigate('Academy', { sport });
+        }}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={S.capAcademyCta}>
+        <Ionicons name="school" size={18} color={theme.accentText} />
+        <T variant="body" weight="bold" tone="accent" style={{ flexShrink: 1, textAlign: 'center' }}>{S.capAcademyCta}</T>
+        <Ionicons name="chevron-forward" size={17} color={theme.accentText} />
+      </TouchableOpacity>
+      <T variant="small" tone="secondary" style={styles.learnExplainer}>{learnContext ? S.learnModeFollowAlong : S.learnModeExplainer}</T>
+      <Card>
+        <T variant="body" weight="bold" style={styles.learnPrompt}>
+          {S.askLearnPlaceholder.replace('{sport}', S[SPORT_FULL_NAME[sport]]).replace('…', '')}
+        </T>
+        {renderAskBox(S.askLearnPlaceholder.replace('{sport}', S[SPORT_FULL_NAME[sport]]))}
+      </Card>
+    </View>
+  );
+
+  // The suggestion card in its "not a scheduled game" placement (final game, or no games).
+  const renderWatchNextMain = () => (watchNext && selectedGameState !== 'pre' && !hasAltLiveContent ? (
+    <WatchNextCard
+      rec={watchNext}
+      isDiscovery={parentSport(watchNext.sport) !== parentSport(sport)}
+      variant={selectedGameState === 'post' ? 'watch-next' : 'live-now'}
+      language={language}
+      onOpen={() => openWatchNext(watchNext)}
+    />
+  ) : null);
+  // ...and in its scheduled-game placement, under the Up Next card.
+  const renderWatchNextPre = () => (watchNext && !hasAltLiveContent ? (
+    <WatchNextCard
+      rec={watchNext}
+      isDiscovery={parentSport(watchNext.sport) !== parentSport(sport)}
+      variant={games.some(g => g.state === 'in') ? 'watch-next' : 'live-now'}
+      language={language}
+      onOpen={() => openWatchNext(watchNext)}
+    />
+  ) : null);
+
+  // A game that has not started shows its start in the PHONE's local time, built from the start date
+  // the same way the UP NEXT card does (ESPN's ready-made detail, "11/29 - 1:00 PM EST", is Eastern).
+  // Live and finished games keep their own status.
+  const preStatus = (g: Game) => (g.state === 'pre' && g.startTime ? fmtLocalShort(g.startTime, selectedDay) : g.status);
+
+  // --- Game view pieces ---
+  const posterHeader = selectedGame ? (gs?.header ?? headerFromGame(selectedGame)) : null;
+  // Period maths for the chart and clock labels: football, basketball, hockey, baseball (lib/gameSummary.ts).
+  const flowCfg = flowConfig(selectedSport);
+  const flow = flowCfg ?? { regulationPeriods: 4, periodSeconds: 900, periodPrefix: 'Q', timedOvertime: true, cleanPlayText: false, innings: false, soccer: false };
+  // The poster's centre words. The scoreboard decides live or final; the summary header gives the
+  // period, clock and ESPN's status (a break such as "Halftime" or "End of 2nd" shows those words,
+  // not a stopped clock) when it is in the same state, else the scoreboard's own status line does.
+  const boardState = isLive ? 'in' : isFinal ? 'post' : 'pre';
+  const centerSrc = !selectedGame ? null
+    : gs?.header && gs.header.state === boardState ? gs.header
+    : { ...headerFromGame(selectedGame), state: boardState as 'pre' | 'in' | 'post', completed: isFinal };
+  // Soccer reads the way its fans expect: a running minute (67'), HT, FT, AET or FT (pens).
+  const soccerWords = { ft: S.scFullTime, ht: S.scHalfTime, aet: S.scAfterExtra, pens: S.scAfterPens };
+  const posterCenter = !selectedGame ? ''
+    : boardState === 'pre' ? preStatus(selectedGame)
+    : (posterCenterLabel(centerSrc, flowCfg, S.gvFinal, selectedGame.status, soccerWords) || (isLive ? S.gvLive : ''));
+  // Baseball moments read "Top 7th" (translated); every other sport uses period and clock.
+  const momentLabel = flow.innings
+    ? (period: number, _clock: string, half?: 'top' | 'bottom') => inningLabel(period, half, { top: S.inTop, bottom: S.inBot })
+    : undefined;
+  const scoreText = useMemo(() => new Map((gs?.scoringChances ?? []).map(s => [s.playId, s.text])), [gs]);
+  const winChances = useMemo(
+    () => (gs?.scoringChances?.length ? new Map(gs.scoringChances.map(s => [s.playId, { teamAbbr: s.teamAbbr, gain: s.gain }])) : undefined),
+    [gs],
+  );
+  const PBP_SPORTS = sport === 'mlb' || sport === 'nfl' || sport === 'nhl' || sport === 'nba' || sport === 'wnba' || sport === 'cricket';
+  // Story = the existing lists, by state, exactly as they rendered before (own keys, own counts).
+  const hasStory = isLive
+    ? SCORING_PLAYS_SPORTS.has(sport) || PBP_SPORTS || isSoccer(sport)
+    : SCORING_PLAYS_SPORTS.has(sport) || sport === 'cricket';
+  const hasNumbers = !!(gs?.teamStats?.length && gs.header);
+  const hasPlayers = !!(gs?.leaders?.length && gs.header);
+  const segOptions: { key: GameSeg; label: string }[] = [
+    ...(hasStory ? [{ key: 'story' as const, label: S.gvStory }] : []),
+    ...(hasNumbers ? [{ key: 'numbers' as const, label: S.gvNumbers }] : []),
+    ...(hasPlayers ? [{ key: 'players' as const, label: S.gvPlayers }] : []),
+  ];
+  const seg: GameSeg | undefined = segOptions.some(o => o.key === gameSeg) ? gameSeg : segOptions[0]?.key;
+
+  const renderGameFlow = () => (gs?.winChance && gs.header ? (
+    <GameFlow
+      key={`flow-${selectedGameId}-${isLive ? 'live' : 'final'}`}
+      series={gs.winChance}
+      away={gs.header.away}
+      home={gs.header.home}
+      language={language}
+      maxSeconds={isLive ? gs.winChance.lastSeconds : undefined}
+      momentText={p => (scoreText.has(p.playId) ? { title: scoreText.get(p.playId) } : null)}
+      turnLabel={s => swingLabel(s, scoreText.get(s.playId), flow.cleanPlayText)}
+      regulationPeriods={flow.regulationPeriods}
+      periodSeconds={flow.periodSeconds}
+      periodPrefix={flow.periodPrefix}
+      timedOvertime={flow.timedOvertime}
+      momentLabel={momentLabel}
+      onScrub={handleFlowScrub}
+      style={styles.gameBlock}
+    />
+  ) : null);
+
+  // Story, Numbers and Players behind Segments. A sport with no summary data shows only Story and
+  // no segment control. Story's lists stay MOUNTED while another segment shows (hidden, not
+  // removed), so their open rows, loaded lists and counts survive a segment switch.
+  const renderSegments = () => {
+    if (!segOptions.length || !selectedGameId) return null;
+    const story = isLive ? (
+      <>
+        {/* Scoring plays (RND-58): every score of the game, which Play-by-Play's 50-play
+            window loses by the second half. NFL, NHL and MLB only. */}
+        {SCORING_PLAYS_SPORTS.has(sport) && (
+          <ScoringPlays
+            key={`scoring-${sport}-${selectedGameId}-${language}-${level}`}
+            sport={sport}
+            gameId={selectedGameId}
+            level={level}
+            language={language}
+            live
+            winChances={winChances}
+          />
+        )}
+        {PBP_SPORTS && (
+          <PastPlays
+            key={`${sport}-${selectedGameId}-${language}-${level}`}
+            sport={sport}
+            gameId={selectedGameId}
+            level={level}
+            language={language}
+          />
+        )}
+        {/* Soccer Match Timeline (Highlightly events from the explain response). Soccer-only;
+            renders the no-events state intentionally when the match is early/goalless. Free. */}
+        {isSoccer(sport) && result && (
+          <MatchTimeline
+            // The server's events when it sent any; otherwise ESPN's key events from the game
+            // summary. (Seen 2026-11-29: the server sent none for a Premier League match with a
+            // goal, two cards and a substitution, and the card read "No key events yet".)
+            events={result.events?.length ? result.events : (gs?.timeline ?? [])}
+            language={language}
+            teams={selectedGame ? {
+              home: { name: selectedGame.homeTeamFull ?? selectedGame.homeTeam, logo: selectedGame.homeLogo },
+              away: { name: selectedGame.awayTeamFull ?? selectedGame.awayTeam, logo: selectedGame.awayLogo },
+            } : undefined}
+          />
+        )}
+      </>
+    ) : (
+      <>
+        {/* Every score of a finished NFL, NHL or MLB game, under the recap (RND-58). */}
+        {SCORING_PLAYS_SPORTS.has(sport) && (
+          <ScoringPlays
+            key={`final-${sport}-${selectedGameId}-${language}-${level}`}
+            sport={sport}
+            gameId={selectedGameId}
+            level={level}
+            language={language}
+            live={false}
+            winChances={winChances}
+          />
+        )}
+        {/* Cricket replay: a finished match is the PRODUCT surface for delivery-by-delivery
+            teaching (Cricsheet is post-match), so the tappable Play-by-Play list renders
+            under the recap for cricket finals only. */}
+        {sport === 'cricket' && (
+          <PastPlays
+            key={`replay-${sport}-${selectedGameId}-${language}-${level}`}
+            sport={sport}
+            gameId={selectedGameId}
+            level={level}
+            language={language}
+          />
+        )}
+      </>
+    );
+    return (
+      <>
+        {segOptions.length > 1 && (
+          <Segments
+            accessibilityLabel={S.gvSections}
+            value={seg!}
+            onChange={setGameSeg}
+            options={segOptions}
+            style={styles.gameBlock}
+          />
+        )}
+        {hasStory && <View style={seg !== 'story' ? styles.hidden : undefined}>{story}</View>}
+        {seg === 'numbers' && gs?.teamStats && gs.header && (
+          <NumbersPanel
+            stats={gs.teamStats}
+            away={gs.header.away}
+            home={gs.header.home}
+            sport={selectedSport}
+            language={language}
+            note={isLive ? S.gvNumbersLive : undefined}
+            // The ask button only where an ask box exists (a live game with its play loaded).
+            onAsk={isLive && result ? handleNumbersAsk : undefined}
+            onNoteOpen={() => trackFeature('game.numbers.note')}
+            style={styles.gameBlock}
+          />
+        )}
+        {seg === 'players' && gs?.leaders && gs.header && (
+          <PlayersPanel
+            leaders={gs.leaders}
+            away={gs.header.away}
+            home={gs.header.home}
+            sport={selectedSport}
+            language={language}
+            note={isLive ? S.gvPlayersLive : undefined}
+            onDecode={() => trackFeature('game.players.decode')}
+            style={styles.gameBlock}
+          />
+        )}
+      </>
+    );
+  };
+
+  // Analyze-the-screen (premium #2): always available, in the Today header and in the Game view's
+  // top bar; opens the capture modal (locked preview for free, full flow for Pro).
+  const visionButton = (
+    <TouchableOpacity
+      style={styles.visionBtn}
+      onPress={() => { trackFeature('live.vision'); Haptics.selectionAsync(); setVisionOpen(true); }}
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      accessibilityRole="button"
+      accessibilityLabel={S.visionTitle}>
+      <Ionicons name="camera-outline" size={20} color={theme.textPrimary} />
+    </TouchableOpacity>
+  );
+
+  // The Today hero for the selected game. Scheduled: the existing Up Next card plus the button.
+  // Live: the play's headline and plain explanation (the text THE PLAY card opens with), the level
+  // pills (the same setLevel Settings uses, so the same reload and reset follow), or the daily
+  // limit card when capped. Finished: the first sentence of the recap once it has loaded.
+  const heroPlay = result ? derivePlayHeadline(result.rawPlay || result.playType, result.simple, S.playHeadlineFallback) : '';
+  const heroMore = useSeeMore(`${selectedGameId}|${heroPlay}|${result?.simple ?? ''}`, { head: 3, body: 4 });
+  const renderHero = () => {
+    if (!selectedGame) return null;
+    if (selectedGameState === 'pre') {
+      return (
+        <>
+          <TuneInCard game={selectedGame} language={language} />
+          <View style={styles.heroOpenRow}>
+            <Cta label={S.gvOpenGame} icon="arrow-forward" onPress={openGame} />
+          </View>
+        </>
+      );
+    }
+    let body: React.ReactNode = null;
+    if (isLive) {
+      body = (
+        <>
+          {loading && !result ? (
+            <View>
+              <View style={[styles.skeletonLine, { width: '60%', height: 20 }]} />
+              <View style={[styles.skeletonLine, { width: '90%', height: 14, marginTop: 12 }]} />
+            </View>
+          ) : explainBlocked ? (
+            renderExplainCap(true)
+          ) : result ? (
+            <>
+              <T variant="eyebrow">{S.thePlay}</T>
+              {/* The play and its explanation fold to a few lines; "Show more" opens both (Anthony,
+                  2026-11-29: not massive paragraphs, but nothing cut off for good either). */}
+              <View>
+                <T variant="title" numberOfLines={heroMore.lines('head')}>{heroPlay}</T>
+                <LineCounter variant="title" text={heroPlay} onCount={heroMore.counter('head')} />
+              </View>
+              <View>
+                <T variant="body" numberOfLines={heroMore.lines('body')}>{result.simple}</T>
+                <LineCounter variant="body" text={result.simple} onCount={heroMore.counter('body')} />
+              </View>
+              {heroMore.overflow && (
+                <TextLink label={heroMore.open ? S.showLess : S.showMore} onPress={() => { Haptics.selectionAsync(); heroMore.toggle(); }}
+                  chevron={false} align="start" style={{ paddingVertical: 4 }} />
+              )}
+            </>
+          ) : null}
+          <LevelPills value={level} onChange={setLevel} language={language} />
+        </>
+      );
+    } else if (isFinal) {
+      body = recapLoading && !recap ? (
+        <View style={[styles.skeletonLine, { width: '85%', height: 14 }]} />
+      ) : recap && hasRecapContent(recap) && recap.story ? (
+        <T variant="body">{firstSentence(recap.story)}</T>
+      ) : null;
+    }
+    return (
+      <TodayHero game={selectedGame} language={language} onOpen={openGame}>
+        {body}
+      </TodayHero>
+    );
+  };
 
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -1075,62 +1659,88 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
       )}
 
       <SafeAreaView style={styles.safe}>
-        {/* Header */}
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.headerTitle}>Sports<Text style={styles.headerTitleAccent}>wise</Text></Text>
-            <Text style={styles.headerTagline}>Watch and ask why.</Text>
-          </View>
-          <View style={styles.headerRight}>
-            {/* Analyze-the-screen (premium #2) — always available; opens the capture modal
-                (locked preview for free, full flow for Pro). */}
-            <TouchableOpacity
-              style={styles.visionBtn}
-              onPress={() => { trackFeature('live.vision'); Haptics.selectionAsync(); setVisionOpen(true); }}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityLabel={S.visionTitle}>
-              <Text style={styles.visionBtnIcon}>📸</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Sport Tabs — visible sports in saved order (customize in Settings › My Sports). */}
-        <SportStrip
-          items={visibleSports.map(s => ({ key: s.key, emoji: s.emoji, label: SPORT_NAME_KEY[s.key] ? S[SPORT_NAME_KEY[s.key]!] : s.label }))}
-          selectedKey={sport}
-          onSelect={(key) => handleSportChange(key as Sport)}
-          marginBottom={10}
-        />
-
-        {/* Event-model date strip — the current sport's game-days (prev/today/next, gap-skipping).
-            Hidden for learn-mode/core sports (empty gameDays) and when today is the ONLY cell
-            (length 1 = nothing to navigate to → a lone "TODAY" chip adds no value). */}
-        {gameDays.length > 1 && (
-          <DateStrip
-            days={gameDays}
-            selectedDay={selectedDay}
-            todayDay={todayDay}
-            onSelect={handleDaySelect}
-            marginBottom={10}
+        {/* 2.0 Game view top bar: back to Today, the matchup, and the camera button. */}
+        {inGame && (
+          <GameTopBar
+            onBack={goToday}
+            language={language}
+            eyebrow={selectedGame ? `${selectedGame.awayTeam} · ${selectedGame.homeTeam}` : undefined}
+            right={visionButton}
           />
         )}
 
+        {/* Today's top: kept MOUNTED in the Game view (only hidden) so the update banner, the sport
+            strip and the date strip keep their own state and never re-run on a view switch. */}
+        {/* Hidden by folding to zero height, NOT display none. With display none the strip's
+            drag-to-reorder grid measures itself as zero wide; if the list of sports changes while
+            a game is open (My Sports turns off the sport being viewed), it comes back visible but
+            with a zero-size tap area, and on iPhone no sport could be tapped until a restart. */}
+        <View
+          style={inGame ? styles.folded : undefined}
+          pointerEvents={inGame ? 'none' : 'auto'}
+          accessibilityElementsHidden={inGame}
+          importantForAccessibility={inGame ? 'no-hide-descendants' : 'auto'}>
+          {/* Header */}
+          <ScreenHeader tagline="Watch and ask why." right={visionButton} />
+
+          {/* "Update available" nudge: renders nothing unless this install is behind the store. */}
+          <UpdateBanner S={S} />
+
+          {/* Sport Tabs — visible sports in saved order (customize in Settings › My Sports). */}
+          <SportStrip
+            items={visibleSports.map(s => ({ key: s.key, emoji: s.emoji, label: SPORT_NAME_KEY[s.key] ? S[SPORT_NAME_KEY[s.key]!] : s.label }))}
+            selectedKey={sport}
+            onSelect={(key) => handleSportChange(key as Sport)}
+            marginBottom={10}
+            // RND-66: hold a sport to drag it. Only visible sports are in the strip, so the new
+            // order is merged back with hidden sports kept in their slots. Same saved order as
+            // Settings > My Sports. Changing the order touches nothing else (no refetch).
+            onReorder={(keys) => {
+              setOrderedSports(orderSports(mergeVisibleOrder(orderedSports.map(s => s.key), keys, k => sportVisibility[k] !== false)));
+              trackFeature('sports.reorder.live');
+            }}
+          />
+
+          {/* Event-model date strip — the current sport's game-days (prev/today/next, gap-skipping).
+              Hidden for learn-mode/core sports (empty gameDays) and when today is the ONLY cell
+              (length 1 = nothing to navigate to → a lone "TODAY" chip adds no value). */}
+          {gameDays.length > 1 && (
+            <DateStrip
+              days={gameDays}
+              selectedDay={selectedDay}
+              todayDay={todayDay}
+              onSelect={handleDaySelect}
+              marginBottom={10}
+            />
+          )}
+        </View>
+
         <ScrollView
+          ref={scrollRef}
           style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: 40 + tabSpace }]}
           keyboardShouldPersistTaps="handled"
+          scrollEventThrottle={64}
+          onScroll={e => {
+            scrollY.current = e.nativeEvent.contentOffset.y;
+            if (!inGameRef.current) todayScrollY.current = e.nativeEvent.contentOffset.y;
+          }}
+          onLayout={e => { viewportH.current = e.nativeEvent.layout.height; }}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={async () => {
                 await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                summaryRefreshRef.current();
                 await fetchGames();
                 await handleFetch(() => false, true);
               }}
               tintColor={theme.textSecondary}
             />
           }>
-
+         <View ref={contentRef} collapsable={false}>
+         {!inGame ? (
+          <>
           {/* Merged-tile league filter (Rugby, Soccer). ALL leagues shown even when empty, so the
               row is a stable map of what the tile covers; selecting an empty league shows a "no
               games" message below rather than silently showing the combined board. */}
@@ -1140,7 +1750,10 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
               the only place with room for a search field — which is what makes "when does Notre
               Dame play" answerable at all. Team search narrows to whoever is on THIS board; the
               cross-sport version lives in the Next Games finder. */}
+          {/* Both filter bars sit inside the 16 gutter like every other block (the bar itself has no
+              side margin, so on its own it ran edge to edge). */}
           {leagueFilter && (
+            <View style={styles.filterGutter}>
             <FilterBar
               title={sport === 'cfb' || sport === 'cbb' ? 'Conference' : 'League'}
               allLabel={S.tennisFilterAll}
@@ -1159,6 +1772,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                 ? { label: 'Only my teams', value: onlyMyTeams, onChange: setOnlyMyTeams }
                 : undefined}
             />
+            </View>
           )}
 
           {/* Golf tournament picker — the SAME bar every other sport uses, pointed at the season.
@@ -1167,6 +1781,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
               people remember, so the list is searchable: typing "masters" beats scrolling 49 rows.
               Dates ride in the hint column where team sports show a game count. */}
           {sport === 'golf' && golfSeason.length > 1 && (
+            <View style={styles.filterGutter}>
             <FilterBar
               title="Tournament"
               allLabel={leaderboard?.isLive ? 'Playing now' : 'Most recent'}
@@ -1180,6 +1795,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
               onChange={(k) => setGolfEventId(k === 'all' ? null : k)}
               searchPlaceholder="Search tournaments"
             />
+            </View>
           )}
 
           {/* "Only my teams" — one toggle, not a team picker. It reads the favourites already
@@ -1193,69 +1809,53 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
               <TouchableOpacity
                 onPress={async () => { await Haptics.selectionAsync(); setOnlyMyTeams(v => !v); }}
                 style={[styles.myTeamsChip, onlyMyTeams && styles.tFilterChipActive]}
-                activeOpacity={0.8}>
-                <Text style={[styles.tFilterChipText, onlyMyTeams && styles.tFilterChipTextActive]}>
-                  {onlyMyTeams ? '★' : '☆'}  Only my teams
-                </Text>
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityState={{ selected: onlyMyTeams }}>
+                <Ionicons name={onlyMyTeams ? 'star' : 'star-outline'} size={14} color={onlyMyTeams ? '#ffffff' : theme.textSecondary} />
+                <T variant="small" weight="bold" style={[styles.tFilterChipText, onlyMyTeams && styles.tFilterChipTextActive]}>
+                  Only my teams
+                </T>
               </TouchableOpacity>
             </View>
           )}
 
-          {/* Game Strip */}
+          {/* 2.0 Today: the selected game as the hero, then the day's games as score rows. A tap on
+              a row selects it (the hero follows), exactly as a card tap did; a tap on the row that
+              is already selected, or on the hero's button, opens the Game view. */}
           {displayGames.length > 0 ? (
-            <View style={styles.gameStripContainer}>
-              <FlatList
-                data={displayGames}
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                keyExtractor={g => g.id}
-                renderItem={({ item }) => (
-                  <GameCard
-                    game={item}
-                    isSelected={selectedGameId === item.id}
-                    isFavorite={isFavGame(favorites, item)}
-                    onPress={async () => { await Haptics.selectionAsync(); setSelectedGameId(item.id); }}
-                    onToggleFavorite={() => {
-                      const game = games.find(g => g.id === item.id);
-                      if (!game) return;
-                      const homeIsFav = isFavTeam(favorites, game.sport, game.homeTeam);
-                      const awayIsFav = isFavTeam(favorites, game.sport, game.awayTeam);
-                      if (homeIsFav || awayIsFav) {
-                        toggleFavorite(game.sport, homeIsFav ? game.homeTeam : game.awayTeam);
-                        return;
-                      }
-                      Alert.alert(
-                        S.favTitle,
-                        S.favMsg,
-                        [
-                          { text: game.awayTeam, onPress: () => toggleFavorite(game.sport, game.awayTeam) },
-                          { text: game.homeTeam, onPress: () => toggleFavorite(game.sport, game.homeTeam) },
-                          { text: S.cancel, style: 'cancel' },
-                        ]
-                      );
-                    }}
-                  />
-                )}
+            <>
+              {selectedGame && renderHero()}
+              <ScoreRows
+                games={displayGames}
+                selectedId={selectedGameId}
+                isFavorite={g => isFavGame(favorites, g)}
+                onPress={async (g) => {
+                  await Haptics.selectionAsync();
+                  if (g.id === selectedGameId) openGame();
+                  else setSelectedGameId(g.id);
+                }}
+                onToggleFavorite={g => onGameStar(g.id)}
+                language={language}
+                statusText={preStatus}
               />
-            </View>
+            </>
           ) : onlyMyTeams && games.length > 0 ? (
             // Emptiness caused by the TEAM filter, not by the schedule. Say which, and offer the
             // way out — otherwise this reads as "no games today" while a full slate sits behind
             // a toggle the user may have forgotten is on.
             <View style={styles.rugbyEmptyLeague}>
-              <Text style={styles.rugbyEmptyLeagueText}>None of your teams are playing here.</Text>
-              <TouchableOpacity onPress={async () => { await Haptics.selectionAsync(); setOnlyMyTeams(false); }} activeOpacity={0.8}>
-                <Text style={styles.showAllLink}>Show all games →</Text>
-              </TouchableOpacity>
+              <T variant="body" weight="semi" tone="secondary" style={{ textAlign: 'center' }}>None of your teams are playing here.</T>
+              <TextLink label="Show all games" onPress={async () => { await Haptics.selectionAsync(); setOnlyMyTeams(false); }} style={{ marginTop: 2 }} />
             </View>
           ) : leagueFilter && leagueFilter.value !== 'all' ? (
             // Merged tile, a specific league selected with no games in-window → "no games".
             // `noLeagueGames` already carries a {league} placeholder in all ten locales, so this
             // reads correctly for Soccer without a single new translation.
             <View style={styles.rugbyEmptyLeague}>
-              <Text style={styles.rugbyEmptyLeagueText}>
+              <T variant="body" weight="semi" tone="secondary" style={{ textAlign: 'center' }}>
                 {S.noLeagueGames.replace('{league}', leagueFilter.leagues.find(l => l.sportKey === leagueFilter.value)?.label ?? '')}
-              </Text>
+              </T>
             </View>
           ) : SPORT_CONFIG[sport]?.liveFormat === 'tennis' && tennisMatches.length > 0 ? (
             // Live tennis — an arm of the in-ScrollView score slot (page scrolls as ONE, so the
@@ -1274,9 +1874,9 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                       onPress={async () => { await Haptics.selectionAsync(); setTennisEvent(opt.key); }}
                       style={[styles.tFilterChip, tennisEvent === opt.key && styles.tFilterChipActive]}
                       activeOpacity={0.8}>
-                      <Text style={[styles.tFilterChipText, tennisEvent === opt.key && styles.tFilterChipTextActive]}>
+                      <T variant="small" weight="bold" style={[styles.tFilterChipText, tennisEvent === opt.key && styles.tFilterChipTextActive]}>
                         {opt.label}
-                      </Text>
+                      </T>
                     </TouchableOpacity>
                   ))}
                 </View>
@@ -1289,9 +1889,9 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                     onPress={async () => { await Haptics.selectionAsync(); setTennisFilter(f); }}
                     style={[styles.tFilterChip, tennisFilter === f && styles.tFilterChipActive]}
                     activeOpacity={0.8}>
-                    <Text style={[styles.tFilterChipText, tennisFilter === f && styles.tFilterChipTextActive]}>
+                    <T variant="small" weight="bold" style={[styles.tFilterChipText, tennisFilter === f && styles.tFilterChipTextActive]}>
                       {f === 'all' ? S.tennisFilterAll : f === 'mens' ? S.tennisFilterMens : S.tennisFilterWomens}
-                    </Text>
+                    </T>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -1322,14 +1922,14 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                             ? <Image source={{ uri: side === 'home' ? item.homeFlag : item.awayFlag }} style={styles.tFlag} resizeMode="contain" />
                             : <View style={styles.tFlagSpacer} />}
                           {(side === 'home' ? item.homeSeed : item.awaySeed) != null &&
-                            <Text style={styles.tSeed}>({side === 'home' ? item.homeSeed : item.awaySeed})</Text>}
-                          <Text style={styles.tTeamName} numberOfLines={1}>{side === 'home' ? item.home : item.away}</Text>
+                            <T variant="small" tone="muted" weight="bold" style={styles.tSeed}>({side === 'home' ? item.homeSeed : item.awaySeed})</T>}
+                          <T variant="body" weight="bold" style={styles.tTeamName} numberOfLines={1}>{side === 'home' ? item.home : item.away}</T>
                         </View>
                         <View style={styles.tSetScores}>
                           {item.sets.map((s, i) => (
-                            <Text key={i} style={[styles.tSetCell, i === lastIdx ? styles.tSetCellCurrent : styles.tSetCellDone]}>
+                            <T key={i} variant="head" tabular tone={i === lastIdx ? 'primary' : 'secondary'} style={styles.tSetCell}>
                               {side === 'home' ? s.home : s.away}
-                            </Text>
+                            </T>
                           ))}
                         </View>
                       </View>
@@ -1342,13 +1942,13 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                         activeOpacity={0.85}>
                         <View style={styles.tTopRow}>
                           <View style={styles.tLiveBadge}>
-                            <View style={styles.tLiveDot} />
-                            <Text style={styles.tLiveText}>LIVE</Text>
-                            {!!item.statusDetail && <Text style={styles.tStatusDetail}>· {item.statusDetail}</Text>}
+                            <LiveDot size={6} />
+                            <T variant="eyebrow" tone="live" style={styles.tLiveText}>LIVE</T>
+                            {!!item.statusDetail && <T variant="eyebrow" tone="muted" style={styles.tStatusDetail}>· {item.statusDetail}</T>}
                           </View>
-                          {!!item.category && <Text style={styles.tLeague} numberOfLines={1}>{item.category}</Text>}
+                          {!!item.category && <T variant="small" tone="muted" weight="semi" style={styles.tLeague} numberOfLines={1}>{item.category}</T>}
                         </View>
-                        {!!caption && <Text style={styles.tCaption} numberOfLines={1}>{caption}</Text>}
+                        {!!caption && <T variant="small" tone="muted" weight="semi" style={styles.tCaption} numberOfLines={1}>{caption}</T>}
                         <View style={styles.tMatchup}>
                           {renderSide('home')}
                           {renderSide('away')}
@@ -1364,7 +1964,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
 
               {/* Eyebrow label — shows only when a match is selected (so it never sits above an empty read) */}
               {selectedTennisMatch && (
-                <Text style={styles.tCurrentSelLabel}>{S.currentSelection.toUpperCase()}</Text>
+                <T variant="eyebrow" tone="accent" style={styles.tCurrentSelLabel}>{S.currentSelection}</T>
               )}
 
               {/* Selected-match detail — NORMAL flow (the page scroll handles it; not independently scrollable) */}
@@ -1387,27 +1987,42 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
             />
           ) : SPORT_CONFIG[sport]?.liveFormat === 'leaderboard' && pickedGolfPreview ? (
             // A future tournament: no field yet, so show what IS known rather than an empty board.
-            <View style={styles.tournamentCard}>
-              <Text style={styles.tournamentText}>🏌️ {pickedGolfPreview.name}</Text>
-              <Text style={styles.golfPreviewLine}>
-                {new Date(pickedGolfPreview.startTime).toLocaleDateString(undefined,
-                  { weekday: 'short', month: 'short', day: 'numeric' })}
-                {pickedGolfPreview.endTime
-                  ? ` – ${new Date(pickedGolfPreview.endTime).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
-                  : ''}
-              </Text>
+            <Card style={styles.tournamentCard}>
+              <View style={styles.infoRow}>
+                <Ionicons name="golf" size={17} color={theme.accentText} />
+                <T variant="body" weight="bold" style={{ flexShrink: 1 }}>{pickedGolfPreview.name}</T>
+              </View>
+              <View style={styles.infoRow}>
+                <Ionicons name="calendar-outline" size={15} color={theme.textMuted} />
+                <T variant="small" weight="semi" tone="secondary" style={{ flexShrink: 1 }}>
+                  {new Date(pickedGolfPreview.startTime).toLocaleDateString(undefined,
+                    { weekday: 'short', month: 'short', day: 'numeric' })}
+                  {pickedGolfPreview.endTime
+                    ? ` - ${new Date(pickedGolfPreview.endTime).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
+                    : ''}
+                </T>
+              </View>
               {!!pickedGolfPreview.courseName && (
-                <Text style={styles.golfPreviewLine}>📍 {pickedGolfPreview.courseName}
-                  {pickedGolfPreview.location ? ` · ${pickedGolfPreview.location}` : ''}</Text>
+                <View style={styles.infoRow}>
+                  <Ionicons name="location-outline" size={15} color={theme.textMuted} />
+                  <T variant="small" weight="semi" tone="secondary" style={{ flexShrink: 1 }}>{pickedGolfPreview.courseName}
+                    {pickedGolfPreview.location ? ` · ${pickedGolfPreview.location}` : ''}</T>
+                </View>
               )}
               {!!pickedGolfPreview.purse && (
-                <Text style={styles.golfPreviewLine}>💰 {pickedGolfPreview.purse}</Text>
+                <View style={styles.infoRow}>
+                  <Ionicons name="cash-outline" size={15} color={theme.textMuted} />
+                  <T variant="small" weight="semi" tone="secondary" style={{ flexShrink: 1 }}>{pickedGolfPreview.purse}</T>
+                </View>
               )}
-            </View>
+            </Card>
           ) : learnMode && learnContext ? (
-            <View style={styles.tournamentCard}>
-              <Text style={styles.tournamentText}>🏆 {learnContext}</Text>
-            </View>
+            <Card style={styles.tournamentCard}>
+              <View style={styles.infoRow}>
+                <Ionicons name="trophy-outline" size={17} color={theme.accentText} />
+                <T variant="body" weight="bold" style={{ flexShrink: 1 }}>{learnContext}</T>
+              </View>
+            </Card>
           ) : !loading ? (
             <EmptyState
               sport={sport}
@@ -1420,25 +2035,48 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
             />
           ) : null}
 
-          {/* Watch Next / Live Now — under the score card, above THE PLAY. Serves the
-              final-game ("Watch Next" 👀) and no-games/off-season ("Live Now" 🔴) states;
-              the scheduled-game case renders its own card beneath the "hasn't started"
-              card below (so it sits under that content). Glanceable; primary tap opens
-              the game (cross-sport reuses handleSportChange's reset path). */}
-          {watchNext && selectedGameState !== 'pre' && !hasAltLiveContent && (
-            <WatchNextCard
-              rec={watchNext}
-              isDiscovery={parentSport(watchNext.sport) !== parentSport(sport)}
-              variant={selectedGameState === 'post' ? 'watch-next' : 'live-now'}
+
+          {/* Watch Next / Live Now suggestion: final game or no games; and for a scheduled game,
+              the "under the Up Next card" variant (the Up Next card is the hero above). */}
+          {renderWatchNextMain()}
+          {selectedGame && selectedGameState === 'pre' && renderWatchNextPre()}
+
+          {/* No game selected: learn mode (Academy button + free ask card), or the line asking
+              the user to pick a game. */}
+          {!selectedGame && learnMode
+            ? renderLearnBlock()
+            : !selectedGame && !loading && displayGames.length > 0
+              ? <EmptyState sport={sport} reason="select-game" language={language} />
+              : null}
+
+          {/* Common Questions — per-sport FAQ. */}
+          {renderFaq()}
+          </>
+         ) : selectedGame ? (
+          <>
+          {/* 2.0 Game view: the poster, then everything the Live page showed for this one game,
+              in the same order and under the same conditions as before. */}
+          {posterHeader && (
+            <ScorePoster
+              header={posterHeader}
+              sport={selectedSport}
+              centerLabel={posterCenter}
               language={language}
-              onOpen={() => openWatchNext(watchNext)}
+              marks={{
+                away: { logo: selectedGame.awayLogo, flag: selectedGame.awayFlag },
+                home: { logo: selectedGame.homeLogo, flag: selectedGame.homeFlag },
+              }}
+              style={styles.gameBlock}
             />
           )}
 
-          {/* Where-to-watch — QUIET variant, high on the LIVE card: a recessive TV reference label
-              near the score, glanceable without scrolling past the play. The PlayCard stays the
-              star (see WatchOn's quiet styling). Live-only + guarded on broadcast data. */}
-          {isLive && !!selectedGame?.broadcasts?.length && (
+          {/* Watch Next for a live game, high on the page (its old place). A finished game's goes
+              under the recap card instead (Anthony, 2026-11-28: recap first). */}
+          {!isFinal && renderWatchNextMain()}
+
+          {/* Where-to-watch — QUIET variant, high on the LIVE game. Live-only + guarded on
+              broadcast data. */}
+          {isLive && !!selectedGame.broadcasts?.length && (
             <WatchOn broadcasts={selectedGame.broadcasts} language={language} variant="quiet" />
           )}
 
@@ -1456,20 +2094,13 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
               ) : recap && hasRecapContent(recap) ? (
                 <RecapCard recap={recap} isPro={caps.isPro} sport={selectedSport} language={language} onUnlock={presentPaywall} />
               ) : !recapLoading ? (
-                <View style={styles.capCard}><Text style={styles.capBody}>{S.recapNoData}</Text></View>
+                <Card style={styles.gameBlock}><T variant="small" tone="secondary">{S.recapNoData}</T></Card>
               ) : null}
-              {/* Cricket replay: a finished match is the PRODUCT surface for delivery-by-delivery
-                  teaching (Cricsheet is post-match), so the tappable Play-by-Play list renders
-                  under the recap for cricket finals only. Other sports' finals are unchanged. */}
-              {sport === 'cricket' && selectedGameId && (
-                <PastPlays
-                  key={`replay-${sport}-${selectedGameId}-${language}-${level}`}
-                  sport={sport}
-                  gameId={selectedGameId}
-                  level={level}
-                  language={language}
-                />
-              )}
+              {/* The suggestion card, after the recap. */}
+              {renderWatchNextMain()}
+              {renderGameFlow()}
+              {/* Story (scoring plays; cricket replay), Numbers, Players. */}
+              {renderSegments()}
             </>
           ) : loading && !result ? (
             <View style={styles.skeleton}>
@@ -1477,37 +2108,7 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
               <View style={[styles.skeletonLine, { width: '90%', height: 14, marginTop: 12 }]} />
             </View>
           ) : explainBlocked ? (
-            // Daily free-explanation cap hit. PRO is the primary ask (filled brand button, first);
-            // the still-free teaching surfaces (Academy + Coach's Corner — NOT cap-gated) sit below as
-            // orange text-links. nbsp before each "→" keeps the arrow from orphaning on a wrap.
-            <View style={styles.capCard}>
-              <Text style={styles.capTitle}>{S.capExplainTitle.replace('{n}', String(caps.DAILY_FREE))}</Text>
-              <Text style={styles.capBody}>{S.capExplainBody}</Text>
-              {/* Locked play sections — mirror PlayCard (THE PLAY / WHY IT MATTERS / THE RULE) +
-                  CoachCard's hardcoded "COACH'S READ" eyebrow. Static skeleton bars via the shared
-                  <LockedSection>; NO real content, NO generation (this branch never fetches). */}
-              <LockedSection label={`🎙️ ${S.thePlay}`} />
-              <LockedSection label={`💡 ${S.whyItMatters}`} />
-              <LockedSection label={`📜 ${S.theRule}`} />
-              <LockedSection label="🧠 COACH'S READ" />
-              {/* PRIMARY — Pro (the conversion ask), reusing the existing paywall trigger. */}
-              <TouchableOpacity style={styles.teaseCta} onPress={presentPaywall} activeOpacity={0.85}>
-                <Text style={styles.capBtnText}>{S.capCta.replace(' →', ' →')}</Text>
-              </TouchableOpacity>
-              {/* SECONDARY — still-free teaching surfaces, as text-links. */}
-              <TouchableOpacity
-                style={styles.capBtnSecondary}
-                onPress={async () => { await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); navigation.navigate('Academy', { sport }); }}
-                activeOpacity={0.7}>
-                <Text style={styles.capBtnSecondaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.9}>{S.capAcademyCta.replace(' →', ' →')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.capBtnSecondary}
-                onPress={async () => { await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); navigation.navigate("Coach's Corner"); }}
-                activeOpacity={0.7}>
-                <Text style={styles.capBtnSecondaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.9}>{S.capCoachCta.replace(' →', ' →')}</Text>
-              </TouchableOpacity>
-            </View>
+            renderExplainCap()
           ) : result ? (
             <Animated.View style={{ opacity: fadeAnim }}>
               {/* Layered Play Card (Step D) — derived headline + core lesson + WHY
@@ -1519,7 +2120,6 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                 sport={sport}
                 language={language}
                 lastUpdated={lastUpdated}
-                answers={answers.filter(a => a.source === 'chip')}
                 feedbackGiven={feedbackGiven}
                 onFeedback={handleFeedback}
               />
@@ -1533,8 +2133,6 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                   // Key on the PLAY (lastPlayKeyRef), not just the game: a genuinely new play remounts
                   // the card → resets expanded/full → refetches the FREE state line and returns to
                   // collapsed (the paid Groq read fires only on the user's next expand — bounds cost).
-                  // Same-play 60s refreshes keep the same key (lastPlayKeyRef only changes on a new
-                  // play, set before setResult), so the card doesn't churn on routine polls.
                   key={`coach|${selectedSport}|${selectedGameId}|${lastPlayKeyRef.current}|${level}|${language}`}
                   sport={selectedSport}
                   gameId={selectedGameId}
@@ -1546,48 +2144,36 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                 />
               )}
 
-              {(sport === 'mlb' || sport === 'nfl' || sport === 'nhl' || sport === 'nba' || sport === 'wnba' || sport === 'cricket') && selectedGameId && (
-                <PastPlays
-                  key={`${sport}-${selectedGameId}-${language}-${level}`}
-                  sport={sport}
-                  gameId={selectedGameId}
-                  level={level}
-                  language={language}
-                />
-              )}
+              {/* 2.0: win chance through the game (football, basketball and baseball; only when the data exists). */}
+              {renderGameFlow()}
 
-              {/* Soccer Match Timeline (Highlightly events from the explain response). Soccer-only;
-                  renders the no-events state intentionally when the match is early/goalless. Free. */}
-              {isSoccer(sport) && (
-                <MatchTimeline
-                  events={result.events || []}
-                  language={language}
-                  teams={selectedGame ? {
-                    home: { name: selectedGame.homeTeamFull ?? selectedGame.homeTeam, logo: selectedGame.homeLogo },
-                    away: { name: selectedGame.awayTeamFull ?? selectedGame.awayTeam, logo: selectedGame.awayLogo },
-                  } : undefined}
-                />
-              )}
+              {/* Story (scoring plays, play-by-play, soccer's match timeline), Numbers, Players. */}
+              {renderSegments()}
 
-              <TouchableOpacity style={styles.shareBtn} onPress={handleShare}>
-                <Text style={styles.shareBtnText}>↑ {S.share}</Text>
-              </TouchableOpacity>
+              <Cta tone="quiet" size="lg" icon="share-outline" label={S.share} onPress={handleShare} haptic={false} style={styles.gameBlock} />
 
               {/* Follow-up Chips */}
-              <View style={styles.followUpSection}>
-                <Text style={styles.followUpTitle}>{S.askFollowUp}</Text>
+              <View style={styles.followUpSection} ref={askSectionRef} collapsable={false}>
+                <T variant="body" weight="bold" style={{ marginBottom: 12 }}>{S.askFollowUp}</T>
                 <View style={styles.chipsWrap}>
                   {[followUps.slice(0, 2), followUps.slice(2, 4)].map((row, i) => (
                     <View key={i} style={styles.chipRow}>
-                      {row.map(q => {
-                        const qLoading = answers.some(a => a.question === q && a.status === 'loading');
+                      {row.map(({ q, icon }) => {
+                        // Asked already about this play: the button keeps its highlight and a tick, and a second tap
+                        // shows the answer that is there (handleFollowUp), not a second copy of it.
+                        const asked = answers.find(a => a.question === q && a.status !== 'error' && (a.playKey ?? '') === lastPlayKeyRef.current);
+                        const qLoading = asked?.status === 'loading';
                         return (
                           <TouchableOpacity
                             key={q}
-                            style={[styles.chip, qLoading && styles.chipActive]}
+                            style={[styles.chip, asked && styles.chipActive]}
                             onPress={() => handleFollowUp(q, 'chip')}
-                            disabled={anyLoading}>
-                            <Text style={[styles.chipText, qLoading && styles.chipTextActive]} numberOfLines={1}>{q}</Text>
+                            disabled={anyLoading}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: !!asked, busy: qLoading }}
+                            accessibilityLabel={q}>
+                            <Ionicons name={asked && !qLoading ? 'checkmark-circle' : icon} size={15} color={asked ? theme.accentText : theme.textSecondary} />
+                            <T variant="small" tone={asked ? 'accent' : 'primary'} weight="medium" numberOfLines={1} style={{ flexShrink: 1 }}>{q}</T>
                           </TouchableOpacity>
                         );
                       })}
@@ -1598,115 +2184,55 @@ export default function LiveScreen({ initialSport, navigation }: LiveScreenProps
                 {qaBlocked ? (
                   // Per-game Q&A cap hit — graceful "keep going" row in place of the ask box.
                   <View style={styles.capInline}>
-                    <Text style={styles.capInlineTitle}>{S.capQaTitle.replace('{n}', String(caps.QA_FREE_PER_GAME))}</Text>
-                    <Text style={styles.capInlineBody}>{S.capQaBody}</Text>
-                    <TouchableOpacity style={styles.capBtn} onPress={presentPaywall} activeOpacity={0.85}>
-                      <Text style={styles.capBtnText}>{S.capCta}</Text>
-                    </TouchableOpacity>
+                    <View style={styles.capTitleRow}>
+                      <Ionicons name="chatbubbles" size={18} color={theme.accentText} />
+                      <T variant="body" weight="bold" style={{ flex: 1 }}>{S.capQaTitle.replace('{n}', String(caps.QA_FREE_PER_GAME))}</T>
+                    </View>
+                    <T variant="small" tone="secondary" style={{ marginBottom: 14 }}>{S.capQaBody}</T>
+                    <Cta size="lg" label={S.capCta} icon="arrow-forward" onPress={presentPaywall} haptic={false} />
                   </View>
                 ) : (
                   <>
                     {/* Free-tier Q&A scarcity pill — amber, prominent, hidden for Pro/trial (∞). */}
                     {selectedGameId && caps.qaLeft(selectedGameId) !== Infinity && (
                       <View style={styles.capPill}>
-                        <Text style={styles.capPillText}>{S.capQaLeft.replace('{n}', String(caps.qaLeft(selectedGameId)))}</Text>
+                        <T variant="small" weight="bold" style={styles.capPillText}>{caps.qaLeft(selectedGameId) === 1 ? S.capQaLeftOne : S.capQaLeft.replace('{n}', String(caps.qaLeft(selectedGameId)))}</T>
                       </View>
                     )}
-                    {/* Discovery hint — only when no typed answer is present/pending under the box */}
-                    {!answers.some(a => a.source === 'ask') && (
-                      <Text style={styles.askHint}>{S.askHint}</Text>
+                    {/* Discovery hint — only until the first answer is present/pending under the box */}
+                    {!answers.length && (
+                      <T variant="small" tone="muted" style={styles.askHint}>{S.askHint}</T>
                     )}
-                    {/* Free-text ask box — typed answers render inline beneath it; chips → card layers */}
+                    {/* Free-text ask box — every answer shows beneath it */}
                     {renderAskBox(S.askPlaceholder)}
                   </>
                 )}
               </View>
             </Animated.View>
-          ) : selectedGame && selectedGameState === 'pre' ? (
-            // Scheduled game — no play yet. The TuneInCard is the pre-game DETAIL card for THIS
-            // selected game (matchup/time/venue/records/probables/weather + first-class Watch-on-TV),
-            // degrading gracefully per sport. The always-on FAQ stays below so the user can explore.
-            // The Watch Next / Live Now card still sits BENEATH: "Watch Next" 👀 when the sport has a
-            // live game to point at, else "Live Now" 🔴 (cross-sport discovery of live alternatives).
+          ) : selectedGameState === 'pre' ? (
+            // Scheduled game — no play yet. The TuneInCard is the pre-game DETAIL card, with the
+            // Watch Next / Live Now card beneath it.
             <>
               <TuneInCard game={selectedGame} language={language} />
-              {watchNext && !hasAltLiveContent && (
-                <WatchNextCard
-                  rec={watchNext}
-                  isDiscovery={parentSport(watchNext.sport) !== parentSport(sport)}
-                  variant={games.some(g => g.state === 'in') ? 'watch-next' : 'live-now'}
-                  language={language}
-                  onOpen={() => openWatchNext(watchNext)}
-                />
-              )}
+              {renderWatchNextPre()}
             </>
           ) : learnMode ? (
-            <View style={styles.learnBlock}>
-              <TouchableOpacity
-                style={styles.learnCtaPill}
-                onPress={async () => {
-                  await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                  navigation.navigate('Academy', { sport });
-                }}
-                activeOpacity={0.7}>
-                <Text style={styles.learnCtaPillText}>{S.capAcademyCta}</Text>
-              </TouchableOpacity>
-              <Text style={styles.learnExplainer}>{learnContext ? S.learnModeFollowAlong : S.learnModeExplainer}</Text>
-              <View style={styles.learnAskCard}>
-                <Text style={styles.learnPrompt}>
-                  {S.askLearnPlaceholder.replace('{sport}', S[SPORT_FULL_NAME[sport]]).replace('…', '')}
-                </Text>
-                {renderAskBox(S.askLearnPlaceholder.replace('{sport}', S[SPORT_FULL_NAME[sport]]))}
-              </View>
-            </View>
+            renderLearnBlock()
           ) : !loading && displayGames.length > 0
             ? <EmptyState sport={sport} reason="select-game" language={language} />
             : null}
 
-          {/* Common Questions — per-sport FAQ. Secondary/educational, so it lives at
-              the bottom; collapsed by default. */}
-          <View style={styles.faqSection}>
-            <TouchableOpacity style={styles.faqHeadingRow} onPress={() => setFaqSectionOpen(v => !v)} activeOpacity={0.7}>
-              <Text style={styles.faqHeading}>{faqsFor(sport).label[language]}</Text>
-              <Text style={styles.faqHeadingChevron}>{faqSectionOpen ? '▾' : '▸'}</Text>
-            </TouchableOpacity>
-            {faqSectionOpen && (
-              <>
-                {(faqExpanded ? faqsFor(sport).questions : faqsFor(sport).questions.slice(0, 4)).map(q => {
-                  const text = q[language] || q.en;
-                  return (
-                    <View key={q.en} style={styles.faqItem}>
-                      <TouchableOpacity style={styles.faqRow} onPress={() => toggleFaq(text)} activeOpacity={0.7}>
-                        <Text style={styles.faqQ}>{text}</Text>
-                        <Text style={styles.faqChevron}>{activeFaq === text ? '−' : '+'}</Text>
-                      </TouchableOpacity>
-                      {activeFaq === text && (
-                        <View style={styles.faqAnswerBox}>
-                          {faqAnswers[text]
-                            ? <Text style={styles.faqAnswer}>{faqAnswers[text]}</Text>
-                            : <Text style={styles.faqThinking}>{S.thinking}</Text>}
-                        </View>
-                      )}
-                    </View>
-                  );
-                })}
-                {faqsFor(sport).questions.length > 4 && (
-                  <TouchableOpacity onPress={() => setFaqExpanded(v => !v)} style={styles.faqMoreBtn}>
-                    <Text style={styles.faqMoreText}>
-                      {faqExpanded ? S.showLess : `${S.showMore} (${faqsFor(sport).questions.length - 4})`}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </>
-            )}
-          </View>
+          {/* Common Questions, as on the old single page (above GAME INFO). */}
+          {renderFaq()}
 
-          {/* Game Information — STATIC reference furniture, DEAD LAST on the page (below the play
-              stack AND Common Questions). Any selected LIVE game; independent of explanation state /
-              free cap; never gated on isPro/caps. The quiet TV row lives up high. */}
-          {isLive && selectedGame && (
+          {/* Game Information — STATIC reference furniture, DEAD LAST on the page. Any selected
+              LIVE game; independent of explanation state / free cap; never gated on isPro/caps. */}
+          {isLive && (
             <TuneInCard game={selectedGame} language={language} variant="context" />
           )}
+          </>
+         ) : null}
+         </View>
         </ScrollView>
 
         {/* Analyze-the-screen (premium #2). gameContext enriches the analysis when a game is
@@ -1748,13 +2274,7 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // Full-screen layer drawn behind `safe`; centers the capture card on-screen
   // (real layout + full opacity for a reliable rasterize) but stays hidden.
   captureLayer: { ...StyleSheet.absoluteFillObject, zIndex: -1, alignItems: 'center', justifyContent: 'center' },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 12 },
-  headerTitle: { fontSize: 22, fontFamily: 'SpaceGrotesk_600SemiBold', color: t.textPrimary },
-  headerTitleAccent: { color: t.accent },
-  headerTagline: { color: t.textMuted, fontSize: 11, fontStyle: 'italic', marginTop: 1 },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   visionBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: t.surface, borderWidth: 1, borderColor: t.borderStrong, alignItems: 'center', justifyContent: 'center' },
-  visionBtnIcon: { fontSize: 18 },
   tabsContainer: { height: 70, marginBottom: 10 },
   sportTabsContent: { paddingHorizontal: 16, gap: 8 },
   sportTab: { alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 14, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, minWidth: 64 },
@@ -1779,21 +2299,14 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   ruleCard: { backgroundColor: t.ruleBg, borderRadius: 16, padding: 16, marginHorizontal: 16, marginBottom: 16, borderLeftWidth: 4, borderLeftColor: t.ruleLabel, borderWidth: 1, borderColor: t.ruleBorder },
   ruleLabel: { color: t.ruleLabel, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8 },
   ruleText: { color: t.ruleText, fontSize: 15, lineHeight: 22 },
-  shareBtn: { marginHorizontal: 16, marginBottom: 16, backgroundColor: t.surface, borderWidth: 1, borderColor: t.borderStrong, borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
-  shareBtnText: { color: t.textPrimary, fontSize: 15, fontWeight: '700' },
   complexityBadge: { alignSelf: 'flex-start', backgroundColor: t.warnBg, borderWidth: 1, borderColor: t.warn, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, marginBottom: 10 },
   complexityText: { color: t.warn, fontSize: 10, fontWeight: '900', letterSpacing: 1 },
-  faqSection: { marginHorizontal: 16, marginTop: 4, marginBottom: 16, backgroundColor: t.surface, borderRadius: 16, borderWidth: 1, borderColor: t.border },
+  faqSection: { marginHorizontal: 16, marginTop: 4, marginBottom: 16, backgroundColor: t.surface, borderRadius: 22, borderWidth: 1, borderColor: t.border },
   faqHeadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 14 },
-  faqHeading: { color: t.textPrimary, fontSize: 14, fontWeight: '800' },
-  faqHeadingChevron: { color: t.textSecondary, fontSize: 13, fontWeight: '800' },
   faqItem: { borderTopWidth: 1, borderTopColor: t.border },
   faqRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 13, gap: 10 },
-  faqQ: { color: t.textSecondary, fontSize: 14, fontWeight: '600', flex: 1, lineHeight: 19 },
-  faqChevron: { color: t.accentText, fontSize: 18, fontWeight: '800', width: 18, textAlign: 'center' },
+  faqQ: { flex: 1 },
   faqAnswerBox: { paddingHorizontal: 14, paddingBottom: 14, paddingTop: 2 },
-  faqAnswer: { color: t.textPrimary, fontSize: 14, lineHeight: 21 },
-  faqThinking: { color: t.textMuted, fontSize: 13, fontStyle: 'italic' },
   // Glossary: clean thin SOLID underline in the accent — reads as a tappable link and
   // renders cleanly on iOS (the dotted version looked ragged, esp. under hyphenated
   // terms like "at-bat"). Inherits the surrounding text's size/weight/lineHeight;
@@ -1807,40 +2320,35 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   glossaryDefClose: { color: t.textMuted, fontSize: 16, fontWeight: '700', paddingHorizontal: 4 },
   glossaryDefText: { color: t.textPrimary, fontSize: 14, lineHeight: 21 },
   faqMoreBtn: { paddingVertical: 12, alignItems: 'center', borderTopWidth: 1, borderTopColor: t.border },
-  faqMoreText: { color: t.accentText, fontSize: 13, fontWeight: '700' },
   // Carded to match the other sections (was a bare padded block that ran into Share above).
-  followUpSection: { marginHorizontal: 16, marginBottom: 16, padding: 16, backgroundColor: t.surface, borderRadius: 16, borderWidth: 1, borderColor: t.border },
-  followUpTitle: { color: t.textPrimary, fontSize: 16, fontWeight: '800', marginBottom: 12 },
+  followUpSection: { marginHorizontal: 16, marginBottom: 16, padding: 16, backgroundColor: t.surface, borderRadius: 22, borderWidth: 1, borderColor: t.border },
   // Off-season educational ask block
   learnBlock: { marginTop: 8, paddingHorizontal: 16 },
-  learnAskCard: { marginTop: 8, padding: 16, backgroundColor: t.surface, borderRadius: 16, borderWidth: 1, borderColor: t.border },
-  learnPrompt: { color: t.textPrimary, fontSize: 16, fontWeight: '800', textAlign: 'center', marginTop: 4, marginBottom: 12 },
+  learnPrompt: { textAlign: 'center', marginTop: 4 },
   // Header status chip (small).
   // Empty-state body CTA (enlarged, full-width, centered).
-  learnCtaPill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch', backgroundColor: t.accent + '22', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: t.accent + '55' },
-  learnCtaPillText: { color: t.accent, fontSize: 14, fontWeight: '800', letterSpacing: 0.3, textAlign: 'center' },
+  learnCtaPill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, alignSelf: 'stretch', backgroundColor: t.accent + '22', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 999, borderWidth: 1, borderColor: t.accent + '55' },
   learnBadge: { alignSelf: 'flex-start', backgroundColor: t.accent, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, marginBottom: 8 },
   learnBadgeText: { color: t.onAccent, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 },
-  learnExplainer: { color: t.textSecondary, fontSize: 13, textAlign: 'center', marginBottom: 12 },
-  tournamentCard: { marginHorizontal: 16, marginBottom: 10, padding: 16, borderRadius: 14, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
-  golfPreviewLine: { color: t.textSecondaryOnDark, fontSize: 14, fontWeight: '600', marginTop: 6, textAlign: 'center' },
-  tournamentText: { color: t.textPrimary, fontSize: 15, fontWeight: '700' },
+  learnExplainer: { textAlign: 'center', marginTop: 12, marginBottom: 12 },
+  tournamentCard: { marginHorizontal: 16, marginBottom: 10, gap: 6 },
+  infoRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 
   // Live-tennis (single-scroll page): inline filter row + a bounded internally-scrolling match-list card.
   tFilterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
   tFilterWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
   myTeamsRow: { flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 8 },
-  showAllLink: { color: t.accent, fontSize: 13, fontWeight: '800', marginTop: 8 },
+  filterGutter: { paddingHorizontal: SPACE.gutter },
   myTeamsChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
     paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20,
     backgroundColor: t.surface, borderWidth: 1, borderColor: t.border,
   },
   tFilterChip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
   tFilterChipActive: { backgroundColor: t.accent, borderColor: t.accent },
-  tFilterChipText: { color: t.textSecondary, fontSize: 13, fontWeight: '700' },
+  tFilterChipText: { color: t.textSecondary },
   tFilterChipTextActive: { color: '#ffffff' },
   rugbyEmptyLeague: { paddingHorizontal: 16, paddingVertical: 28, alignItems: 'center' },
-  rugbyEmptyLeagueText: { color: t.textSecondary, fontSize: 15, fontWeight: '600', textAlign: 'center' },
   // Bounded "match list" well — subtle surfaceAlt band + hairline edges, clips its inner scroll so it
   // reads as a distinct compact list region within the page (inner tMatchCards keep their own chrome).
   // Transparent bounded list — the dark-blue tMatchCards show directly on the page bg (distinct cards,
@@ -1848,18 +2356,17 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   tListCard: { maxHeight: 340, overflow: 'hidden' },
   // Light-blue handle divider — section break between the match list and the detail card below.
   tListDivider: { height: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: t.border, marginTop: 8, marginBottom: 10 },
-  tCurrentSelLabel: { color: t.accent, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 8, marginHorizontal: 16 },
+  tCurrentSelLabel: { marginBottom: 8, marginHorizontal: 16 },
 
   // Live-tennis match selector — VERTICAL stacked cards mirroring GameCard (topRow/matchup tokens).
-  tMatchCard: { marginHorizontal: 16, marginBottom: 12, padding: 14, borderRadius: 14, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
+  tMatchCard: { marginHorizontal: 16, marginBottom: 12, padding: 14, borderRadius: 22, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border },
   tMatchCardSel: { borderColor: t.accent, borderWidth: 2 },           // selected → accent border (GameCard pattern)
   tTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   tLiveBadge: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  tLiveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: t.live },
-  tLiveText: { color: t.live, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
-  tStatusDetail: { color: t.textMuted, fontSize: 10, fontWeight: '700', letterSpacing: 0.5, marginLeft: 2 },
-  tLeague: { color: t.textMuted, fontSize: 11, fontWeight: '600', flex: 1, textAlign: 'right', marginLeft: 8 },
-  tCaption: { color: t.textMuted, fontSize: 11, fontWeight: '600', marginTop: -2, marginBottom: 8 }, // round · court
+  tLiveText: { fontSize: 10, letterSpacing: 1 },
+  tStatusDetail: { fontSize: 10, letterSpacing: 0.5, marginLeft: 2 },
+  tLeague: { fontSize: 11, flex: 1, textAlign: 'right', marginLeft: 8 },
+  tCaption: { fontSize: 11, marginTop: -2, marginBottom: 8 }, // round · court
   tMatchup: { gap: 6 },                                                // two teamRows, 6px gap (GameCard.matchup)
   tTeamRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   tTeamLeft: { flexDirection: 'row', alignItems: 'center', flex: 1, gap: 7, marginRight: 8 },
@@ -1867,21 +2374,17 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   tServeDotSpacer: { width: 7, height: 7 },                            // keep names aligned when not serving
   tFlag: { width: 22, height: 16, borderRadius: 2 },                   // mirrors GameCard logo treatment (contain)
   tFlagSpacer: { width: 22, height: 16 },                              // reserve space when a flag is absent
-  tSeed: { color: t.textMuted, fontSize: 13, fontWeight: '700' },      // ESPN-style "(4)" before the name
-  tTeamName: { color: t.textPrimary, fontSize: 15, fontWeight: '700', flexShrink: 1 }, // GameCard teamName bumped 13→15
+  tSeed: { fontSize: 13 },      // ESPN-style "(4)" before the name
+  tTeamName: { flexShrink: 1 },
   tSetScores: { flexDirection: 'row', gap: 6 },
-  tSetCell: { width: 18, textAlign: 'center', fontSize: 16, fontVariant: ['tabular-nums'] },
-  tSetCellDone: { color: t.textSecondary, fontWeight: '700' },
-  tSetCellCurrent: { color: t.textPrimary, fontWeight: '900' },        // in-progress set stands out
+  tSetCell: { width: 18, textAlign: 'center', fontSize: 20, lineHeight: 22 },
   // Scheduled-game "hasn't started yet" card (Bug 1) — neutral navy surface; the future
   // Live Now card can sit alongside this in the same slot.
   chipsWrap: { gap: 8 },                          // column of rows; 8px gap between the two rows
   chipRow: { flexDirection: 'row', gap: 8 },      // two chips per row, 8px gap between them
-  chip: { flex: 1, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, alignItems: 'center' },
+  chip: { flex: 1, flexDirection: 'row', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, alignItems: 'center', justifyContent: 'center' },
   chipActive: { backgroundColor: t.surfaceActive, borderColor: t.accent },
-  chipText: { color: t.textPrimary, fontSize: 13, fontWeight: '500' },
-  chipTextActive: { color: t.accentText },
-  askHint: { color: t.textMuted, fontSize: 12, lineHeight: 16, marginTop: 12 },
+  askHint: { fontSize: 12, lineHeight: 16, marginTop: 12 },
   // Free-tier caps — subtle indicator + the graceful "keep going" blocked states (brand
   // navy/orange; celebratory, not error-toned). Shared orange CTA → RC drop-in paywall.
   // Scarcity pill — amber, padded, self-aligned so it hugs its content (not full-width). Static
@@ -1891,29 +2394,17 @@ const makeStyles = (t: Theme) => StyleSheet.create({
     paddingVertical: 6, paddingHorizontal: 14, borderRadius: 999,
     backgroundColor: 'rgba(245,166,35,0.14)', borderWidth: 1, borderColor: 'rgba(245,166,35,0.40)',
   },
-  capPillText: { color: '#F5A623', fontSize: 13, fontWeight: '800', letterSpacing: 0.2 },
-  capCard: { marginHorizontal: 16, marginBottom: 16, padding: 20, backgroundColor: t.surface, borderRadius: 16, borderWidth: 1, borderColor: t.border, borderLeftWidth: 4, borderLeftColor: t.accent, alignItems: 'flex-start' },
-  capTitle: { color: t.textPrimary, fontSize: 18, fontWeight: '800', lineHeight: 24, marginBottom: 8 },
-  capBody: { color: t.textSecondary, fontSize: 14, lineHeight: 21, marginBottom: 16 },
-  capInline: { marginTop: 12, padding: 14, backgroundColor: t.explanationBg, borderRadius: 12, borderWidth: 1, borderColor: t.border, borderLeftWidth: 4, borderLeftColor: t.accent },
-  capInlineTitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 6 },
-  capInlineBody: { color: t.textSecondary, fontSize: 13, lineHeight: 19, marginBottom: 14 },
-  capBtn: { backgroundColor: t.accent, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 18, alignSelf: 'stretch', alignItems: 'center' },
-  capBtnText: { color: '#ffffff', fontSize: 15, fontWeight: '800' },
-  // Capped-tease Pro CTA — like capBtn but with a top margin (it follows the locked skeleton rows).
-  teaseCta: { backgroundColor: t.accent, borderRadius: 12, paddingVertical: 13, paddingHorizontal: 18, alignSelf: 'stretch', alignItems: 'center', marginTop: 18 },
-  // Secondary text-links (Academy / Coach's Corner) — no fill, full-width centered so long labels wrap
-  // cleanly under the filled Pro button; orange, visually subordinate to the primary Pro button.
-  capBtnSecondary: { alignSelf: 'stretch', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 12, marginTop: 10 },
-  capBtnSecondaryText: { color: t.accentText, fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  capPillText: { color: '#F5A623', letterSpacing: 0.2 },
+  // 2.0 view parts.
+  hidden: { display: 'none' },
+  folded: { height: 0, overflow: 'hidden', opacity: 0 },
+  gameBlock: { marginHorizontal: SPACE.gutter, marginBottom: 16 },
+  heroOpenRow: { marginHorizontal: 16, marginTop: -4, marginBottom: 18 },
+  capTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  capInline: { marginTop: 12, padding: 14, backgroundColor: t.surfaceAlt, borderRadius: 16, borderWidth: 1, borderColor: t.border },
   askRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
-  askInput: { flex: 1, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, color: t.textPrimary, fontSize: 14 },
+  askInput: { flex: 1, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, color: t.textPrimary, fontSize: 14, fontFamily: FONT.text },
   askSend: { width: 44, height: 44, borderRadius: 12, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' },
   askSendDisabled: { backgroundColor: t.surfaceAlt, borderWidth: 1, borderColor: t.border },
-  askSendText: { color: t.onAccent, fontSize: 18, fontWeight: '900' },
   thinkingRow: { marginTop: 16, alignItems: 'center' },
-  thinkingText: { color: t.textMuted, fontSize: 13, fontStyle: 'italic' },
-  answerCard: { marginTop: 16, padding: 16, backgroundColor: t.surfaceAlt, borderRadius: 14, borderWidth: 1, borderColor: t.border },
-  answerHeader: { color: t.accentText, fontSize: 13, fontWeight: '700', marginBottom: 8 },
-  answerText: { color: t.textSecondary, fontSize: 15, lineHeight: 23 },
 });

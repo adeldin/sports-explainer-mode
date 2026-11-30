@@ -16,7 +16,7 @@ import type { NormalizedGameData, MatchEvent } from './dataProvider';
 // changes — old keys are then abandoned (never read again) and TTL out, no manual migration.
 //   ASK_NS     — bump when the Q&A ('ask') prompt changes.
 //   EXPLAIN_NS — bump when the cached live-explain teaching prompt changes.
-export const ASK_NS = 'v1';        // unchanged — preserves the proven v1:ask:* keys
+export const ASK_NS = 'v2';        // v2: play-specific answers are keyed by their play (contextSig); v1 answers are abandoned
 export const EXPLAIN_NS = 'v5';    // v5 (RND-69): soccer moved off the situation key onto the exact-play
                                    // key, every prompt gained a score rule and a play-match rule, and
                                    // long dashes are stripped. v4 entries could hold a wrong play or an
@@ -214,7 +214,25 @@ export function normalizeQuestion(q: string): string {
     .trim();
 }
 
-// Q&A cache key from the normalized question.
-export function askKey(p: { sport: string; level: string; lang: string; normQuestion: string }): string {
-  return `${ASK_NS}:ask:${p.sport}:${p.level}:${p.lang}:${p.normQuestion.replace(/ /g, '_')}`;
+// A short, stable fingerprint of the play an 'ask' was about (the "context" the client sends: the
+// play's explanation). FNV-1a over the lowercased, whitespace-collapsed text, in base 36. Empty
+// context (FAQ rows, learn mode, general questions) gives '' and the question-only key below.
+export function contextSig(context: unknown): string {
+  const c = (typeof context === 'string' ? context : '').toLowerCase().replace(/\s+/g, ' ').trim();
+  if (!c) return '';
+  let h = 0x811c9dc5;
+  for (let i = 0; i < c.length; i++) {
+    h ^= c.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+// Q&A cache key from the normalized question, plus the play's fingerprint when the question was
+// asked about a play. Without it, "Why it mattered" (a fixed button, the same words for every user)
+// was answered once and that answer was then served for 24 hours to everyone on the same sport and
+// level, whatever play they were watching: a free kick got yesterday's answer about a long shot.
+export function askKey(p: { sport: string; level: string; lang: string; normQuestion: string; ctxSig?: string }): string {
+  const base = `${ASK_NS}:ask:${p.sport}:${p.level}:${p.lang}:${p.normQuestion.replace(/ /g, '_')}`;
+  return p.ctxSig ? `${base}:c${p.ctxSig}` : base;
 }

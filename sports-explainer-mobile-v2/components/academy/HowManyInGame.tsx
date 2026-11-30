@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
 import type { StyleProp, TextStyle } from 'react-native';
 import { Circle, Ellipse } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
@@ -7,7 +7,8 @@ import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton } from '../FieldEngine';
+import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, ToolButton } from './kit';
+import { T, RADIUS, FONT } from '../ui2';
 import { RugbyPitch, RugbyBall, PitchLabel, BurstRing, RUGBY, RUGBY_TAG, RUGBY_PITCH_RATIO } from './fields/RugbyPitch';
 import {
   SCENARIOS, SEND_OPTIONS, POOL_LABELS, R_ACTOR, VERDICT_TAG,
@@ -64,7 +65,7 @@ function buildScript(s: HMIScenario, n: SendN): Script {
     poolLegs: pool.map(() => []), jackLegs: s.jackals.map(() => []), hovLegs: s.hover.map(() => []),
     ball: [], labels: [], bursts: [], prompts: [],
   };
-  sc.prompts.push({ at: 0, text: n === 0 ? 'Nobody goes in — trusting the placement…' : `Sending ${n}…` });
+  sc.prompts.push({ at: 0, text: n === 0 ? 'Nobody goes in: trusting the placement…' : `Sending ${n}…` });
 
   let outcomeAt: number;
   if (n === 0) {
@@ -104,7 +105,7 @@ function buildScript(s: HMIScenario, n: SendN): Script {
     });
     // Beat 2 — the ledger: whoever you did NOT spend jogs out and joins the wide line.
     const nextAt = outcomeAt + 600;
-    sc.prompts.push({ at: nextAt, text: 'Ball secured — now <b>look wide</b>…' });
+    sc.prompts.push({ at: nextAt, text: 'Ball secured. Now <b>look wide</b>…' });
     const slots = s.wideSlots.slice(s.preWideN, s.preWideN + (POOL_LABELS.length - n));
     for (let i = n; i < POOL_LABELS.length; i++) {
       const slot = slots[i - n];
@@ -127,7 +128,7 @@ function buildScript(s: HMIScenario, n: SendN): Script {
 
 function Rich({ text, style, boldStyle }: { text: string; style: StyleProp<TextStyle>; boldStyle: StyleProp<TextStyle> }) {
   const parts = text.split(/<\/?b>/);
-  return <Text style={style}>{parts.map((p, i) => (i % 2 ? <Text key={i} style={boldStyle}>{p}</Text> : p))}</Text>;
+  return <T variant="body" weight="semi" style={style}>{parts.map((p, i) => (i % 2 ? <T key={i} variant="body" style={[style, boldStyle]}>{p}</T> : p))}</T>;
 }
 
 export default function HowManyInGame(_props: AcademyGameProps) {
@@ -245,18 +246,18 @@ export default function HowManyInGame(_props: AcademyGameProps) {
   const promptText = phase === 'idle'
     ? s.prompt
     : showVerdict
-      ? 'The ruck is a <b>market</b> — you just saw what your spend bought.'
+      ? 'The ruck is a <b>market</b>: you just saw what your spend bought.'
       : (sc?.prompts.filter(p => e >= p.at).pop()?.text ?? s.prompt);
   const prompt = <View style={[styles.prompt, landscape && styles.promptLs]}><Rich text={promptText} style={[styles.promptTxt, landscape && styles.promptTxtLs]} boldStyle={styles.promptBold} /></View>;
-  const hintText = showVerdict ? 'Reset, or pick another tackle.' : "Threat over the ball first — then count what's wide.";
+  const hintText = showVerdict ? 'Reset, or pick another tackle.' : "Threat over the ball first, then count what's wide.";
   const pills = <ScenarioPills wrap={landscape} items={SCENARIOS.map((x, i) => ({ key: String(i), name: x.tab }))} currentKey={String(idx)} onSelect={k => resetTo(Number(k))} />;
   const legend = (
     <View style={[styles.legend, landscape && styles.legendLs]}>
-      <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: RUGBY.att }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Attack (going right)</Text></View>
-      <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: RUGBY.def }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Defense</Text></View>
-      <View style={styles.legendItem}><View style={[styles.legendDot, styles.legendRing, { backgroundColor: RUGBY.def }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Jackal — on his feet, hands on the ball</Text></View>
-      <View style={styles.legendItem}><View style={[styles.legendPill, { backgroundColor: RUGBY.att }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Tackled carrier (on the ground)</Text></View>
-      <View style={styles.legendItem}><View style={[styles.legendPill, { backgroundColor: RUGBY.def }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Tackler (on the ground)</Text></View>
+      <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: RUGBY.att }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Attack (going right)</T></View>
+      <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: RUGBY.def }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Defense</T></View>
+      <View style={styles.legendItem}><View style={[styles.legendDot, styles.legendRing, { backgroundColor: RUGBY.def }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Jackal: on his feet, hands on the ball</T></View>
+      <View style={styles.legendItem}><View style={[styles.legendPill, { backgroundColor: RUGBY.att }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Tackled carrier (on the ground)</T></View>
+      <View style={styles.legendItem}><View style={[styles.legendPill, { backgroundColor: RUGBY.def }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>Tackler (on the ground)</T></View>
     </View>
   );
   // The legend, in the shell's under-field strip — a compact wrap row sized to the field width.
@@ -264,31 +265,38 @@ export default function HowManyInGame(_props: AcademyGameProps) {
   const judgeButtons = (
     <View style={styles.judgeWrap}>
       {SEND_OPTIONS.map(o => (
-        <TouchableOpacity key={o.n} style={[styles.judgeBtn, landscape && styles.judgeBtnLs]} activeOpacity={0.85} onPress={() => choose(o.n)}>
-          <Text style={[styles.judgeTxt, landscape && styles.judgeTxtLs]}>{o.title}</Text>
-          <Text style={[styles.judgeSub, landscape && styles.judgeSubLs]}>{o.sub}</Text>
+        <TouchableOpacity
+          key={o.n}
+          style={[styles.judgeBtn, landscape && styles.judgeBtnLs]}
+          activeOpacity={0.85}
+          onPress={() => choose(o.n)}
+          accessibilityRole="button"
+          accessibilityLabel={`${o.title}, ${o.sub}`}>
+          <T variant="body" tone="onAccent" style={[styles.judgeTxt, landscape && styles.judgeTxtLs]}>{o.title}</T>
+          <T variant="small" tone="onAccent" style={[styles.judgeSub, landscape && styles.judgeSubLs]}>{o.sub}</T>
         </TouchableOpacity>
       ))}
     </View>
   );
   const verdictCard = showVerdict && grade ? (
     <View style={styles.verdict}>
-      <Text style={[styles.vtag, grade.k === 'good' ? styles.vtagGood : grade.k === 'ok' ? styles.vtagOk : styles.vtagBad]}>
-        {VERDICT_TAG[grade.k]}
-      </Text>
-      <Text style={styles.vtitle}>{grade.t}</Text>
-      <Text style={styles.vbody}>{grade.b}</Text>
-      <Text style={styles.readLbl}>COACH'S READ</Text>
+      {/* Result chip in the kit ResultTag shape, keeping the rugby set's own three tag colours. */}
+      <View style={styles.vtagRow}>
+        <View style={[styles.vtag, grade.k === 'good' ? styles.vtagGood : grade.k === 'ok' ? styles.vtagOk : styles.vtagBad]}>
+          <T variant="eyebrow" numberOfLines={1} style={[styles.vtagTxt, grade.k === 'good' ? styles.vtagGoodTxt : grade.k === 'ok' ? styles.vtagOkTxt : styles.vtagBadTxt]}>
+            {VERDICT_TAG[grade.k]}
+          </T>
+        </View>
+      </View>
+      <T variant="body" weight="bold" style={styles.vtitle}>{grade.t}</T>
+      <T variant="body" tone="secondary" style={styles.vbody}>{grade.b}</T>
+      <T variant="eyebrow" tone="muted" style={styles.readLbl}>COACH'S READ</T>
       <DifficultyTabs level={level} onSelect={setLevel} compact={landscape} />
-      <Text style={styles.vread}>{s.why[depth]}</Text>
+      <T variant="body" tone="secondary" style={styles.vread}>{s.why[depth]}</T>
     </View>
   ) : null;
-  const hint = <Text style={[styles.hint, landscape && styles.hintLs]}>{hintText}</Text>;
-  const resetBtn = (
-    <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={() => resetTo(idx)}>
-      <Text style={styles.ghostTxt} numberOfLines={1}>↺ Reset</Text>
-    </TouchableOpacity>
-  );
+  const hint = <T variant="small" tone="secondary" style={[styles.hint, landscape && styles.hintLs]}>{hintText}</T>;
+  const resetBtn = <ToolButton label="Reset" icon="refresh" style={styles.ghostBtn} onPress={() => resetTo(idx)} />;
   const lsFooter = showVerdict ? (
     <View style={styles.lsPostRow}>
       {resetBtn}
@@ -334,41 +342,46 @@ export default function HowManyInGame(_props: AcademyGameProps) {
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
   content: { padding: 16, paddingBottom: 40, gap: 10 },
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
+  prompt: { backgroundColor: t.surface, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: t.border },
   promptLs: { padding: 9 },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
+  promptTxt: { fontSize: 14, lineHeight: 20 },
   promptTxtLs: { fontSize: 12.5, lineHeight: 17 },
-  promptBold: { color: t.accentText, fontWeight: '800' },
+  promptBold: { color: t.accentText, fontFamily: FONT.textBold },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6 },
   legendLs: { gap: 7, marginTop: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
   legendRing: { borderWidth: 2.5, borderColor: RUGBY.amber },
   legendPill: { width: 16, height: 8, borderRadius: 6 },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
-  legendTxtLs: { fontSize: 10 },
+  legendTxt: { fontSize: 11.5, lineHeight: 15 },
+  legendTxtLs: { fontSize: 10, lineHeight: 13 },
   lsLegendUnder: { minHeight: LS_BELOW_RESERVE, paddingTop: 4, justifyContent: 'center' },
   judgeWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  judgeBtn: { flexGrow: 1, flexBasis: '45%', minHeight: 52, backgroundColor: t.accent, borderRadius: 12, paddingVertical: 9, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+  // Send buttons: the CallButton shape (fully round, accent) with a second line under the call.
+  judgeBtn: { flexGrow: 1, flexBasis: '45%', minHeight: 52, backgroundColor: t.accent, borderRadius: RADIUS.pill, paddingVertical: 9, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
   judgeBtnLs: { minHeight: 46, paddingVertical: 8 },
-  judgeTxt: { color: '#fff', fontSize: 14, fontWeight: '800' },
-  judgeTxtLs: { fontSize: 13 },
-  judgeSub: { color: '#fff', fontSize: 10.5, fontWeight: '600', opacity: 0.85, marginTop: 2, textAlign: 'center' },
-  judgeSubLs: { fontSize: 10 },
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: t.border },
-  vtag: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 8 },
-  vtagGood: { backgroundColor: RUGBY_TAG.goodBg, color: RUGBY_TAG.good },
-  vtagOk: { backgroundColor: RUGBY_TAG.okBg, color: RUGBY_TAG.ok },
-  vtagBad: { backgroundColor: RUGBY_TAG.badBg, color: RUGBY_TAG.bad },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20, marginBottom: 6 },
-  readLbl: { color: t.textMuted, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, marginTop: 2 },
-  vread: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
-  hint: { color: t.textSecondaryOnDark, fontSize: 12, marginTop: 4, flexShrink: 1 },
-  hintLs: { fontSize: 10.5, marginTop: 2 },
+  judgeTxt: { fontFamily: FONT.textBold, fontSize: 14.5, lineHeight: 19, textAlign: 'center' },
+  judgeTxtLs: { fontSize: 13, lineHeight: 17 },
+  judgeSub: { fontSize: 11, lineHeight: 14, opacity: 0.85, marginTop: 1, textAlign: 'center' },
+  judgeSubLs: { fontSize: 10, lineHeight: 13 },
+  verdict: { backgroundColor: t.surface, borderRadius: RADIUS.card, padding: 16, borderWidth: 1, borderColor: t.border },
+  vtagRow: { flexDirection: 'row', marginBottom: 10 },
+  vtag: { borderRadius: RADIUS.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  vtagTxt: { letterSpacing: 0.8 },
+  vtagGood: { backgroundColor: RUGBY_TAG.goodBg },
+  vtagGoodTxt: { color: RUGBY_TAG.good },
+  vtagOk: { backgroundColor: RUGBY_TAG.okBg },
+  vtagOkTxt: { color: RUGBY_TAG.ok },
+  vtagBad: { backgroundColor: RUGBY_TAG.badBg },
+  vtagBadTxt: { color: RUGBY_TAG.bad },
+  vtitle: { fontSize: 16, lineHeight: 21, marginBottom: 4 },
+  vbody: { fontSize: 14, lineHeight: 21, marginBottom: 6 },
+  readLbl: { marginTop: 4 },
+  vread: { fontSize: 14, lineHeight: 21 },
+  hint: { fontSize: 12, lineHeight: 16, marginTop: 4, flexShrink: 1 },
+  hintLs: { fontSize: 10.5, lineHeight: 14, marginTop: 2 },
   controlsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, minHeight: 44, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
+  ghostBtn: { alignSelf: 'center', minHeight: 44, paddingHorizontal: 12 },
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', minHeight: 44, justifyContent: 'center', paddingVertical: 10 },
 });

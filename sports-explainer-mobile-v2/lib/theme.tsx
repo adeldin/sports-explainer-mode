@@ -17,9 +17,9 @@ export interface Theme {
 
   textPrimary: string;
   textSecondary: string;
-  // Secondary text tuned for DARK surfaces (field-module chrome / navy cards). In the dark theme
-  // textSecondary (#6b7690) is too dark on navy; this is a lighter value that clears AA. In the light
-  // theme it equals the normal secondary (its surfaces are light). Use on themed-card secondary text.
+  // Secondary text tuned for DARK surfaces (field-module chrome / navy cards). Since the 2.0 tokens
+  // the dark textSecondary is already light enough on navy, so both themes set this equal to
+  // textSecondary. Kept so existing screens still compile.
   textSecondaryOnDark: string;
   textMuted: string;
   placeholderText: string;
@@ -31,6 +31,13 @@ export interface Theme {
   // distinct "next action," not another orange explanation card. Not used elsewhere.
   accentCool: string;
   accentCoolLight: string;
+
+  // 2.0: marker yellow means "the coach can explain this" (and the one moment a screen wants the
+  // eye on). Orange stays for actions and brand only. markerText is the marker used AS text (darker
+  // in light mode so it reads on white); onMarker is text drawn ON a marker fill.
+  marker: string;
+  markerText: string;
+  onMarker: string;
 
   live: string;
   liveSoftBg: string;
@@ -71,24 +78,27 @@ export const brand = {
 export const darkTheme: Theme = {
   mode: 'dark',
   statusBar: 'light-content',
-  background: '#0d1b3e',
-  surface: '#1a2d52',
-  surfaceAlt: '#142544',
-  surfaceActive: '#243b6a',
-  border: '#2a3a5e',
-  borderStrong: '#3a4d75',
-  textPrimary: '#ffffff',
-  textSecondary: '#6b7690',
-  textSecondaryOnDark: '#aab4cb',
-  textMuted: '#6b7690',
+  background: '#0A1226',
+  surface: '#111C38',
+  surfaceAlt: '#17254A',
+  surfaceActive: '#1D2E5A',
+  border: '#1F2B4D',
+  borderStrong: '#2C3B63',
+  textPrimary: '#F4F6FA',
+  textSecondary: '#97A3BF',
+  textSecondaryOnDark: '#97A3BF',
+  textMuted: '#7C89A8',
   placeholderText: '#8b94a8',
-  accent: '#E87722',
-  accentText: '#F5A623',
-  onAccent: '#0d1b3e',
+  accent: '#F08A2E',
+  accentText: '#F6A04D',
+  onAccent: '#1B0E00',
   accentCool: '#14B8A6',
   accentCoolLight: '#2DD4BF',
-  live: '#E87722',
-  liveSoftBg: '#2a1a08',
+  marker: '#FFD23F',
+  markerText: '#FFD23F',
+  onMarker: '#1A1400',
+  live: '#FF5A4D',
+  liveSoftBg: '#2A1214',
   warn: '#ff5400',
   warnBg: '#241406',
   explanationBg: '#0a1733',
@@ -101,30 +111,33 @@ export const darkTheme: Theme = {
   ruleBorder: '#4a2f14',
   ruleLabel: '#E87722',
   ruleText: '#ffc9a0',
-  scrim: 'rgba(0,0,0,0.5)',
+  scrim: 'rgba(4,8,20,0.55)',
 };
 
 export const lightTheme: Theme = {
   mode: 'light',
   statusBar: 'dark-content',
-  background: '#f4f5f7',
-  surface: '#ffffff',
-  surfaceAlt: '#eef0f3',
-  surfaceActive: '#fdeede',
-  border: '#e4e7ec',
-  borderStrong: '#d4d8df',
-  textPrimary: '#11151c',
-  textSecondary: '#5b6573',
-  textSecondaryOnDark: '#5b6573',
-  textMuted: '#95a0ad',
+  background: '#EEF1F6',
+  surface: '#FFFFFF',
+  surfaceAlt: '#E6EAF2',
+  surfaceActive: '#FCEBDD',
+  border: '#DCE1EA',
+  borderStrong: '#C9D0DC',
+  textPrimary: '#0E1B3D',
+  textSecondary: '#586583',
+  textSecondaryOnDark: '#586583',
+  textMuted: '#7F8AA3',
   placeholderText: '#8896a8',
   accent: '#E87722',
-  accentText: '#C2611A',
-  onAccent: '#0d1b3e',
+  accentText: '#C2570A',
+  onAccent: '#1B0E00',
   accentCool: '#14B8A6',
   accentCoolLight: '#2DD4BF',
-  live: '#E87722',
-  liveSoftBg: '#fdeede',
+  marker: '#F2B705',
+  markerText: '#8A5F00',
+  onMarker: '#1A1400',
+  live: '#D92B1E',
+  liveSoftBg: '#FCE4E2',
   warn: '#d9480f',
   warnBg: '#fff3e8',
   explanationBg: '#ffffff',
@@ -137,7 +150,7 @@ export const lightTheme: Theme = {
   ruleBorder: '#ffd9b8',
   ruleLabel: '#C2521A',
   ruleText: '#8a3f14',
-  scrim: 'rgba(0,0,0,0.35)',
+  scrim: 'rgba(14,27,61,0.28)',
 };
 
 interface Ctx {

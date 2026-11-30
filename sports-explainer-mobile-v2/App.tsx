@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react';
-import { View, Text } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SplashScreen from 'expo-splash-screen';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -14,6 +13,17 @@ import {
   SpaceGrotesk_600SemiBold,
   SpaceGrotesk_700Bold,
 } from '@expo-google-fonts/space-grotesk';
+// 2.0 fonts, one file per weight, so the bundle carries only the weights the design uses (the
+// package roots would pull in every weight and italic). Big Shoulders Display 0.2.x has no
+// per-weight folders, so its two files are required directly.
+import { Figtree_400Regular } from '@expo-google-fonts/figtree/400Regular';
+import { Figtree_500Medium } from '@expo-google-fonts/figtree/500Medium';
+import { Figtree_600SemiBold } from '@expo-google-fonts/figtree/600SemiBold';
+import { Figtree_700Bold } from '@expo-google-fonts/figtree/700Bold';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const BigShouldersDisplay_800ExtraBold = require('@expo-google-fonts/big-shoulders-display/BigShouldersDisplay_800ExtraBold.ttf');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const BigShouldersDisplay_900Black = require('@expo-google-fonts/big-shoulders-display/BigShouldersDisplay_900Black.ttf');
 
 import { Sport } from './lib/api';
 import { registerForPushNotificationsAsync, setupNotificationHandler } from './lib/notifications';
@@ -21,6 +31,7 @@ import { resyncGameAlerts } from './lib/gameAlerts';
 import { resyncTeamAlerts } from './lib/teamAlerts';
 import { useTheme } from './lib/theme';
 import { useAppState } from './lib/appState';
+import { SPORTS } from './lib/sports';
 
 import Onboarding from './components/Onboarding';
 import ScrumIntro from './components/ScrumIntro';
@@ -31,6 +42,7 @@ import CoachesCornerScreen from './screens/CoachesCornerScreen';
 import SettingsTab from './screens/SettingsTab';
 import { initReviewPrompt } from './lib/reviewPrompt';
 import { trackFeature } from './lib/usage';
+import GlassTabBar from './components/ui2/GlassTabBar';
 
 // Prevent the native splash from hiding automatically
 SplashScreen.preventAutoHideAsync();
@@ -45,6 +57,7 @@ const TAB_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   Academy: 'school',
   "Coach's Corner": 'clipboard',
   Settings: 'settings',
+  Preview: 'flask',
 };
 
 export default function App() {
@@ -53,6 +66,13 @@ export default function App() {
     SpaceGrotesk_700Bold,     // "SportsWise" wordmark (cinematic — applied separately)
     SpaceGrotesk_600SemiBold, // main header
     SpaceGrotesk_500Medium,   // "Watch and ask why." tagline (applied separately)
+    // 2.0 type (docs/DESIGN-2.0.md). Used through components/ui2/T, never set by hand.
+    BigShouldersDisplay_800ExtraBold, // display: titles, section heads, stat values
+    BigShouldersDisplay_900Black,     // display: scores
+    Figtree_400Regular,
+    Figtree_500Medium,
+    Figtree_600SemiBold,
+    Figtree_700Bold,
   });
 
   // Shared persisted state now lives in AppStateProvider. App only reads what the
@@ -71,7 +91,9 @@ export default function App() {
   const [scrumIntroSeen, setScrumIntroSeen] = useState(false);
   const [onboardingComplete, setOnboardingComplete] = useState<boolean | null>(null);
   const [, setExpoPushToken] = useState('');
-  // The sport chosen during onboarding seeds the Live tab's local selection (one-time).
+  // The sport the Live tab opens on: the one chosen in onboarding ("user_sport"), on this first
+  // session and every later open. The Live tab itself falls back to the first visible sport when
+  // that one is hidden in My Sports. No saved sport (older installs): MLB, as before.
   const [initialSport, setInitialSport] = useState<Sport>('mlb');
 
   const { theme } = useTheme();
@@ -87,11 +109,15 @@ export default function App() {
   useEffect(() => {
     async function initGate() {
       try {
-        const [onboarding, seenCine, scrumSeen] = await Promise.all([
+        const [onboarding, seenCine, scrumSeen, savedSport] = await Promise.all([
           AsyncStorage.getItem('onboarding_complete'),
           AsyncStorage.getItem('seen_cinematic'),
           AsyncStorage.getItem('scrum_intro_seen'),
+          AsyncStorage.getItem('user_sport'),
         ]);
+        // Set before the gate opens, so the Live tab mounts with it (it reads initialSport once).
+        const known = SPORTS.find(s => s.key === savedSport);
+        if (known) setInitialSport(known.key);
         if (seenCine === 'true') setSeenCinematic(true);
         setScrumIntroSeen(scrumSeen === 'true');
         // Brief defer so the splash stays up until the first real frame is ready.
@@ -196,6 +222,11 @@ export default function App() {
   return (
     <NavigationContainer theme={navTheme}>
       <Tab.Navigator
+        // 2.0 floating glass bar (components/ui2/GlassTabBar). It reads the immersive store itself
+        // and renders nothing while a landscape piece is open. That store is an INPUT to the bar,
+        // NOT a per-screen setOptions override, so no navigator re-render can reinstate the bar
+        // underneath an open landscape piece. See lib/immersive.ts.
+        tabBar={props => <GlassTabBar {...props} />}
         screenOptions={({ route }) => ({
           headerShown: false,
           tabBarIcon: ({ color, size }) => (
@@ -203,16 +234,8 @@ export default function App() {
           ),
           tabBarActiveTintColor: theme.accent,
           tabBarInactiveTintColor: theme.textMuted,
-          // Driven by the immersive store, NOT by a per-screen setOptions override: this
-          // function re-runs on every navigator render and would otherwise reinstate the bar
-          // underneath an open landscape piece. See lib/immersive.ts.
-          tabBarStyle: immersive
-            ? { display: 'none' as const }
-            : {
-                backgroundColor: theme.surface,
-                borderTopColor: theme.border,
-                borderTopWidth: 1,
-              },
+          // Kept for the stock bar's code paths (initial height measure); the glass bar ignores it.
+          tabBarStyle: immersive ? { display: 'none' as const } : undefined,
         })}>
         <Tab.Screen name="Live" options={{ tabBarLabel: 'Live' }}>
           {({ navigation }) => (
@@ -222,21 +245,22 @@ export default function App() {
         <Tab.Screen
           name="Coach's Corner"
           component={CoachesCornerScreen}
-          options={{
-            // Two-line stacked label so "Coach's Corner" fits the tab bar. Render-function form
-            // (bottom-tabs supports it); sized to sit intentionally next to the single-line labels.
-            tabBarLabel: ({ color }) => (
-              <View style={{ alignItems: 'center', marginTop: -2 }}>
-                {/* includeFontPadding is Android-only (no-op on iOS): without it Android adds
-                    ascent padding that clips the second line at this tight lineHeight. */}
-                <Text style={{ color, fontSize: 10, fontWeight: '600', lineHeight: 12, includeFontPadding: false }}>Coach's</Text>
-                <Text style={{ color, fontSize: 10, fontWeight: '600', lineHeight: 12, includeFontPadding: false }}>Corner</Text>
-              </View>
-            ),
-          }}
+          // The glass bar wraps this label onto two lines when the pill is too narrow for one.
+          options={{ tabBarLabel: "Coach's Corner" }}
         />
         <Tab.Screen name="Academy" component={AcademyScreen} options={{ tabBarLabel: 'Academy' }} />
         <Tab.Screen name="Settings" component={SettingsTab} options={{ tabBarLabel: 'Settings' }} />
+        {/* DEV ONLY: the 2.0 Game parts preview (phase 2a). The tab exists only when __DEV__ is true,
+            so a store build never has it; the screen is required inside this branch so a production
+            bundle can drop it as dead code. */}
+        {__DEV__ && (
+          <Tab.Screen
+            name="Preview"
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            getComponent={() => require('./screens/Live2Preview').default}
+            options={{ tabBarLabel: 'Preview' }}
+          />
+        )}
       </Tab.Navigator>
     </NavigationContainer>
   );

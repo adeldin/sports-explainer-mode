@@ -65,6 +65,26 @@ export function orderSports(savedKeys: unknown): SportTab[] {
   return ordered;
 }
 
+// RND-66: the Live tab strip shows only VISIBLE sports, so a drag there returns a new order of
+// just those keys. Merge it back into the full saved order without moving hidden sports: walk the
+// old full order and fill each visible slot with the next key from the new visible order. Hidden
+// sports keep their exact slots. Defensive: a visible key missing from newVisible is kept where
+// it was (after the reordered ones run out), and keys in newVisible that are not in fullOrder or
+// are not visible are ignored, so the result is always a permutation of fullOrder.
+export function mergeVisibleOrder(
+  fullOrder: readonly string[],
+  newVisible: readonly string[],
+  isVisible: (key: string) => boolean,
+): string[] {
+  const inFull = new Set(fullOrder);
+  const queue = newVisible.filter((k, i) => inFull.has(k) && isVisible(k) && newVisible.indexOf(k) === i);
+  const queued = new Set(queue);
+  // Each slot holding a queued key is refilled in the new order; every other slot is untouched.
+  // queue holds exactly the keys of those slots, so the count always matches.
+  let next = 0;
+  return fullOrder.map(k => (queued.has(k) ? queue[next++] : k));
+}
+
 // ── Season awareness ────────────────────────────────────────────────────────
 // Shared by EmptyState (off-season messaging) and App (skip stale ESPN fetches).
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',

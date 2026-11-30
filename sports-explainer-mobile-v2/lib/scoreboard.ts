@@ -62,6 +62,19 @@ export interface Game {
   // render as a "#99" badge if passed through naively, so 99 is normalized to undefined here.
   homeRank?: number;
   awayRank?: number;
+  // --- ADDITIVE (2.0 poster): team colours ('#rrggbb'), the short name ("Golden Knights") and the
+  // points in each period, so the Game view's poster has them for every ESPN sport, not only the
+  // ones with a game summary. Read only by gameSummary.headerFromGame. Unset where the feed does
+  // not carry them: soccer has no per-period scores on the scoreboard, and rugby's Core API gives
+  // linescores as a $ref that is not resolved. ---
+  homeColor?: string;
+  awayColor?: string;
+  homeAltColor?: string;
+  awayAltColor?: string;
+  homeShort?: string;
+  awayShort?: string;
+  homeLinescores?: (number | null)[];
+  awayLinescores?: (number | null)[];
   sport: string;
 }
 
@@ -269,6 +282,18 @@ export async function fetchScoreboard(
     const n = typeof r === 'number' ? r : Number(r);
     return Number.isFinite(n) && n > 0 && n < 99 ? n : undefined;
   };
+  // 2.0 poster extractors (defensive: undefined when absent or not the expected shape).
+  const colorOf = (v: unknown): string | undefined =>
+    typeof v === 'string' && /^#?[0-9a-f]{6}$/i.test(v) ? `#${v.replace(/^#/, '').toLowerCase()}` : undefined;
+  const linescoresOf = (c: { linescores?: unknown } | undefined): (number | null)[] | undefined => {
+    const ls = c?.linescores;
+    if (!Array.isArray(ls) || !ls.length) return undefined;
+    return ls.map((l: { value?: unknown; displayValue?: unknown } | null) => {
+      const v = l?.value ?? l?.displayValue;
+      const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+      return Number.isFinite(n) ? n : null;
+    });
+  };
   const toGame = (e: any): Game => {
     const comp = e.competitions?.[0];
     const home = comp?.competitors?.find((c: any) => c.homeAway === 'home');
@@ -276,6 +301,13 @@ export async function fetchScoreboard(
     // Core events carry status on competitions[0].status (resolved in expandEvent);
     // site events carry it on the event. Prefer whichever is present.
     const st = comp?.status?.type ? comp.status : e.status;
+    // ESPN's clock for some rugby competitions never moves: it reads "1'" (clock 0) for the whole
+    // match (seen 2026-11-29, Argentina v Scotland: "1'" while the scoring log was at 11' and still
+    // "1'" at about 37'). A minute that is plainly wrong is worse than none, so once the match is
+    // more than five minutes old a live "1'" is dropped and the screens say just "Live".
+    const stuckClock = st?.type?.state === 'in' && Number(st?.clock) === 0
+      && String(st?.type?.shortDetail || '').trim() === "1'"
+      && !!e.date && Date.now() - Date.parse(e.date) > 5 * 60000;
     return {
       id: String(e.id),
       homeTeam: teamName(home),
@@ -286,7 +318,7 @@ export async function fetchScoreboard(
       awayScore: scoreOf(away),
       homeLogo: logoOf(home),
       awayLogo: logoOf(away),
-      status: st?.type?.shortDetail || st?.type?.description || '',
+      status: stuckClock ? '' : (st?.type?.shortDetail || st?.type?.description || ''),
       isLive: st?.type?.state === 'in',
       state: st?.type?.state,                          // ADDITIVE
       startTime: e.date ? Date.parse(e.date) : undefined, // ADDITIVE
@@ -309,6 +341,14 @@ export async function fetchScoreboard(
       awayConferenceId: away?.team?.conferenceId != null ? String(away.team.conferenceId) : undefined,
       homeRank: rankOf(home),
       awayRank: rankOf(away),
+      homeColor: colorOf(home?.team?.color),
+      awayColor: colorOf(away?.team?.color),
+      homeAltColor: colorOf(home?.team?.alternateColor),
+      awayAltColor: colorOf(away?.team?.alternateColor),
+      homeShort: home?.team?.shortDisplayName || home?.team?.name || undefined,
+      awayShort: away?.team?.shortDisplayName || away?.team?.name || undefined,
+      homeLinescores: linescoresOf(home),
+      awayLinescores: linescoresOf(away),
       sport,
     };
   };

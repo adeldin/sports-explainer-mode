@@ -31,7 +31,7 @@ export interface AcademyGameProps {
 export interface AcademyGame {
   id: AcademyGameId;
   title: string;
-  icon: string;   // emoji is fine for now
+  icon: string;   // 1.x emoji, kept for the data contract; 2.0 screens draw kit/badges GameIcon instead
   blurb: string;  // short subtitle for the hero / tile
   Component: React.ComponentType<AcademyGameProps>;
   // Optional allow-list of sportKeys this game can run on. If PRESENT, the game shows
@@ -48,7 +48,7 @@ export const ACADEMY_GAMES: AcademyGame[] = [
     id: 'quiz',
     title: 'Quick Quiz',
     icon: '🎯',
-    blurb: 'One question at a time — build your streak.',
+    blurb: 'One question at a time. Build your streak.',
     Component: QuizGame,
   },
   {
@@ -60,7 +60,7 @@ export const ACADEMY_GAMES: AcademyGame[] = [
     blurb: 'Pair the terms to their meanings.',
     Component: MatchGame,
     // Every sportKey that resolves to a curated glossary (lib/glossary index BY_SPORT).
-    // All 10 Academy categories qualify today; set explicitly so the field is exercised
+    // 10 of the 11 categories qualify today (not College Football); set explicitly so the field is exercised
     // and a future sport WITHOUT a glossary correctly won't surface this game.
     supportedSports: [
       'mlb', 'nfl', 'rugby', 'mlr', 'nba', 'wnba', 'nhl',
@@ -71,10 +71,10 @@ export const ACADEMY_GAMES: AcademyGame[] = [
     id: 'read-the-score',
     title: 'Read the Score',
     icon: '🔢',
-    blurb: 'Decode the scoreboard — who leads, and what happens next?',
+    blurb: 'Decode the scoreboard: who leads, and what happens next?',
     Component: ReadTheScoreGame,
     // Every sportKey that resolves to a Read-the-Score content bank (lib/readTheScore
-    // KEY_TO_SCORE_SPORT). All 10 Academy categories qualify — pooled soccer/rugby
+    // KEY_TO_SCORE_SPORT). 10 of the 11 categories qualify (not College Football) — pooled soccer/rugby
     // league keys map to their category's bank, mirroring Match Up's allow-list.
     supportedSports: [
       'mlb', 'nfl', 'rugby', 'mlr', 'nba', 'wnba', 'nhl',
@@ -85,7 +85,7 @@ export const ACADEMY_GAMES: AcademyGame[] = [
     id: 'crest-rush',
     title: 'Crest Rush',
     icon: '🛡️',
-    blurb: 'Beat the clock — match crests to their teams.',
+    blurb: 'Beat the clock. Match crests to their teams.',
     Component: CrestRushGame,
     // Team-sport categories only (lib/espnTeams KEY_TO_CREST_SPORT): tennis and
     // golf are individual sports with no crests, so they never surface this game.
@@ -98,7 +98,7 @@ export const ACADEMY_GAMES: AcademyGame[] = [
     id: 'kit-clash',
     title: 'Kit Clash',
     icon: '🎨',
-    blurb: 'Two colors, zero clues — name the team.',
+    blurb: 'Two colors, zero clues. Name the team.',
     Component: KitClashGame,
     // Same live team pool as Crest Rush — same team-sport-only scoping.
     supportedSports: [
@@ -110,7 +110,7 @@ export const ACADEMY_GAMES: AcademyGame[] = [
     id: 'higher-or-lower',
     title: 'Higher or Lower',
     icon: '⚖️',
-    blurb: 'Two teams, one table — tap who’s ahead, live from the standings.',
+    blurb: 'Two teams, one table. Tap who’s ahead, live from the standings.',
     Component: HigherOrLowerGame,
     // Team-sport categories only (lib/standings KEY_TO_STANDINGS_SPORT): tennis
     // and golf have no league tables, so they never surface this game.
@@ -128,7 +128,7 @@ export const ACADEMY_GAMES: AcademyGame[] = [
     id: 'signal-decoder',
     title: 'Signal Decoder',
     icon: '🚩',
-    blurb: 'Read the ref — what does that signal mean?',
+    blurb: 'Read the ref. What does that signal mean?',
     Component: SignalDecoderGame,
     // Sports with a codified officials'-signal vocabulary (lib/signalDecoder
     // KEY_TO_SIGNAL_SPORT). No tennis/golf — no comparable signal language. `wnba`
@@ -144,10 +144,10 @@ export const ACADEMY_GAMES: AcademyGame[] = [
     id: 'zone-tap',
     title: 'Zone Tap',
     icon: '📍',
-    blurb: 'Tap the spot — learn where the game happens.',
+    blurb: 'Tap the spot. Learn where the game happens.',
     Component: ZoneTapGame,
     // Every sportKey that resolves to a Zone Tap bank (lib/zoneTap KEY_TO_ZONE_SPORT).
-    // All 10 categories: each has a painted surface in FieldEngine.
+    // 10 of the 11 categories (not College Football): each has a painted surface in FieldEngine.
     supportedSports: [
       'mlb', 'nfl', 'rugby', 'mlr', 'nba', 'wnba', 'nhl',
       'soccer', 'epl', 'laliga', 'seriea', 'bundesliga', 'worldcup', 'tennis', 'golf', 'cricket',
@@ -157,9 +157,9 @@ export const ACADEMY_GAMES: AcademyGame[] = [
     id: 'jeopardy',
     title: 'Sportswise Jeopardy',
     icon: '🎪',
-    blurb: 'The whole Academy on one board — clear it to win.',
+    blurb: 'The whole Academy on one board. Clear it to win.',
     Component: JeopardyGame,
-    // All 10 categories: lib/jeopardy builds each sport's columns dynamically
+    // 10 of the 11 categories (not College Football): lib/jeopardy builds each sport's columns dynamically
     // (tennis/golf get a narrower Scores·Zones·Terms board; the live-data columns
     // drop offline). It composes the other games, so it lists every category.
     supportedSports: [

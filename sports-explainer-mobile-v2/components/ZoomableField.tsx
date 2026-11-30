@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { FONT, RADIUS } from './ui2/tokens';
 
 /**
  * Pinch-to-zoom for a field/court/hole, contained INSIDE its own box.
@@ -110,7 +111,9 @@ export default function ZoomableField({ children }: { children: ReactNode }) {
 
 const styles = StyleSheet.create({
   // overflow:hidden is what keeps the zoom "inside its box" — the art grows, the box doesn't.
-  clip: { overflow: 'hidden', borderRadius: 14 },
-  hint: { position: 'absolute', left: 8, bottom: 8, backgroundColor: 'rgba(13,27,62,0.62)', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
-  hintTxt: { color: '#e8edf5', fontSize: 10, fontWeight: '700' },
+  // 2.0: the chip radius and the Figtree text face. The chip sits on the field art, whose colours
+  // are fixed in both themes, so its own colours are fixed too (dark glass, near-white text).
+  clip: { overflow: 'hidden', borderRadius: RADIUS.chip },
+  hint: { position: 'absolute', left: 8, bottom: 8, backgroundColor: 'rgba(10,18,38,0.66)', borderRadius: RADIUS.pill, paddingHorizontal: 9, paddingVertical: 4 },
+  hintTxt: { color: '#F4F6FA', fontSize: 10.5, fontFamily: FONT.textSemi },
 });

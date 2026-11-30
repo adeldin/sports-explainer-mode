@@ -2,10 +2,12 @@ import { RecapResponse, normalizeRecap } from './recap';
 import { VisionMode, VisionGameContext, VisionResponse, buildVisionBody, normalizeVision } from './vision';
 import { CoachSituation, CoachFull, normalizeCoachFull } from './coach';
 import { MatchEvent } from './matchTimeline';
+import { ScoringPlay, SCORING_PLAYS_SPORTS, flattenSummaryPlays, parseScoringPlays } from './scoringPlays';
 export type { RecapResponse };
 export type { VisionMode, VisionGameContext, VisionResponse };
 export type { CoachSituation, CoachFull };
 export type { MatchEvent };
+export type { ScoringPlay };
 
 export type Sport = 'nfl' | 'nba' | 'mlb' | 'nhl' | 'soccer' | 'worldcup' | 'rugby' | 'wnba' | 'epl' | 'laliga' | 'seriea' | 'bundesliga' | 'mlr' | 'tennis' | 'golf' | 'cricket' | 'nationscup' | 'sixnations' | 'nationschamp' | 'superrugby' | 'championscup' | 'challengecup' | 'cfb' | 'cbb';
 export type Level = 'kid' | 'beginner' | 'intermediate' | 'expert';
@@ -278,23 +280,39 @@ function downDistance(p: any): string {
   return typeof st.distance === 'number' ? `${d} & ${st.distance}` : d;
 }
 
+// The ESPN game summary for one game, shared by Play-by-Play and the Scoring plays list.
+// null when the sport has no summary or ESPN answers with an error; a bad body still throws,
+// exactly as fetchPlays always did.
+async function fetchSummary(sport: Sport, gameId: string): Promise<any | null> {
+  const path = SUMMARY_PATHS[sport];
+  if (!path) return null;
+  const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${path}/summary?event=${gameId}`);
+  if (!res.ok) return null;
+  return res.json();
+}
+
+// Every score of the game, newest first, no cap (RND-58; parsing lives in lib/scoringPlays.ts).
+// [] = no scores yet. null = the list could not be loaded at all, so the card hides itself.
+// Never throws.
+export async function fetchScoringPlays(sport: Sport, gameId: string): Promise<ScoringPlay[] | null> {
+  if (!SCORING_PLAYS_SPORTS.has(sport)) return null;
+  try {
+    const data = await fetchSummary(sport, gameId);
+    return data ? parseScoringPlays(sport, data) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchPlays(sport: Sport, gameId: string): Promise<Play[]> {
   if (sport === 'cricket') return fetchCricketPlays(gameId);
-  const path = SUMMARY_PATHS[sport];
-  if (!path) return [];
-  const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${path}/summary?event=${gameId}`);
-  if (!res.ok) return [];
-  const data = await res.json();
+  const data = await fetchSummary(sport, gameId);
+  if (!data) return [];
   // ESPN files FOOTBALL play-by-play under `drives`, not the flat `plays` array every other sport
   // uses — which is the only reason football never had a tappable play history. Flatten it here so
   // the rest of this function stays shape-agnostic. Chronological order is preserved (drives are in
   // order, and so are the plays inside each), because the reverse at the end depends on it.
-  const raw: any[] = Array.isArray(data?.plays) && data.plays.length
-    ? data.plays
-    : [
-        ...((data?.drives?.previous || []) as any[]).flatMap((d: any) => (d?.plays || []) as any[]),
-        ...((data?.drives?.current?.plays || []) as any[]),
-      ];
+  const raw: any[] = flattenSummaryPlays(data);
 
   const plays: Play[] = [];
   for (const p of raw) {

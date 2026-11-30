@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { View, Text, Image, StyleSheet } from 'react-native';
+import { View, Image, StyleSheet } from 'react-native';
+import { T, LiveDot, SPACE, RADIUS } from './ui2';
 import { useTheme, Theme } from '../lib/theme';
 import { TennisLiveMatch, TennisLiveOverlay } from '../lib/api';
 
@@ -67,15 +68,15 @@ export default function TennisLiveCard({ match, live, read, labels }: Props) {
         <View style={styles.nameCell}>
           {server === side ? <View style={styles.serveDot} /> : <View style={styles.serveDotSpacer} />}
           {flag ? <Image source={{ uri: flag }} style={styles.flag} resizeMode="contain" /> : <View style={styles.flagSpacer} />}
-          {seed != null && <Text style={styles.seed}>({seed})</Text>}
-          <Text style={styles.playerName} numberOfLines={1}>{name}</Text>
+          {seed != null && <T variant="small" weight="bold" tone="muted" style={styles.seed}>({seed})</T>}
+          <T variant="body" weight="bold" style={styles.playerName} numberOfLines={1}>{name}</T>
         </View>
         {sets.map((s, i) => {
           const games = side === 'home' ? s.home : s.away;
           return (
-            <Text key={i} style={[styles.setCell, i === lastIdx ? styles.setCellCurrent : styles.setCellDone]}>
+            <T key={i} variant="head" tabular tone={i === lastIdx ? 'primary' : 'secondary'} style={styles.setCell}>
               {games}
-            </Text>
+            </T>
           );
         })}
       </View>
@@ -90,13 +91,13 @@ export default function TennisLiveCard({ match, live, read, labels }: Props) {
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <View style={styles.liveBadge}>
-            <View style={styles.liveDot} />
-            <Text style={styles.liveText}>LIVE</Text>
-            {!!match.statusDetail && <Text style={styles.statusDetail}>· {match.statusDetail}</Text>}
+            <LiveDot size={6} />
+            <T variant="eyebrow" tone="live" style={styles.liveText}>LIVE</T>
+            {!!match.statusDetail && <T variant="eyebrow" tone="muted" style={styles.statusDetail}>· {match.statusDetail}</T>}
           </View>
-          {!!match.category && <Text style={styles.league} numberOfLines={1}>{match.category}</Text>}
+          {!!match.category && <T variant="small" weight="semi" tone="muted" style={styles.league} numberOfLines={1}>{match.category}</T>}
         </View>
-        {!!caption && <Text style={styles.caption} numberOfLines={1}>{caption}</Text>}
+        {!!caption && <T variant="small" weight="semi" tone="muted" style={styles.caption} numberOfLines={1}>{caption}</T>}
       </View>
 
       {/* Set grid — two player rows, last (in-progress) set column highlighted */}
@@ -109,14 +110,14 @@ export default function TennisLiveCard({ match, live, read, labels }: Props) {
       {/* Current game — point score (server first) + conservative Break/Game-point tag */}
       {currentGame && server && (
         <View style={styles.gameRow}>
-          <Text style={styles.servingLabel} numberOfLines={1}>
+          <T variant="small" weight="semi" tone="secondary" style={styles.servingLabel} numberOfLines={1}>
             {labels.serving}: {server === 'home' ? home : away}
-          </Text>
+          </T>
           <View style={styles.gameRight}>
-            <Text style={styles.points}>{sPts} – {rPts}</Text>
+            <T variant="head" tabular style={styles.points}>{sPts} - {rPts}</T>
             {tagText && (
               <View style={styles.tag}>
-                <Text style={styles.tagText}>{tagText}</Text>
+                <T variant="small" weight="bold" tone="onAccent" style={styles.tagText}>{tagText}</T>
               </View>
             )}
           </View>
@@ -125,19 +126,19 @@ export default function TennisLiveCard({ match, live, read, labels }: Props) {
 
       {/* Momentum — breaks per player (only when there are any) */}
       {(bHome > 0 || bAway > 0) && (
-        <Text style={styles.momentum} numberOfLines={2}>
+        <T variant="small" weight="bold" style={styles.momentum} numberOfLines={2}>
           {[
             bHome > 0 ? `${home}: ${bHome} ${bHome === 1 ? 'break' : 'breaks'}` : null,
             bAway > 0 ? `${away}: ${bAway} ${bAway === 1 ? 'break' : 'breaks'}` : null,
           ].filter(Boolean).join('   ·   ')}
-        </Text>
+        </T>
       )}
 
       {/* Gate-3 situational read (optional) — the LLM "what it means" layer */}
       {read && (!!read.simple || !!read.whyItMatters) && (
         <View style={styles.readBox}>
-          {!!read.simple && <Text style={styles.readSimple}>{read.simple}</Text>}
-          {!!read.whyItMatters && <Text style={styles.readWhy}>{read.whyItMatters}</Text>}
+          {!!read.simple && <T variant="body" weight="semi" style={styles.readSimple}>{read.simple}</T>}
+          {!!read.whyItMatters && <T variant="body" tone="secondary" style={styles.readWhy}>{read.whyItMatters}</T>}
         </View>
       )}
     </View>
@@ -146,16 +147,15 @@ export default function TennisLiveCard({ match, live, read, labels }: Props) {
 
 const makeStyles = (t: Theme) => StyleSheet.create({
   // Mirrors GolfLeaderboard.card / LiveScreen.tournamentCard so it belongs to the app.
-  card: { marginHorizontal: 16, marginBottom: 10, borderRadius: 14, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, overflow: 'hidden' },
+  card: { marginHorizontal: SPACE.gutter, marginBottom: 10, borderRadius: RADIUS.card, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, overflow: 'hidden' },
 
   header: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 },
   headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   liveBadge: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: t.live },
-  liveText: { color: t.live, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
-  statusDetail: { color: t.textMuted, fontSize: 10, fontWeight: '700', letterSpacing: 0.5, marginLeft: 2 },
-  league: { color: t.textMuted, fontSize: 12, fontWeight: '600', flex: 1, textAlign: 'right', marginLeft: 8 },
-  caption: { color: t.textMuted, fontSize: 11, fontWeight: '600', marginTop: 4 },
+  liveText: { fontSize: 10, letterSpacing: 1 },
+  statusDetail: { fontSize: 10, letterSpacing: 0.5, marginLeft: 2 },
+  league: { fontSize: 12, flex: 1, textAlign: 'right', marginLeft: 8 },
+  caption: { fontSize: 11, lineHeight: 14, marginTop: 4 },
 
   grid: { paddingHorizontal: 16, paddingBottom: 12 },
   playerRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
@@ -165,25 +165,23 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   serveDotSpacer: { width: 7, height: 7 },                                                // keep names aligned
   flag: { width: 22, height: 16, borderRadius: 2 },
   flagSpacer: { width: 22, height: 16 },                                                  // reserve space when absent
-  seed: { color: t.textMuted, fontSize: 13, fontWeight: '700' },
-  playerName: { color: t.textPrimary, fontSize: 17, fontWeight: '700', flexShrink: 1 },
+  seed: { fontSize: 13 },
+  playerName: { fontSize: 17, lineHeight: 22, flexShrink: 1 },
 
   // Set columns — fixed-width, right-aligned numbers (scoreboard feel).
-  setCell: { width: 26, textAlign: 'center', fontSize: 16, fontVariant: ['tabular-nums'] },
-  setCellDone: { color: t.textSecondary, fontWeight: '700' },
-  setCellCurrent: { color: t.textPrimary, fontWeight: '900' },                            // in-progress set stands out
+  setCell: { width: 26, textAlign: 'center', fontSize: 21, lineHeight: 23 },
 
   gameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.border, backgroundColor: t.surfaceAlt },
-  servingLabel: { color: t.textSecondary, fontSize: 12, fontWeight: '600', flex: 1, marginRight: 8 },
+  servingLabel: { fontSize: 12, flex: 1, marginRight: 8 },
   gameRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  points: { color: t.textPrimary, fontSize: 18, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  tag: { backgroundColor: t.accent, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
-  tagText: { color: '#ffffff', fontSize: 12, fontWeight: '800', letterSpacing: 0.3 },
+  points: { fontSize: 22, lineHeight: 24 },
+  tag: { backgroundColor: t.accent, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
+  tagText: { fontSize: 12, lineHeight: 15, letterSpacing: 0.3 },
 
-  momentum: { color: t.accentCool, fontSize: 12, fontWeight: '700', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 2 },
+  momentum: { color: t.accentCool, fontSize: 12, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 2 },
 
   // Situational read — mirrors PlayCard/GolfLeaderboard's accent-stripe def box.
-  readBox: { marginHorizontal: 16, marginTop: 10, marginBottom: 14, padding: 14, backgroundColor: t.surface, borderRadius: 12, borderWidth: 1, borderColor: t.border, borderLeftWidth: 4, borderLeftColor: t.accent },
-  readSimple: { color: t.textPrimary, fontSize: 18, lineHeight: 26, fontWeight: '600' },
-  readWhy: { color: t.textSecondary, fontSize: 16, lineHeight: 24, marginTop: 8 },
+  readBox: { marginHorizontal: 16, marginTop: 10, marginBottom: 14, padding: 14, backgroundColor: t.surfaceAlt, borderRadius: 16, borderWidth: 1, borderColor: t.border },
+  readSimple: { fontSize: 17, lineHeight: 25 },
+  readWhy: { fontSize: 16, lineHeight: 24, marginTop: 8 },
 });

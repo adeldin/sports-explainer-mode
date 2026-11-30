@@ -125,7 +125,8 @@ export default function FormationDiagram({ team, hideFormationLabel = false }: P
           text={hideFormationLabel ? '?' : (formation || '—')}
           fill={hideFormationLabel ? '#dbe4f2' : FE.orange}
         />
-        <OutlinedText x={VB_W - 18} y={34} anchor="middle" size={11} text="attacking ↑" fill="#dbe4f2" />
+        {/* Centred 46 in from the right edge: at 18 the last letters and the arrow ran off the pitch. */}
+        <OutlinedText x={VB_W - 46} y={34} anchor="middle" size={11} text="attacking ↑" fill="#dbe4f2" />
         {players.map((p, i) => {
           const role = roleTag(p.abbr);
           return (

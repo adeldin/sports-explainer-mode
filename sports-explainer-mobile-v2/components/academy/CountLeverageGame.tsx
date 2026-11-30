@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import Svg, { Defs, G, LinearGradient, Stop, Rect, Ellipse, Polygon, Line, Circle, Image as SvgImage, Text as SvgText } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FE } from '../FieldEngine';
+import { LandscapeGameShell, ScenarioPills, DifficultyTabs, NextButton, FE, ResultTag, ToolButton, Readout, Hint } from './kit';
+import { T, RADIUS } from '../ui2';
 import {
   SCEN, TGT, Z, RELEASE, BATTER_BOX, PITCHER_BOX, MOUND_FAR,
   pitchCtrl, bez, lerp, clamp01, resultLabel,
@@ -26,9 +27,9 @@ const FLIGHT_MS = 650, FLY_MS = 520, BURST_MS = 600;
 const HIT_R = 35;                       // viewBox hit radius → ≈44px on-screen at the landscape scale
 const LS_HINT_RESERVE = 30;             // under-field strip for the tap hint (reserved ALWAYS — no reflow jump)
 const BARREL_END: Pt = [650, 70];
-const HINT_IDLE = 'Who NEEDS a strike here — you or him?';
+const HINT_IDLE = 'Who NEEDS a strike here: you or him?';
 const PROMPT_IDLE = 'Catcher\'s looking in. Where do you want the target? Tap a ring.';
-const PROMPT_DONE = 'The count is a tug-of-war over the zone — whoever\'s ahead gets to shrink it.';
+const PROMPT_DONE = 'The count is a tug-of-war over the zone: whoever\'s ahead gets to shrink it.';
 
 // ── the catcher's-eye scene (this module's own field; NOT FieldEngine's diamond) ──
 // viewBox 680×460 — three depth planes: distant shadow pitcher (small, ghosted), the strike zone
@@ -178,35 +179,39 @@ export default function CountLeverageGame(_props: AcademyGameProps) {
   const pills = <ScenarioPills wrap={landscape} items={SCEN.map((sc, i) => ({ key: String(i), name: sc.tab }))} currentKey={String(idx)} onSelect={k => resetTo(Number(k))} />;
   const hudChips = (
     <View style={styles.hud}>
-      {s.hud.map(h => <Text key={h} style={styles.chip}>{h}</Text>)}
+      {s.hud.map(h => <Readout key={h} oneLine style={styles.chip}>{h}</Readout>)}
     </View>
   );
   const promptBlock = (
     <View style={styles.prompt}>
-      <Text style={styles.promptTxt}>{phase === 'run' ? 'The pitch…' : answered ? PROMPT_DONE : PROMPT_IDLE}</Text>
-      {phase !== 'run' && <Text style={styles.hintTxt}>{answered ? 'Reset, or take another count.' : HINT_IDLE}</Text>}
+      <T variant="body" weight="semi" style={styles.promptTxt}>{phase === 'run' ? 'The pitch…' : answered ? PROMPT_DONE : PROMPT_IDLE}</T>
+      {phase !== 'run' && <T variant="small" tone="secondary" weight="semi" style={styles.hintTxt}>{answered ? 'Reset, or take another count.' : HINT_IDLE}</T>}
     </View>
   );
   const verdictCard = answered && g ? (
     <View style={styles.verdict}>
-      <Text style={[styles.vtag, g.k === 'good' ? styles.vtagGood : g.k === 'ok' ? styles.vtagOk : styles.vtagBad]}>
-        {g.k === 'good' ? 'Right pitch' : g.k === 'ok' ? 'Defensible' : 'Wrong pitch'}
-      </Text>
-      <Text style={styles.vtitle}>{g.t}</Text>
-      <Text style={styles.vbody}>{g.b}</Text>
-      <Text style={styles.readLbl}>COACH'S READ</Text>
+      <View style={styles.tagRow}>
+        {g.k === 'ok' ? (
+          <View style={styles.tagOk}><T variant="eyebrow" style={styles.tagOkTxt} numberOfLines={1}>Defensible</T></View>
+        ) : (
+          <ResultTag text={g.k === 'good' ? 'Right pitch' : 'Wrong pitch'} kind={g.k === 'good' ? 'good' : 'bad'} />
+        )}
+      </View>
+      <T variant="body" weight="bold" style={styles.vtitle}>{g.t}</T>
+      <T variant="small" tone="secondary" style={styles.vbody}>{g.b}</T>
+      <T variant="eyebrow" tone="secondary" style={styles.readLbl}>COACH'S READ</T>
       <DifficultyTabs level={level} onSelect={setLevel} compact={landscape} />
-      <Text style={styles.vread}>{s.why[depth]}</Text>
+      <T variant="small" tone="secondary" style={styles.vbody}>{s.why[depth]}</T>
     </View>
   ) : null;
-  const resetBtnC = <TouchableOpacity style={styles.ghostBtnC} activeOpacity={0.8} onPress={resetPlay}><Text style={styles.ghostTxt} numberOfLines={1}>↺ Reset</Text></TouchableOpacity>;
+  const resetBtnC = <ToolButton label="Reset" icon="refresh" style={styles.ghostBtnC} onPress={resetPlay} />;
   const lsFooter = answered ? (
     <View style={styles.lsPostRow}>{resetBtnC}<NextButton visible variant="filled" style={styles.lsNextFill} label="Next →" onPress={nextScenario} /></View>
   ) : undefined;
   // pre-tap hint UNDER the field, pointing up at the rings; space reserved always (no reflow jump)
   const lsHint = (
     <View style={styles.lsHint}>
-      {phase === 'idle' && <Text style={styles.lsHintTxt}>👆 Tap a target ring to throw there</Text>}
+      {phase === 'idle' && <Hint icon="hand-left-outline" center>Tap a target ring to throw there</Hint>}
     </View>
   );
 
@@ -231,11 +236,11 @@ export default function CountLeverageGame(_props: AcademyGameProps) {
       {pills}
       {hudChips}
       {scene}
-      <Text style={styles.legendTxt}>Tap a target ring to throw there</Text>
+      <T variant="small" tone="secondary" style={styles.legendTxt}>Tap a target ring to throw there</T>
       {promptBlock}
       {verdictCard}
       <View style={styles.controls}>
-        {answered && <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={resetPlay}><Text style={styles.ghostTxt}>↺ Reset</Text></TouchableOpacity>}
+        {answered && <ToolButton label="Reset" icon="refresh" onPress={resetPlay} />}
         {answered && <NextButton visible variant="filled" label="Next count →" onPress={nextScenario} />}
       </View>
     </ScrollView>
@@ -243,7 +248,7 @@ export default function CountLeverageGame(_props: AcademyGameProps) {
 }
 
 const sceneStyles = StyleSheet.create({
-  wrap: { borderRadius: 14, overflow: 'hidden' },
+  wrap: { borderRadius: 16, overflow: 'hidden' },
 });
 
 const makeStyles = (t: Theme) => StyleSheet.create({
@@ -251,31 +256,27 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   content: { padding: 16, paddingBottom: 40, gap: 10 },
   // Situation chips (the prototype HUD).
   hud: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6, fontSize: 12, fontWeight: '700', color: t.textPrimary, overflow: 'hidden' },
+  chip: { paddingVertical: 5 },
   // Prompt block.
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
-  hintTxt: { color: t.textSecondaryOnDark, fontSize: 12, fontWeight: '600', marginTop: 6 },
+  prompt: { backgroundColor: t.surface, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: t.border },
+  promptTxt: { fontSize: 13.5, lineHeight: 20 },
+  hintTxt: { fontSize: 12, lineHeight: 16, marginTop: 6 },
   // Verdict + COACH'S READ.
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: t.border },
-  vtag: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 8 },
-  vtagGood: { backgroundColor: FE.goodBg, color: FE.good },
-  vtagOk: { backgroundColor: '#fef3e2', color: '#8a5a1c' },
-  vtagBad: { backgroundColor: FE.badBg, color: FE.bad },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
-  readLbl: { color: t.textSecondaryOnDark, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, marginTop: 8 },
-  vread: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
-  // Legend line (portrait, under the scene — mirrors the prototype).
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11, textAlign: 'center' },
+  verdict: { backgroundColor: t.surface, borderRadius: RADIUS.card, padding: 14, borderWidth: 1, borderColor: t.border },
+  tagRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8 },
+  // 'Defensible' keeps its own amber chip (ResultTag has only right, wrong and neutral).
+  tagOk: { backgroundColor: '#fef3e2', borderRadius: RADIUS.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  tagOkTxt: { color: '#8a5a1c', letterSpacing: 0.8 },
+  vtitle: { fontSize: 15, lineHeight: 20, marginBottom: 4 },
+  vbody: { fontSize: 13, lineHeight: 20 },
+  readLbl: { marginTop: 8 },
+  // Legend line (portrait, under the scene: mirrors the prototype).
+  legendTxt: { fontSize: 11, lineHeight: 14, textAlign: 'center' },
   // Landscape under-field hint (reserved strip).
   lsHint: { height: LS_HINT_RESERVE, justifyContent: 'center' },
-  lsHintTxt: { color: t.textSecondaryOnDark, fontSize: 12, fontWeight: '600', textAlign: 'center' },
   // Buttons.
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 14 },
-  ghostBtnC: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
+  ghostBtnC: { alignSelf: 'center', paddingHorizontal: 12 },
   // Landscape pinned footer.
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', paddingVertical: 10 },

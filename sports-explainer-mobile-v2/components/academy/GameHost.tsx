@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, StatusBar, Platform, Dimensions } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { Sport } from '../../lib/api';
 import { useTheme, Theme } from '../../lib/theme';
+import { TabBarSpacer } from '../ui2/GlassTabBar';
+import { T, RADIUS } from '../ui2';
+import { GameIcon, hasGameIcon, MiniSportTile } from './kit';
 import type { AcademyGame } from '../../lib/academyGames';
 import { setImmersive } from '../../lib/immersive';
 import GameErrorBoundary from './GameErrorBoundary';
@@ -93,7 +97,7 @@ function TouchDiagnostic({ lastTouch, hostW, hostH }: {
     <View pointerEvents="none" style={diagStyles.box}>
       <Text style={diagStyles.line}>win {r(win.width)}x{r(win.height)}   screen {r(scr.width)}x{r(scr.height)}</Text>
       <Text style={diagStyles.line}>host {r(hostW)}x{r(hostH)}   insets {r(insets.top)}/{r(insets.right)}/{r(insets.bottom)}/{r(insets.left)}</Text>
-      <Text style={diagStyles.line}>orientation {orient}   iOS {String(Platform.Version)}</Text>
+      <Text style={diagStyles.line}>orientation {orient}   {Platform.OS === 'ios' ? 'iOS' : 'Android'} {String(Platform.Version)}</Text>
       <Text style={diagStyles.lineBig}>LAST TAP  {lastTouch ? `${r(lastTouch.x)} , ${r(lastTouch.y)}` : 'none yet'}</Text>
     </View>
   );
@@ -133,7 +137,7 @@ export default function GameHost({
   // portrait on its own" mid-module. (It was misdiagnosed once before as an accidental tap
   // on the camouflaged tab bar; hiding the bar is what introduced the setOptions call that
   // closes the loop.) Refs give the callback fresh values without making it unstable.
-  // Diagnostic state. Only ever written while SHOW_TOUCH_DIAGNOSTIC is on, so a production build
+  // Diagnostic state. Only ever written while the diagnostic is shown (long-press the title), so a normal session
   // does no extra work: the handlers below are `undefined` and React attaches nothing.
   const [showDiag, setShowDiag] = useState(false);
   const [lastTouch, setLastTouch] = useState<{ x: number; y: number } | null>(null);
@@ -164,9 +168,18 @@ export default function GameHost({
       // Observes touches without claiming the responder, so every drill keeps behaving normally.
       onTouchStart={showDiag ? e => setLastTouch({ x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }) : undefined}>
       <StatusBar barStyle={theme.statusBar} />
-      <View style={styles.topBar}>
-        <TouchableOpacity onPress={onBack} style={styles.backBtn} hitSlop={10} activeOpacity={0.7}>
-          <Text style={styles.backText}>‹ {backLabel}</Text>
+      <View style={[styles.topBar, game.landscape && styles.topBarTight]}>
+        <TouchableOpacity
+          onPress={onBack}
+          style={styles.backBtn}
+          hitSlop={10}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel={`Back to ${backLabel}`}>
+          <View style={[styles.backPill, game.landscape && styles.backPillTight]}>
+            <Ionicons name="chevron-back" size={18} color={theme.textPrimary} />
+            <T variant="small" weight="bold" tone="primary" numberOfLines={1}>{backLabel}</T>
+          </View>
         </TouchableOpacity>
         {/* Long-press the title to summon the touch diagnostic. activeOpacity 1 so there is no
             visual hint that the title is pressable at all. */}
@@ -174,8 +187,15 @@ export default function GameHost({
           style={styles.titleWrap}
           activeOpacity={1}
           delayLongPress={900}
+          accessibilityRole="header"
+          accessibilityLabel={game.title}
           onLongPress={() => { setShowDiag(v => !v); setLastTouch(null); }}>
-          <Text style={styles.title} numberOfLines={1}>{game.icon} {game.title}</Text>
+          <View style={styles.titleRow}>
+            {hasGameIcon(game.id)
+              ? <GameIcon id={game.id} size={game.landscape ? 24 : 28} />
+              : sportKeys[0] ? <MiniSportTile sport={sportKeys[0]} size={game.landscape ? 24 : 28} /> : null}
+            <T variant="body" weight="bold" numberOfLines={1} style={styles.title}>{game.title}</T>
+          </View>
         </TouchableOpacity>
         {/* Spacer to keep the title visually centered against the back button. */}
         <View style={styles.backBtn} />
@@ -183,6 +203,9 @@ export default function GameHost({
       <GameErrorBoundary title={game.title}>
         <Game sportKeys={sportKeys} categoryEmoji={categoryEmoji} />
       </GameErrorBoundary>
+      {/* End above the floating 2.0 tab bar. Height 0 in immersive (landscape) mode, where the bar
+          is hidden, so landscape pieces keep the full screen. */}
+      <TabBarSpacer />
       {showDiag && <TouchDiagnostic lastTouch={lastTouch} hostW={host.w} hostH={host.h} />}
     </SafeAreaView>
   );
@@ -190,9 +213,16 @@ export default function GameHost({
 
 const makeStyles = (t: Theme) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: t.background },
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 10 },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 8 },
+  // Landscape pieces: a shorter bar so the field keeps its height.
+  topBarTight: { paddingVertical: 4 },
   backBtn: { minWidth: 92 },
-  backText: { color: t.accentText, fontSize: 16, fontWeight: '800' },
+  backPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start', paddingLeft: 6, paddingRight: 12, height: 36,
+    borderRadius: RADIUS.pill, backgroundColor: t.surface, borderWidth: 1, borderColor: t.borderStrong,
+  },
+  backPillTight: { height: 32 },
   titleWrap: { flex: 1 },
-  title: { color: t.textPrimary, fontSize: 16, fontWeight: '900', textAlign: 'center' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  title: { flexShrink: 1, fontSize: 16 },
 });

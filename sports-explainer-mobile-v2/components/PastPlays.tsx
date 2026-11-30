@@ -1,7 +1,9 @@
 import { useState, useMemo } from 'react';
 import {
-  View, Text, TouchableOpacity, StyleSheet, ActivityIndicator,
+  View, TouchableOpacity, StyleSheet, ActivityIndicator,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { T, SPACE, RADIUS, TILE_WHITE } from './ui2';
 import * as Haptics from 'expo-haptics';
 import { useTheme, Theme } from '../lib/theme';
 import { UI_STRINGS } from '../lib/strings';
@@ -86,19 +88,23 @@ export default function PastPlays({ sport, gameId, level, language }: Props) {
 
   return (
     <View style={styles.wrap}>
-      <TouchableOpacity style={styles.header} onPress={toggleSection} activeOpacity={0.7}>
-        <Text style={styles.headerText}>⏪ {S.playByPlay}</Text>
-        <Text style={styles.headerChevron}>{open ? '▾' : '▸'}</Text>
+      <TouchableOpacity style={styles.header} onPress={toggleSection} activeOpacity={0.7}
+        accessibilityRole="button" accessibilityLabel={S.playByPlay} accessibilityState={{ expanded: open }}>
+        <View style={styles.headerLeft}>
+          <Ionicons name="list" size={18} color={theme.accentText} />
+          <T variant="body" weight="bold" tone="accent" style={{ flexShrink: 1 }}>{S.playByPlay}</T>
+        </View>
+        <Ionicons name={open ? 'chevron-down' : 'chevron-forward'} size={17} color={theme.textSecondary} />
       </TouchableOpacity>
 
       {open && (
         loading ? (
           <ActivityIndicator color={theme.accent} style={{ marginVertical: 24 }} />
         ) : plays.length === 0 ? (
-          <Text style={styles.empty}>{S.noPlays}</Text>
+          <T variant="small" tone="secondary" style={styles.empty}>{S.noPlays}</T>
         ) : (
           <View>
-            <Text style={styles.hint}>{S.pbpHint}</Text>
+            <T variant="small" tone="muted" style={styles.hint}>{S.pbpHint}</T>
             {plays.slice(0, visible).map((p, i) => {
               const isOpen = expandedId === p.id;
               const expl = explanations[p.id];
@@ -107,32 +113,38 @@ export default function PastPlays({ sport, gameId, level, language }: Props) {
                   <TouchableOpacity style={styles.row} onPress={() => togglePlay(p)} activeOpacity={0.7}>
                     <View style={[styles.dot, { backgroundColor: p.scoring ? SCORING : theme.border }]} />
                     <View style={styles.rowText}>
-                      <Text
-                        style={[styles.playText, p.scoring && styles.playTextScoring]}
+                      <T
+                        variant="small"
+                        tone="primary"
+                        weight={p.scoring ? 'bold' : 'regular'}
+                        style={styles.playText}
                         numberOfLines={isOpen ? undefined : 3}>
                         {translations[i] || p.text}
-                      </Text>
-                      {!!p.period && <Text style={styles.period}>{p.period}</Text>}
+                      </T>
+                      {!!p.period && <T variant="small" weight="semi" tone="muted" style={styles.period}>{p.period}</T>}
                     </View>
-                    <Text style={styles.rowChevron}>{isOpen ? '−' : '+'}</Text>
+                    <Ionicons name={isOpen ? 'remove' : 'add'} size={18} color={theme.accentText} style={styles.rowChevron} />
                   </TouchableOpacity>
 
                   {isOpen && (
                     <View style={styles.explBox}>
                       {explLoadingId === p.id ? (
-                        <Text style={styles.thinking}>{S.thinking}</Text>
+                        <T variant="small" tone="muted" style={styles.thinking}>{S.thinking}</T>
                       ) : expl ? (
                         <>
-                          <Text style={styles.explText}>{expl.simple}</Text>
+                          <T variant="body" style={styles.explText}>{expl.simple}</T>
                           {!!expl.whyItMatters && (
                             <>
-                              <Text style={styles.explWhyLabel}>💡 {S.whyItMatters}</Text>
-                              <Text style={styles.explWhy}>{expl.whyItMatters}</Text>
+                              <View style={styles.explWhyRow}>
+                                <Ionicons name="bulb" size={12} color={theme.insightLabel} />
+                                <T variant="eyebrow" style={styles.explWhyLabel}>{S.whyItMatters}</T>
+                              </View>
+                              <T variant="small" style={styles.explWhy}>{expl.whyItMatters}</T>
                             </>
                           )}
                         </>
                       ) : (
-                        <Text style={styles.explError}>{S.answerError}</Text>
+                        <T variant="small" tone="secondary" style={styles.explError}>{S.answerError}</T>
                       )}
                     </View>
                   )}
@@ -142,7 +154,7 @@ export default function PastPlays({ sport, gameId, level, language }: Props) {
 
             {plays.length > visible && (
               <TouchableOpacity style={styles.moreBtn} onPress={() => setVisible(MAX_VISIBLE)} activeOpacity={0.7}>
-                <Text style={styles.moreText}>{S.loadMore}</Text>
+                <T variant="small" weight="bold" tone="accent">{S.loadMore}</T>
               </TouchableOpacity>
             )}
           </View>
@@ -153,26 +165,25 @@ export default function PastPlays({ sport, gameId, level, language }: Props) {
 }
 
 const makeStyles = (t: Theme) => StyleSheet.create({
-  wrap: { marginHorizontal: 16, marginBottom: 12, backgroundColor: t.surface, borderRadius: 12, borderWidth: 1, borderColor: t.border, overflow: 'hidden' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14 },
-  headerText: { color: t.accentText, fontSize: 15, fontWeight: '700' },
-  headerChevron: { color: t.textSecondary, fontSize: 13, fontWeight: '800' },
-  hint: { color: t.textMuted, fontSize: 12, paddingHorizontal: 16, paddingBottom: 8 },
-  empty: { color: t.textSecondary, fontSize: 14, textAlign: 'center', paddingVertical: 24, paddingHorizontal: 16 },
+  wrap: { marginHorizontal: SPACE.gutter, marginBottom: 12, backgroundColor: t.surface, borderRadius: RADIUS.card, borderWidth: 1, borderColor: t.border, overflow: 'hidden' },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
+  sportTile: { width: 26, height: 26, borderRadius: 8, backgroundColor: TILE_WHITE, alignItems: 'center', justifyContent: 'center' },
+  hint: { fontSize: 12, lineHeight: 16, paddingHorizontal: 16, paddingBottom: 8 },
+  empty: { fontSize: 14, textAlign: 'center', paddingVertical: 24, paddingHorizontal: 16 },
   item: { borderTopWidth: 1, borderTopColor: t.border },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
-  dot: { width: 9, height: 9, borderRadius: 5, marginTop: 5 },
   rowText: { flex: 1 },
-  playText: { color: t.textPrimary, fontSize: 14, lineHeight: 20 },
-  playTextScoring: { fontWeight: '800' },
-  period: { color: t.textMuted, fontSize: 11, marginTop: 3, fontWeight: '600' },
-  rowChevron: { color: t.accentText, fontSize: 18, fontWeight: '800', width: 18, textAlign: 'center' },
+  rowChevron: { width: 18, marginTop: 1 },
   explBox: { paddingHorizontal: 16, paddingBottom: 14, paddingTop: 2, backgroundColor: t.surfaceAlt },
-  thinking: { color: t.textMuted, fontSize: 13, fontStyle: 'italic', paddingTop: 8 },
-  explText: { color: t.textPrimary, fontSize: 15, lineHeight: 22, paddingTop: 8 },
-  explWhyLabel: { color: t.insightLabel, fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginTop: 12, marginBottom: 6 },
+  thinking: { fontSize: 13, fontStyle: 'italic', paddingTop: 8 },
+  explText: { paddingTop: 8 },
+  explWhyRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 12, marginBottom: 6 },
+  explWhyLabel: { color: t.insightLabel, fontSize: 10, letterSpacing: 1.5 },
   explWhy: { color: t.insightText, fontSize: 14, lineHeight: 21 },
-  explError: { color: t.textSecondary, fontSize: 14, paddingTop: 8 },
+  explError: { fontSize: 14, paddingTop: 8 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
+  dot: { width: 9, height: 9, borderRadius: 5, marginTop: 5 },
+  playText: { fontSize: 14, lineHeight: 20 },
+  period: { fontSize: 11, lineHeight: 14, marginTop: 3 },
   moreBtn: { paddingVertical: 13, alignItems: 'center', borderTopWidth: 1, borderTopColor: t.border },
-  moreText: { color: t.accentText, fontSize: 13, fontWeight: '700' },
 });

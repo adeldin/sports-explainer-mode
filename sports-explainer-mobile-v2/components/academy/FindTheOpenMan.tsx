@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { Circle, Ellipse, Line, Polygon, Text as SvgText } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { FootballField, LandscapeGameShell, ScenarioPills, VerdictCard, NextButton, FOOTBALL_FIELD_RATIO, FIELD, FE } from '../FieldEngine';
+import { FootballField, LandscapeGameShell, ScenarioPills, VerdictCard, NextButton, FOOTBALL_FIELD_RATIO, FIELD, FE, CallButton, ToolButton } from './kit';
+import { T } from '../ui2';
 import { PLAYS, openReceiver, routeName, type Play, type Receiver, type Depth, type Pt } from '../../lib/findTheOpenMan';
 
 // Find the Open Man — read-the-coverage tap-a-receiver module. Snap → the play develops → freeze at the
@@ -19,7 +20,7 @@ const F_BOLD = 'SpaceGrotesk_700Bold';
 const GREEN = '#16a37f', RED = '#e24b4a', TEAL = '#14B8A6', AMBER = '#F5A623', BALL_BROWN = '#7a4a1e';
 const RUN_MS = 2000, THROW_MS = 650, BURST_MS = 600, DROP_MS = 380;
 const HIT_R = 36;                                                    // viewBox hit radius → ~44px on-screen at football scale
-const HINT_PRE = '⚡ Want a challenge? Tap a receiver before the snap — or just snap to watch it develop.';
+const HINT_PRE = 'Want a challenge? Tap a receiver before the snap, or just snap to watch it develop.';
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const lerpPt = (a: Pt, b: Pt, t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 const bez = (a: Pt, c: Pt, b: Pt, t: number): Pt => {
@@ -118,7 +119,7 @@ export default function FindTheOpenMan(_props: AcademyGameProps) {
   const onReceiverTap = (r: Receiver) => {
     if (phase === 'preSnap') {                                       // ARM the challenge
       setPreSnapPick(r);
-      setHint(`⚡ Challenge: you called ${routeName(r.label)} — snap to see if you're right.`);
+      setHint(`Challenge: you called ${routeName(r.label)}. Snap to see if you're right.`);
     } else if (phase === 'throwMoment') {                            // THROW (read-after)
       resolve(r, 'read-after');
     }
@@ -130,7 +131,7 @@ export default function FindTheOpenMan(_props: AcademyGameProps) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const correct = r.open;
     setChosen(r); setMode(m); setPhase('resolving');
-    setHint(correct ? 'Caught — completion' : 'Into coverage — incomplete');
+    setHint(correct ? 'Caught: completion' : 'Into coverage: incomplete');
     const q = play.qb.drop ?? { x: play.qb.x, y: play.qb.y };
     const ctrl = { x: (q.x + r.win.x) / 2, y: (q.y + r.win.y) / 2 - 46 }; // bezier arc height
     const winColor = correct ? TEAL : RED;
@@ -244,28 +245,28 @@ export default function FindTheOpenMan(_props: AcademyGameProps) {
   const legend = (
     <View style={styles.legend}>
       {([['Receivers', FE.orange], ['Defenders', FE.blue], ['Ball', BALL_BROWN]] as [string, string][]).map(([lbl, c]) => (
-        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><Text style={styles.legendTxt}>{lbl}</Text></View>
+        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><T variant="small" tone="secondary" style={styles.legendTxt}>{lbl}</T></View>
       ))}
     </View>
   );
   // The legend, in the shell's under-field strip — a compact wrap row sized to the field width.
   const lsLegendUnder = <View style={styles.lsLegendUnder}>{legend}</View>;
-  const snapBtn = <TouchableOpacity style={styles.snapBtn} activeOpacity={0.85} onPress={snap}><Text style={styles.snapTxt}>Snap the ball</Text></TouchableOpacity>;
-  const promptBlock = <View style={styles.prompt}><Text style={styles.promptTxt}>{hint}</Text></View>;
+  const snapBtn = <CallButton label="Snap the ball" style={styles.snapBtn} onPress={snap} />;
+  const promptBlock = <View style={styles.prompt}><T variant="body" weight="semi" style={styles.promptTxt}>{hint}</T></View>;
   const verdictBody = chosen
-    ? (chosen.open ? chosen.exp[depth] : `${chosen.exp[depth]}  —  The open man was ${routeName(open.label)}: ${open.exp[depth]}`)
+    ? (chosen.open ? chosen.exp[depth] : `${chosen.exp[depth]} The open man was ${routeName(open.label)}: ${open.exp[depth]}`)
     : '';
   const verdictCard = answered && chosen ? (
     <VerdictCard
       visible correct={chosen.open}
       tagText={chosen.open ? 'Completion' : 'Incomplete'}
-      modeText={mode === 'read-before' ? '⚡ Pre-snap call' : 'Read after snap'}
+      modeText={mode === 'read-before' ? 'Pre-snap call' : 'Read after snap'}
       title={`${routeName(chosen.label)} was ${chosen.open ? 'open' : 'covered'}`}
       level={level} onSelectLevel={setLevel}
       body={verdictBody} compact={landscape}
     />
   ) : null;
-  const restartBtnC = <TouchableOpacity style={styles.ghostBtnC} activeOpacity={0.8} onPress={resetPlay}><Text style={styles.ghostTxt} numberOfLines={1}>↺ Restart</Text></TouchableOpacity>;
+  const restartBtnC = <ToolButton label="Restart" icon="refresh" style={styles.ghostBtnC} onPress={resetPlay} />;
   const lsFooter = answered ? (
     <View style={styles.lsPostRow}>{restartBtnC}<NextButton visible variant="filled" style={styles.lsNextFill} label="Next →" onPress={nextPlay} /></View>
   ) : undefined;
@@ -294,7 +295,7 @@ export default function FindTheOpenMan(_props: AcademyGameProps) {
       {answered ? verdictCard : promptBlock}
       <View style={styles.controls}>
         {phase === 'preSnap' && snapBtn}
-        {answered && <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={resetPlay}><Text style={styles.ghostTxt}>↺ Restart</Text></TouchableOpacity>}
+        {answered && <ToolButton label="Restart" icon="refresh" onPress={resetPlay} />}
         {answered && <NextButton visible variant="filled" label="Next play →" onPress={nextPlay} />}
       </View>
     </ScrollView>
@@ -304,19 +305,16 @@ export default function FindTheOpenMan(_props: AcademyGameProps) {
 const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
   content: { padding: 16, paddingBottom: 40, gap: 10 },
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
+  prompt: { backgroundColor: t.surface, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: t.border },
+  promptTxt: { fontSize: 13.5, lineHeight: 20 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 6 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
+  legendTxt: { fontSize: 11, lineHeight: 14 },
   lsLegendUnder: { minHeight: LS_LEGEND_RESERVE, paddingTop: 4, justifyContent: 'center' },
-  snapBtn: { backgroundColor: t.accent, borderRadius: 12, paddingVertical: 13, alignItems: 'center', marginTop: 4 },
-  snapTxt: { color: '#fff', fontSize: 15, fontWeight: '800' },
+  snapBtn: { marginTop: 4 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 14 },
-  ghostBtnC: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
+  ghostBtnC: { alignSelf: 'center', paddingHorizontal: 12 },
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', paddingVertical: 10 },
 });

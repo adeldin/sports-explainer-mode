@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, AccessibilityInfo } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, AccessibilityInfo } from 'react-native';
 import { Line, Circle, Ellipse, Path, Polygon, G, Text as SvgText } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import type { Level } from '../../lib/api';
 import { useAppState } from '../../lib/appState';
 import { useTheme, Theme } from '../../lib/theme';
 import type { AcademyGameProps } from '../../lib/academyGames';
-import { FootballField, LandscapeGameShell, DifficultyTabs, NextButton, FOOTBALL_FIELD_RATIO, FIELD, FE } from '../FieldEngine';
+import { FootballField, LandscapeGameShell, DifficultyTabs, NextButton, FOOTBALL_FIELD_RATIO, FIELD, FE, ResultTag, CallButton, ToolButton } from './kit';
+import { T, RADIUS } from '../ui2';
 import {
   OPTIONS, QB, QB_MESH, RB0, RB_MESH, RB_BLOCK, MESH_FRAC, OLINE, DLINE, SLOT,
   MIKE, WILL, FREE_SAFETY, LEFT_CORNER, RIGHT_CORNER, NICKEL, SAM, WHY, SITUATION, correctOption,
@@ -349,9 +350,7 @@ export default function PlayActionFreezeGame(_props: AcademyGameProps) {
     <View style={styles.stageWrap}>
       <FootballField players={[]} overlay={dyn} showLos={false} />
       {phase === 'freeze' && (
-        <TouchableOpacity style={styles.replay} activeOpacity={0.8} hitSlop={10} onPress={reset} accessibilityRole="button" accessibilityLabel="Replay the snap">
-          <Text style={styles.replayTxt}>↺ Replay snap</Text>
-        </TouchableOpacity>
+        <ToolButton label="Replay snap" icon="refresh" style={styles.replay} onPress={reset} accessibilityLabel="Replay the snap" />
       )}
     </View>
   );
@@ -359,32 +358,30 @@ export default function PlayActionFreezeGame(_props: AcademyGameProps) {
   // ── control fragments ──
   const promptNode = (
     <View style={[styles.prompt, landscape && styles.promptLs]}>
-      <Text style={[styles.promptTxt, landscape && styles.promptTxtLs]}>
+      <T variant="body" weight="semi" style={[styles.promptTxt, landscape && styles.promptTxtLs]}>
         {phase === 'preSnap'
-          ? <>{landscape ? null : <>{SITUATION} </>}<Text style={styles.promptB}>Snap it and watch the linebackers on the run fake.</Text></>
+          ? <>{landscape ? null : <>{SITUATION} </>}<T variant="body" tone="accent" weight="bold" style={[styles.promptTxt, landscape && styles.promptTxtLs]}>Snap it and watch the linebackers on the run fake.</T></>
           : phase === 'fake'
-            ? <>The run fake. <Text style={styles.promptB}>Watch the two inside linebackers.</Text></>
+            ? <>The run fake. <T variant="body" tone="accent" weight="bold" style={[styles.promptTxt, landscape && styles.promptTxtLs]}>Watch the two inside linebackers.</T></>
             : phase === 'freeze'
-              ? <>The quarterback turns back. <Text style={styles.promptB}>Where does the fake leave space?</Text></>
+              ? <>The quarterback turns back. <T variant="body" tone="accent" weight="bold" style={[styles.promptTxt, landscape && styles.promptTxtLs]}>Where does the fake leave space?</T></>
               : <>The ball is out…</>}
-      </Text>
+      </T>
       {phase === 'freeze' && (
-        <Text style={[styles.hintTxt, landscape && styles.hintTxtLs]}>Tap a receiver on the field, or pick below.</Text>
+        <T variant="small" tone="secondary" weight="semi" style={[styles.hintTxt, landscape && styles.hintTxtLs]}>Tap a receiver on the field, or pick below.</T>
       )}
     </View>
   );
   const snapBtn = phase === 'preSnap' ? (
-    <TouchableOpacity style={[styles.callBtn, landscape && styles.callBtnLs]} activeOpacity={0.85} onPress={snap} accessibilityRole="button" accessibilityLabel="Snap the ball">
-      <Text style={[styles.callTitle, landscape && styles.callTitleLs]}>Snap the ball</Text>
-    </TouchableOpacity>
+    <CallButton label="Snap the ball" stretch={landscape} style={landscape ? undefined : styles.snapBtnP} onPress={snap} accessibilityLabel="Snap the ball" />
   ) : null;
   // Peer CHOICE buttons share ONE style; a colour difference would leak the answer.
   const choiceButtons = phase === 'freeze' ? (
     <View style={landscape ? styles.callCol : styles.callColP}>
       {OPTIONS.map(o => (
         <TouchableOpacity key={o.id} style={[styles.callBtn, landscape && styles.callBtnLs]} activeOpacity={0.85} onPress={() => pick(o)} accessibilityRole="button" accessibilityLabel={o.a11y}>
-          <Text style={[styles.callTitle, landscape && styles.callTitleLs]}>{o.buttonTitle}</Text>
-          <Text style={[styles.callSub, landscape && styles.callSubLs]}>{o.buttonSub}</Text>
+          <T variant="body" tone="onAccent" weight="bold" style={[styles.callTitle, landscape && styles.callTitleLs]}>{o.buttonTitle}</T>
+          <T variant="small" tone="onAccent" weight="semi" style={[styles.callSub, landscape && styles.callSubLs]}>{o.buttonSub}</T>
         </TouchableOpacity>
       ))}
     </View>
@@ -392,9 +389,9 @@ export default function PlayActionFreezeGame(_props: AcademyGameProps) {
   const legend = (
     <View style={[styles.legend, landscape && styles.legendLs]}>
       {([['Offense', FE.orange], ['Defense', FE.blue], ['Ball', BALL_BROWN]] as [string, string][]).map(([lbl, c]) => (
-        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</Text></View>
+        <View key={lbl} style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: c }]} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{lbl}</T></View>
       ))}
-      <View style={styles.legendItem}><View style={styles.legendArrow} /><Text style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{"linebackers' step on the fake"}</Text></View>
+      <View style={styles.legendItem}><View style={styles.legendArrow} /><T variant="small" tone="secondary" style={[styles.legendTxt, landscape && styles.legendTxtLs]}>{"linebackers' step on the fake"}</T></View>
     </View>
   );
   const verdictBody = chosen
@@ -403,14 +400,14 @@ export default function PlayActionFreezeGame(_props: AcademyGameProps) {
   const verdictCard = answered && chosen ? (
     <View style={[styles.verdict, landscape && styles.verdictCompact]} accessible accessibilityLiveRegion="polite">
       <View style={styles.tagRow}>
-        <Text style={[styles.tag, chosen.correct ? styles.tagGood : styles.tagBad]}>{chosen.correct ? 'Right read' : 'Rethink it'}</Text>
-        <Text style={[styles.tag, styles.tagMode]}>{chosen.correct ? 'Complete' : 'Broken up'}</Text>
+        <ResultTag text={chosen.correct ? 'Right read' : 'Rethink it'} kind={chosen.correct ? 'good' : 'bad'} />
+        <ResultTag text={chosen.correct ? 'Complete' : 'Broken up'} kind="neutral" />
       </View>
-      <Text style={styles.vtitle}>{chosen.verdict.title}</Text>
-      <Text style={styles.vbody}>{verdictBody}</Text>
-      <Text style={styles.readLbl}>{"COACH'S READ"}</Text>
+      <T variant="body" weight="bold" style={styles.vtitle}>{chosen.verdict.title}</T>
+      <T variant="small" tone="secondary" style={styles.vbody}>{verdictBody}</T>
+      <T variant="eyebrow" tone="secondary" style={styles.readLbl}>{"COACH'S READ"}</T>
       <DifficultyTabs level={level} onSelect={setLevel} compact={landscape} />
-      <Text style={styles.vbody}>{WHY[depth]}</Text>
+      <T variant="small" tone="secondary" style={styles.vbody}>{WHY[depth]}</T>
     </View>
   ) : null;
 
@@ -419,17 +416,17 @@ export default function PlayActionFreezeGame(_props: AcademyGameProps) {
     if (answered && chosen) AccessibilityInfo.announceForAccessibility(`${chosen.verdict.title}. ${verdictBody}`);
   }, [answered]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const resetBtnC = <TouchableOpacity style={styles.ghostBtnC} activeOpacity={0.8} onPress={reset}><Text style={styles.ghostTxt} numberOfLines={1}>↺ Replay</Text></TouchableOpacity>;
+  const resetBtnC = <ToolButton label="Replay" icon="refresh" style={styles.ghostBtnC} onPress={reset} />;
   const lsFooter = (
     <View style={styles.lsPostRow}>
       {resetBtnC}
       {answered
         ? <NextButton visible variant="filled" style={styles.lsNextFill} label="Try another level →" onPress={() => { const order: Level[] = ['kid', 'beginner', 'intermediate', 'expert']; setLevel(order[(order.indexOf(level) + 1) % 4]); reset(); }} />
-        : <Text style={[styles.hintTxt, landscape && styles.hintTxtLs, { flex: 1 }]} numberOfLines={2}>One fake. Three receivers. One right read.</Text>}
+        : <T variant="small" tone="secondary" weight="semi" style={[styles.hintTxt, landscape && styles.hintTxtLs, { flex: 1 }]} numberOfLines={2}>One fake. Three receivers. One right read.</T>}
     </View>
   );
   const foot = (
-    <Text style={styles.foot}>Play-action fools the players who watch the backfield. <Text style={styles.footB}>Throw it behind the linebackers</Text>, before the safety gets there.</Text>
+    <T variant="small" tone="secondary" style={styles.foot}>Play-action fools the players who watch the backfield. <T variant="small" tone="secondary" weight="bold" style={styles.foot}>Throw it behind the linebackers</T>, before the safety gets there.</T>
   );
 
   if (landscape) {
@@ -437,7 +434,7 @@ export default function PlayActionFreezeGame(_props: AcademyGameProps) {
       <LandscapeGameShell
         aspectRatio={FOOTBALL_FIELD_RATIO}
         belowFieldReserve={LS_LEGEND_RESERVE}
-        pills={<Text style={styles.situation} numberOfLines={1}>{SITUATION}</Text>}
+        pills={<T variant="small" tone="secondary" weight="bold" style={styles.situation} numberOfLines={1}>{SITUATION}</T>}
         field={field}
         belowField={<View style={styles.lsLegendUnder}>{legend}</View>}
         controls={answered ? <>{verdictCard}</> : <>{promptNode}{snapBtn}{choiceButtons}</>}
@@ -454,7 +451,7 @@ export default function PlayActionFreezeGame(_props: AcademyGameProps) {
       {snapBtn}
       {choiceButtons}
       <View style={styles.controls}>
-        <TouchableOpacity style={styles.ghostBtn} activeOpacity={0.8} onPress={reset}><Text style={styles.ghostTxt}>↺ Replay</Text></TouchableOpacity>
+        <ToolButton label="Replay" icon="refresh" onPress={reset} />
         {answered && <NextButton visible variant="filled" label="Try another level →" onPress={() => { const order: Level[] = ['kid', 'beginner', 'intermediate', 'expert']; setLevel(order[(order.indexOf(level) + 1) % 4]); reset(); }} />}
       </View>
       {foot}
@@ -466,48 +463,41 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   root: { flex: 1, backgroundColor: t.background },
   content: { padding: 16, paddingBottom: 40, gap: 10 },
   stageWrap: { position: 'relative' },
-  situation: { color: t.textSecondaryOnDark, fontSize: 12, fontWeight: '700' },
-  replay: { position: 'absolute', top: 10, left: 10, borderWidth: 1.5, borderColor: 'rgba(244,244,238,.75)', backgroundColor: 'rgba(13,27,62,.6)', paddingHorizontal: 11, paddingVertical: 8, borderRadius: 9 },
-  replayTxt: { color: '#F4F4EE', fontSize: 11.5, fontWeight: '700' },
-  prompt: { backgroundColor: t.explanationBg, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: t.border },
+  situation: { fontSize: 12, lineHeight: 16 },
+  replay: { position: 'absolute', top: 10, left: 10, paddingHorizontal: 11 },
+  prompt: { backgroundColor: t.surface, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: t.border },
   promptLs: { padding: 9 },
-  promptTxt: { color: t.textPrimary, fontSize: 13.5, lineHeight: 20, fontWeight: '600' },
+  promptTxt: { fontSize: 13.5, lineHeight: 20 },
   promptTxtLs: { fontSize: 12.5, lineHeight: 17 },
-  promptB: { color: t.accentText, fontWeight: '800' },
-  hintTxt: { color: t.textSecondaryOnDark, fontSize: 12, fontWeight: '600', marginTop: 6 },
-  hintTxtLs: { fontSize: 10.5, marginTop: 4 },
+  hintTxt: { fontSize: 12, lineHeight: 16, marginTop: 6 },
+  hintTxtLs: { fontSize: 10.5, lineHeight: 14, marginTop: 4 },
+  snapBtnP: { minHeight: 48 },
   callColP: { gap: 8 },
   callCol: { gap: 8, flexWrap: 'nowrap' },
-  callBtn: { minHeight: 48, backgroundColor: t.accent, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+  // Two-line choice buttons (title + sub), so CallButton's one label does not fit; same round accent look.
+  callBtn: { minHeight: 48, backgroundColor: t.accent, borderRadius: RADIUS.pill, paddingVertical: 11, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
   callBtnLs: { alignSelf: 'stretch', minHeight: 44, paddingVertical: 8 },
-  callTitle: { color: '#fff', fontSize: 13.5, fontWeight: '800', textAlign: 'center' },
-  callTitleLs: { fontSize: 12.5 },
-  callSub: { color: '#fff', fontSize: 10.5, fontWeight: '600', opacity: 0.85, marginTop: 2, textAlign: 'center' },
-  callSubLs: { fontSize: 9.5 },
+  callTitle: { fontSize: 13.5, lineHeight: 18, textAlign: 'center' },
+  callTitleLs: { fontSize: 12.5, lineHeight: 16 },
+  callSub: { fontSize: 10.5, lineHeight: 14, opacity: 0.85, marginTop: 2, textAlign: 'center' },
+  callSubLs: { fontSize: 9.5, lineHeight: 12 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 6 },
   legendLs: { gap: 7, marginTop: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
   legendArrow: { width: 14, height: 3, borderRadius: 2, backgroundColor: STEP },
-  legendTxt: { color: t.textSecondaryOnDark, fontSize: 11 },
-  legendTxtLs: { fontSize: 10 },
+  legendTxt: { fontSize: 11, lineHeight: 14 },
+  legendTxtLs: { fontSize: 10, lineHeight: 13 },
   lsLegendUnder: { minHeight: LS_LEGEND_RESERVE, paddingTop: 4, justifyContent: 'center' },
-  verdict: { backgroundColor: t.surface, borderRadius: 12, padding: 16, borderWidth: 1, borderColor: t.border },
-  verdictCompact: { padding: 12 },
+  verdict: { backgroundColor: t.surface, borderRadius: RADIUS.card, padding: 16, borderWidth: 1, borderColor: t.border },
+  verdictCompact: { padding: 12, borderRadius: 18 },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8 },
-  tag: { fontSize: 11, fontWeight: '800', letterSpacing: 0.3, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, overflow: 'hidden' },
-  tagGood: { backgroundColor: FE.goodBg, color: FE.good },
-  tagBad: { backgroundColor: FE.badBg, color: FE.bad },
-  tagMode: { backgroundColor: FE.modeBg, color: FE.mode },
-  vtitle: { color: t.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-  vbody: { color: t.textSecondaryOnDark, fontSize: 13, lineHeight: 20 },
-  readLbl: { color: t.textSecondaryOnDark, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, marginTop: 8 },
+  vtitle: { fontSize: 15, lineHeight: 20, marginBottom: 4 },
+  vbody: { fontSize: 13, lineHeight: 20 },
+  readLbl: { marginTop: 8 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
-  ghostBtn: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 14 },
-  ghostBtnC: { borderWidth: 1, borderColor: t.border, backgroundColor: t.surface, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  ghostTxt: { color: t.textSecondaryOnDark, fontSize: 13, fontWeight: '600' },
-  foot: { color: t.textSecondaryOnDark, fontSize: 11, lineHeight: 16, textAlign: 'center' },
-  footB: { fontWeight: '800' },
+  ghostBtnC: { alignSelf: 'center', paddingHorizontal: 12 },
+  foot: { fontSize: 11, lineHeight: 16, textAlign: 'center' },
   lsPostRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: t.border },
   lsNextFill: { flex: 1, alignSelf: 'center', alignItems: 'center', paddingVertical: 10 },
 });
