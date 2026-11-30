@@ -6,7 +6,9 @@ during the next release, at the `create-version` step in `SPORTSWISE_v1.9_RELEAS
 
 ---
 
-## QUEUED for 2.0 (draft written 2026-11-29, NOT approved by Anthony, nothing submitted)
+## SUBMITTED with 2.0.0 on 2026-11-29 (text and screenshots approved by Anthony the same day)
+
+App Store: version 2.0.0, build 53, Waiting for Review, releases itself on approval. Google Play: 2.0.0 (17) on the production track with a shortened copy of the notes (500 character limit). One bullet was added before publishing: "Hold and drag a sport to put your favorites first." Screenshots used: eight plain 2.0 screens (NFL Today, NFL game page, Game flow, Numbers, a soccer goal, Coach's Corner, Academy, Formations); the earlier designed 1.x set is no longer on the listing.
 
 Apply at the create-version step of the 2.0 release, on both stores, only after Anthony has read
 and approved the wording. Subtitle, keywords and the Play title and short description stay as they
