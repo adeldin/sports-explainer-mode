@@ -11,7 +11,7 @@ import { getSmFixture, SM_ID_PREFIX } from './sportmonksLive';
 import { reduceForExplain } from './cricketReducer';
 import { CRICKET_RAW } from '../cricket/matches.generated';
 import { createChatCompletion } from './llmProvider';
-import { cacheGet, cacheSet, normalizeQuestion, askKey, soccerSig, explainKey, cacheIsEnabled, cacheLog } from './explanationCache';
+import { cacheGet, cacheSet, normalizeQuestion, askKey, contextSig, soccerSig, explainKey, cacheIsEnabled, cacheLog } from './explanationCache';
 import { getLiveTennisMatches, getTennisTimeline, type TennisGame, type TennisTimelineEntry } from './tennisProvider';
 import { resolveCaller, type Caller } from '../_lib/entitlement';
 import {
@@ -1350,7 +1350,9 @@ export async function POST(req: NextRequest) {
       // Situation-keyed cache (sport-agnostic): a normalized-question HIT replays the exact success
       // shape; a miss/empty/failure falls through to the existing path UNCHANGED. Empty nq → no cache.
       const nq = normalizeQuestion(question);
-      const aKey = nq ? askKey({ sport, level, lang: language, normQuestion: nq }) : '';
+      // The play's fingerprint is part of the key: the same question about a different play is a
+      // different answer. A question with no play (FAQ rows, learn mode) keeps the question-only key.
+      const aKey = nq ? askKey({ sport, level, lang: language, normQuestion: nq, ctxSig: contextSig(context) }) : '';
       if (nq) {
         const cached = await cacheGet(aKey);
         if (cached) {
