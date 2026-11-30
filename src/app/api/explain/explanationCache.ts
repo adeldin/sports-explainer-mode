@@ -17,7 +17,11 @@ import type { NormalizedGameData, MatchEvent } from './dataProvider';
 //   ASK_NS     — bump when the Q&A ('ask') prompt changes.
 //   EXPLAIN_NS — bump when the cached live-explain teaching prompt changes.
 export const ASK_NS = 'v2';        // v2: play-specific answers are keyed by their play (contextSig); v1 answers are abandoned
-export const EXPLAIN_NS = 'v4';    // v3: teaching prompt gained hockey + football grounding clauses.
+export const EXPLAIN_NS = 'v5';    // v5 (RND-69): soccer moved off the situation key onto the exact-play
+                                   // key, every prompt gained a score rule and a play-match rule, and
+                                   // long dashes are stripped. v4 entries could hold a wrong play or an
+                                   // invented score, so they are abandoned.
+                                   // v3: teaching prompt gained hockey + football grounding clauses.
                                    // Bumping abandons v2 entries, which is the point — v2 answers were
                                    // cached from a prompt that let the model call a running back a
                                    // "left tackle", and those would otherwise linger for their full TTL.
@@ -165,6 +169,9 @@ function scoreState(home: string, away: string, eventIsHome: boolean | null): st
 
 // Build a soccer situation signature for the cache key. Returns null when there is NO usable last
 // event — that signals "don't cache this read" (no stable situation to key on).
+// NOT USED by the live explain path since RND-69: the signature leaves out the play in the headline,
+// so a stored answer was replayed under different plays. Kept only so it can be revived with the
+// play inside the key.
 export function soccerSig(enriched: NormalizedGameData): string | null {
   const events: MatchEvent[] = enriched.events ?? [];
   const last = events.length ? events[events.length - 1] : null;
