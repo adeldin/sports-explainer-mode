@@ -412,9 +412,11 @@ async function fetchGameData(sport: string, gameId?: string, skipPlayLookup = fa
           if (lastReal) play = lastReal.text;
         }
 
-        // Soccer leagues (MLS / World Cup / EPL / La Liga): no plays[] array —
-        // use the latest key event / commentary from the summary endpoint.
-        if (['soccer', 'worldcup', 'epl', 'laliga'].includes(sport) && game.id && !skipPlayLookup) {
+        // Soccer leagues (MLS / World Cup / EPL / La Liga / Serie A / Bundesliga): no plays[] array,
+        // so use the latest key event / commentary from the summary endpoint. Serie A and Bundesliga
+        // were missing from this list, so their explanations got the placeholder play and the model
+        // invented one (RND-72).
+        if (['soccer', 'worldcup', 'epl', 'laliga', 'seriea', 'bundesliga'].includes(sport) && game.id && !skipPlayLookup) {
           const sumRes = await fetch(
             `https://site.api.espn.com/apis/site/v2/sports/${cfg.sport}/${cfg.league}/summary?event=${game.id}`,
             { cache: 'no-store' },
@@ -429,6 +431,27 @@ async function fetchGameData(sport: string, gameId?: string, skipPlayLookup = fa
   }
 
   return { play, gameContext, homeTeam, awayTeam, espnMeta, contextLine, scoreLine };
+}
+
+// The stand-in play text used everywhere the real play could not be read.
+const PLACEHOLDER_PLAY = 'A key play just happened';
+
+// What a fan sees when the real play could not be read (RND-72), in each app language. `headline`
+// fills the play line, `simple` the text under it. Unknown languages get English.
+const NO_PLAY_TEXT: Record<string, { headline: string; simple: string }> = {
+  en: { headline: 'Play not available', simple: 'We could not get this play right now, try again in a minute.' },
+  es: { headline: 'Jugada no disponible', simple: 'No pudimos obtener esta jugada ahora mismo, inténtalo de nuevo en un minuto.' },
+  fr: { headline: 'Action indisponible', simple: "Nous n'avons pas pu récupérer cette action pour le moment, réessayez dans une minute." },
+  pt: { headline: 'Jogada indisponível', simple: 'Não conseguimos obter esta jogada agora, tente novamente em um minuto.' },
+  de: { headline: 'Spielzug nicht verfügbar', simple: 'Wir konnten diesen Spielzug gerade nicht abrufen, versuche es in einer Minute noch einmal.' },
+  it: { headline: 'Azione non disponibile', simple: "Non siamo riusciti a ottenere questa azione al momento, riprova tra un minuto." },
+  ja: { headline: 'プレー情報なし', simple: '現在このプレーを取得できませんでした。1分後にもう一度お試しください。' },
+  zh: { headline: '暂无比赛动作', simple: '暂时无法获取这次比赛动作，请一分钟后再试。' },
+  ko: { headline: '플레이 정보 없음', simple: '지금은 이 플레이를 가져올 수 없습니다. 1분 후에 다시 시도해 주세요.' },
+  ar: { headline: 'اللعبة غير متاحة', simple: 'لم نتمكن من جلب هذه اللعبة الآن، حاول مرة أخرى بعد دقيقة.' },
+};
+function noPlayMessage(language: string): { headline: string; simple: string } {
+  return NO_PLAY_TEXT[language] || NO_PLAY_TEXT.en;
 }
 
 // "Score: Away 1, Home 1" from scoreboard values, or '' when either score is missing or not a number
@@ -1705,6 +1728,29 @@ export async function POST(req: NextRequest) {
       if (sport === 'nhl' && gameId && espnMeta && !playText) {
         contextLine = await getNhlContextLine(String(gameId), espnMeta, play);
       }
+    }
+
+    // NO REAL PLAY → NO EXPLANATION (RND-72). On a live request, the placeholder play means the
+    // real play could not be read: the data fetch failed (ESPN once sent back a web page instead of
+    // data), the game was not found, or the feed has no play yet. Asking the model about "A key play
+    // just happened" made it invent one ("A goal was scored!"). Say so plainly instead. Returned
+    // BEFORE the daily cap (not a delivered explanation) and before the cache (never stored).
+    if (!playText && play === PLACEHOLDER_PLAY) {
+      console.warn(`[explain] no real play, sent the try-again message: sport=${sport} game=${gameId ?? ''}`);
+      const msg = noPlayMessage(language);
+      return NextResponse.json({
+        simple: msg.simple,
+        whyItMatters: '',
+        ruleDetail: '',
+        showRule: false,
+        complexity: 'low',
+        playType: msg.headline,
+        homeTeam,
+        awayTeam,
+        gameContext,
+        events: enriched?.events,
+        noPlay: true,
+      }, { headers: corsHeaders });
     }
 
     // ── FREE-TIER DAILY EXPLANATION CAP — ENFORCED ───────────────────────────────────────────
